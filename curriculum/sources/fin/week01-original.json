@@ -1,0 +1,212 @@
+{
+ "n": 1,
+ "title": "Find your baseline",
+ "dates": "Dec 5 – Dec 11, 2026",
+ "plannedMin": 480,
+ "focus": "Measure where you actually are, start tracking your money, and build your first tool. No new heavy theory yet.",
+ "gate": "Diagnostic fully answered closed-book. Simulator matches the closed-form FV formula to the cent. You can explain, without notes, why a 3% savings rate under 4% inflation loses about 1% of purchasing power a year.",
+ "tasks": [
+  {
+   "id": "a1",
+   "track": "assess",
+   "title": "Answer the diagnostic, closed-book",
+   "mins": 90,
+   "detail": "Open the Assessment tab. No searching, no calculators except where allowed. Write 'guess' when you guess. An honest baseline is worth more than a good score: I set your pace from this."
+  },
+  {
+   "id": "a2",
+   "track": "assess",
+   "title": "Mental-math baseline on Zetamac",
+   "mins": 15,
+   "detail": "Default settings, 120 seconds, 3 runs. Log the three scores in Notes. Trading-firm screens use timed arithmetic; this is your starting number.",
+   "link": "https://arithmetic.zetamac.com/",
+   "linkText": "arithmetic.zetamac.com"
+  },
+  {
+   "id": "m1",
+   "track": "money",
+   "title": "Track every expense for 7 days",
+   "mins": 60,
+   "detail": "About 8 minutes a day. Any app or a plain sheet. Tag each one fixed, variable or discretionary. Don't change your behaviour yet; you're measuring."
+  },
+  {
+   "id": "m2",
+   "track": "money",
+   "title": "Net-worth snapshot",
+   "mins": 30,
+   "detail": "List every asset (cash, bank accounts, investments) and every liability (each debt with its interest rate). Net worth = assets − liabilities. Keep exact figures private; put only totals or ranges in a note if you want feedback."
+  },
+  {
+   "id": "m3",
+   "track": "money",
+   "title": "Compound interest, real returns, Rule of 72",
+   "mins": 30,
+   "detail": "Learn simple vs compound interest, nominal vs real return, and why 72 ÷ rate ≈ years to double. Then write a 5-line explanation in your own words in Notes.",
+   "link": "https://www.khanacademy.org/economics-finance-domain/core-finance/interest-tutorial",
+   "linkText": "Khan Academy: interest"
+  },
+  {
+   "id": "m4",
+   "track": "money",
+   "title": "Country-specific basics (on hold)",
+   "mins": 0,
+   "pending": true,
+   "detail": "Tax-advantaged retirement accounts, credit-score system, deposit insurance limits. These depend on your country of residence. Tell me your country in the thread and I'll fill this in."
+  },
+  {
+   "id": "k1",
+   "track": "markets",
+   "title": "Read Bogle, chapters 1–3",
+   "mins": 50,
+   "detail": "The Little Book of Common Sense Investing (John C. Bogle). Write a 5-line summary in Notes, plus one claim you doubt and why. Doubting is the exercise."
+  },
+  {
+   "id": "k2",
+   "track": "markets",
+   "title": "Measure a real crash",
+   "mins": 30,
+   "detail": "Using free historical price data (e.g. Yahoo Finance or stooq), find the S&P 500's worst peak-to-trough fall since 2000 and how many months it took to get back to the old peak. Note the dates. This is historical data, not a forecast.",
+   "link": "https://stooq.com/q/?s=%5Espx",
+   "linkText": "stooq: S&P 500"
+  },
+  {
+   "id": "q1",
+   "track": "quant",
+   "title": "Stat 110, lecture 1 + book §1.1–1.4",
+   "mins": 60,
+   "detail": "Harvard Stat 110 (Blitzstein). Sample spaces, naive definition of probability, counting. The book is free from the course site.",
+   "link": "https://projects.iq.harvard.edu/stat110/home",
+   "linkText": "Stat 110 course site"
+  },
+  {
+   "id": "q2",
+   "track": "quant",
+   "title": "Five chapter-1 exercises",
+   "mins": 30,
+   "detail": "Pick five end-of-chapter problems on counting. Post any you can't crack in 15 minutes to Questions, with what you tried."
+  },
+  {
+   "id": "p1",
+   "track": "code",
+   "title": "Set up a finance-lab repo",
+   "mins": 15,
+   "detail": "New GitHub repo, Python virtual environment, numpy, pandas, matplotlib, pytest. Every project in this plan lives here: it becomes your portfolio."
+  },
+  {
+   "id": "p2",
+   "track": "code",
+   "title": "Build a compound-interest simulator",
+   "mins": 60,
+   "detail": "future_value(principal, annual_rate, years, monthly_contribution, inflation) returning nominal and inflation-adjusted paths month by month. Plot both. Write a pytest that checks it against the closed-form future-value formula. Stretch: show what a 1% annual fee does over 30 years."
+  },
+  {
+   "id": "r1",
+   "track": "review",
+   "title": "Weekly review",
+   "mins": 10,
+   "detail": "Log the hours you actually spent and what was hard (box below). Then tell me in the thread that Week 1 is done; I'll grade the diagnostic and write Week 2 from it."
+  }
+ ],
+ "assessment": [
+  {
+   "id": "g1",
+   "area": "About you",
+   "q": "Country of residence and tax residency. Citizenship or visa status if it limits where you can work or invest."
+  },
+  {
+   "id": "g2",
+   "area": "About you",
+   "q": "Education and current job. What have you actually built in CS or ML (link or one line each)? Be specific."
+  },
+  {
+   "id": "g3",
+   "area": "About you",
+   "q": "Which quant role interests you most right now (researcher, developer, trader, risk, other) and why? Would you consider a master's degree?"
+  },
+  {
+   "id": "g4",
+   "area": "About you",
+   "q": "Money situation in ranges only: monthly take-home income, any debt (type and interest rate), any savings or investments. Skip if you prefer."
+  },
+  {
+   "id": "f1",
+   "area": "Finance",
+   "q": "$1,000 at 6% a year, compounded annually. Roughly how much after 12 years? How long to double, without a calculator?"
+  },
+  {
+   "id": "f2",
+   "area": "Finance",
+   "q": "Your savings account pays 3%; inflation is 4%. Are you getting richer or poorer, and by roughly how much a year?"
+  },
+  {
+   "id": "f3",
+   "area": "Finance",
+   "q": "Interest rates rise. What happens to the price of bonds you already own, and why?"
+  },
+  {
+   "id": "f4",
+   "area": "Finance",
+   "q": "You owe $2,000 on a credit card at 36% a year and have $2,000 in cash. Invest it, or pay the card? Show the reasoning."
+  },
+  {
+   "id": "f5",
+   "area": "Finance",
+   "q": "What does an index fund hold? Why do most actively managed funds trail their index over 10+ years?"
+  },
+  {
+   "id": "f6",
+   "area": "Finance",
+   "q": "In one sentence each: a stock, a bond, an ETF, an option."
+  },
+  {
+   "id": "q1",
+   "area": "Math",
+   "q": "Two fair dice. P(sum = 7)? Expected value of a single die?"
+  },
+  {
+   "id": "q2",
+   "area": "Math",
+   "q": "A disease affects 1% of people. A test catches 95% of true cases and gives 10% false positives. You test positive. Probability you have it?"
+  },
+  {
+   "id": "q3",
+   "area": "Math",
+   "q": "Differentiate x²·e^(2x). Compute the integral of x² from 0 to 1."
+  },
+  {
+   "id": "q4",
+   "area": "Math",
+   "q": "What is an eigenvalue? Find the eigenvalues of the matrix [[2, 1], [1, 2]]."
+  },
+  {
+   "id": "q5",
+   "area": "Math",
+   "q": "Define variance. If X and Y are independent, what is Var(X − Y)?"
+  },
+  {
+   "id": "c1",
+   "area": "Programming",
+   "q": "Write a Python function max_drawdown(prices) that returns the largest peak-to-trough fall as a fraction. Paste the code."
+  },
+  {
+   "id": "c2",
+   "area": "Programming",
+   "q": "In pandas, given a DataFrame with a 'close' column, how do you get daily returns and 20-day rolling volatility?"
+  },
+  {
+   "id": "c3",
+   "area": "Programming",
+   "q": "Rate yourself 0–3 on SQL, C++, git, and testing, with one concrete thing you've done in each."
+  },
+  {
+   "id": "s1",
+   "area": "Self-rating",
+   "q": "Rate 0–5: probability, statistics, linear algebra, calculus, Python, personal finance, markets. Which topic do you feel weakest in, and which are you avoiding?"
+  },
+  {
+   "id": "s2",
+   "area": "Self-rating",
+   "q": "Realistic weekly hours for the next 3 months, and what usually derails your study plans."
+  }
+ ]
+}

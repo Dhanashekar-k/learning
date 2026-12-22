@@ -1,0 +1,10 @@
+@module fin-m0 | Stage 0: Baseline | Measure where you are, start tracking money, build the first tool.
+@gate Diagnostic answered and self-marked; compound-interest simulator tested against the closed form.
+@module fin-m1 | Stage 1: Money foundations | Budget, emergency fund, debt order, inflation, insurance, US tax and retirement accounts; Stat 110 first half, calculus refresh, pandas.
+@gate A written one-page financial plan; no debt above ~8% left unplanned; PV/FV/annuities by hand.
+@module fin-m2 | Stage 2: Investing basics | Asset classes, index funds, fees, diversification, allocation, exchanges, central banks, scams; Stat 110 done, linear algebra, SQL.
+@gate Your own investment policy statement; a net-worth tracker project; you can say how each asset loses money.
+
+=== 1 | fin-m0 | Find your baseline
+goal: placeholder replaced by the original week 1
+## tasks

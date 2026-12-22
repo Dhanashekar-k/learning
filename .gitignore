@@ -1,0 +1,11 @@
+node_modules/
+app/dist/
+app/.env.local
+app/.env.*.local
+curriculum/dist/
+migration/*.json
+shots/
+*.log
+.firebase/
+# personal data never goes in the repository
+private/

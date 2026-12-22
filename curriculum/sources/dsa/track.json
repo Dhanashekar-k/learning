@@ -1,0 +1,3 @@
+{"name": "DSA 40", "short": "DSA", "color": "#1f7a55", "icon": "DSA",
+ "description": "Forty plan days of derive-first data structures and algorithms in Python: lessons, 328 LeetCode problems with time limits, cold checkpoints, online-assessment simulations and mock interviews. Your August crash-course notes, September knowledge base and 171 worked problems are in the library.",
+ "nominal": {"weeklyHours": 28, "note": "About 5.7 hours per plan day. The original plan counts working days, so at five plan days a week this is about 28 hours a week."}}

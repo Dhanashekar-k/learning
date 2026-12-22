@@ -1,0 +1,274 @@
+import { useState } from 'preact/hooks';
+import { app } from '../../core/app';
+import { store } from '../../core/store';
+import {
+  activityByDay, addNote, fmtMin, fmtPct, minutesLoggedBy, moduleProgress, notesFor, overallProgress, patchTopic, setUnitDone,
+  statusOf, taskState, topicState, toggleTopicCheck, toggleUnitCheck, trackProgress, unitProgress, unitState, k,
+} from '../../core/progress';
+import { attemptIndex, modeFor, MODES, txDay, txLesson } from '../../core/dsa';
+import type { Task, Topic, Unit } from '../../core/types';
+import { Bar, copyText, Empty, Icon, Markdown, Origin, StatusChip, TrackChip, useData, plural, openTask } from '../lib';
+import { AnswerBox, NoteItem, TaskRow } from './task';
+import { localDate } from '../../core/store';
+
+// ====================================================================== Home
+export function Home() {
+  const cur = useData()!;
+  const ov = overallProgress(cur);
+  const settings = store.get<any>(k.settings);
+  const ref = settings?.weeklyRefHours ?? 20;
+  const weekAgo = Date.now() - 7 * 864e5;
+  const loggedWeek = store.list<any>('time').filter(([, t]) => new Date(t.date).getTime() >= weekAgo - 864e5).reduce((a, [, t]) => a + t.minutes, 0);
+  const recent = store.list<any>('task').filter(([id, s]) => s.statusAt && cur.task.has(id)).sort((a, b) => b[1].statusAt - a[1].statusAt).slice(0, 8);
+  const nominal = cur.tracks.reduce((a, t) => a + (t.nominal.weeklyHours || 0), 0);
+  return <div>
+    <div class="page-head"><div><h1>Home</h1><p>All tracks side by side. Nothing here is scheduled for you: pick what to study, move cards yourself, and come back to anything whenever you like.</p></div>
+      <a class="btn" href="#/board"><Icon n="board" /> Open board</a></div>
+    <div class="track-grid">{cur.tracks.map((t) => <TrackCard id={t.id} />)}</div>
+    <div class="grid cols-3" style={{ marginTop: 14 }}>
+      <section class="panel"><header><h2>Overall</h2><span class="small muted">{fmtPct(ov.pct)} of required work</span></header>
+        <div class="body stack-s small">
+          <Bar pct={ov.pct} />
+          <div>{ov.reqDone} of {ov.reqTotal} required tasks complete · {fmtMin(ov.reqMinDone)} of {fmtMin(ov.reqMin)} estimated</div>
+          <div>{ov.inProgress} in progress · {ov.revision} in revision · {ov.optDone} of {ov.optTotal} optional</div>
+          <div class="muted">Reference budget: {ref} h a week across all tracks (Settings). Logged in the last 7 days: {fmtMin(loggedWeek)}. The tracks' own written paces add up to about {Math.round(nominal)} h a week, so with {ref} h you are choosing what to study each week, which is the intent.</div>
+        </div></section>
+      <section class="panel"><header><h2>Recently moved</h2></header><div class="body flush">
+        {!recent.length ? <Empty>Move a card or change a task's status and it shows here.</Empty> :
+          <table class="t"><tbody>{recent.map(([id, s]) => { const t = cur.task.get(id)!; return <tr class="click" onClick={() => openTask(id)}><td><TrackChip id={t.trackId} /></td><td>{t.title}</td><td><StatusChip s={s.status || 'backlog'} /></td></tr>; })}</tbody></table>}
+      </div></section>
+      <section class="panel"><header><h2>Activity</h2><a class="small" href="#/analytics">Progress</a></header><div class="body"><Heat weeks={18} /></div></section>
+    </div>
+  </div>;
+}
+
+function TrackCard({ id }: { id: string }) {
+  const cur = app.cur!;
+  const t = cur.track.get(id)!;
+  const p = trackProgress(cur, id);
+  const inprog = (cur.tasksOfTrack.get(id) || []).filter((x) => statusOf(x.id) === 'inprogress').slice(0, 3);
+  return <article class="tcard" style={{ '--c': t.color } as any}>
+    <div class="row" style={{ justifyContent: 'space-between' }}><h3><a href={`#/track/${id}`}>{t.name}</a></h3><TrackChip id={id} /></div>
+    <div class="row" style={{ alignItems: 'baseline' }}><span class="big">{fmtPct(p.pct)}</span><span class="small muted">of required work</span></div>
+    <Bar pct={p.pct} color={t.color} />
+    <div class="small muted">{p.reqDone}/{p.reqTotal} tasks · {(cur.unitsOf.get(id) || []).length} {t.unitLabel.toLowerCase()}s · {p.inProgress} in progress{p.revision ? ` · ${p.revision} revision` : ''}</div>
+    {inprog.length ? <ul>{inprog.map((x) => <li><a href={`#${location.hash.slice(1).split('?')[0] || '/'}?task=${x.id}`}>{x.title}</a></li>)}</ul> : <div class="small muted">Nothing in progress.</div>}
+  </article>;
+}
+
+export function Heat({ weeks = 26, trackId }: { weeks?: number; trackId?: string }) {
+  const by = activityByDay();
+  const days: { d: string; n: number }[] = [];
+  const end = new Date(); const start = new Date(end); start.setDate(end.getDate() - (weeks * 7 - 1) - end.getDay());
+  for (let x = new Date(start); x <= end; x.setDate(x.getDate() + 1)) {
+    const d = localDate(x.getTime()); const e = by.get(d);
+    days.push({ d, n: e ? (trackId ? e.tracks[trackId] || 0 : e.n) : 0 });
+  }
+  const lv = (n: number) => (n === 0 ? '' : n < 3 ? 'l1' : n < 8 ? 'l2' : n < 16 ? 'l3' : 'l4');
+  const active = days.filter((x) => x.n).length;
+  return <div class="stack-s"><div class="heat" aria-label="Activity by day">{days.map((x) => <i class={lv(x.n)} title={`${x.d}: ${x.n} actions`} />)}</div>
+    <div class="tiny muted">{active} active days in the last {weeks} weeks. Each square is a day; darker means more actions (status changes, attempts, answers, notes).</div></div>;
+}
+
+// ====================================================================== All tracks
+export function Tracks() {
+  const cur = useData()!;
+  return <div>
+    <div class="page-head"><div><h1>All tracks</h1><p>Five independent tracks, each with its own length and pace. Percentages are by estimated minutes of required tasks.</p></div></div>
+    <div class="panel scroll-x"><table class="t">
+      <thead><tr><th>Track</th><th>Length</th><th class="num">Required</th><th style={{ width: '22%' }}>Progress</th><th class="num">In progress</th><th class="num">Revision</th><th>Written pace</th><th>Content</th></tr></thead>
+      <tbody>{cur.tracks.map((t) => { const p = trackProgress(cur, t.id); return <tr class="click" onClick={() => (location.hash = `#/track/${t.id}`)}>
+        <td><div class="row"><span class="tdot" style={{ '--c': t.color } as any} /><strong>{t.name}</strong></div></td>
+        <td class="nowrap">{(cur.unitsOf.get(t.id) || []).length} {t.unitLabel.toLowerCase()}s</td>
+        <td class="num nowrap">{Math.round(t.nominal.requiredHours || p.reqMin / 60)} h</td>
+        <td><div class="row"><div class="grow"><Bar pct={p.pct} color={t.color} /></div><span class="small">{fmtPct(p.pct)}</span></div></td>
+        <td class="num">{p.inProgress}</td><td class="num">{p.revision}</td><td class="small">{t.nominal.weeklyHours} h/week</td><td><Origin o={t.origin} /></td>
+      </tr>; })}</tbody></table></div>
+  </div>;
+}
+
+// ====================================================================== Track
+export function TrackView({ id }: { id: string }) {
+  const cur = useData()!;
+  const t = cur.track.get(id);
+  if (!t) return <Empty>Unknown track.</Empty>;
+  const p = trackProgress(cur, id);
+  const mods = cur.modulesOf.get(id) || [];
+  const ix = id === 'dsa' ? attemptIndex() : null;
+  const lib = cur.pack.library.filter((l) => l.trackId === id);
+  return <div style={{ '--c': t.color } as any}>
+    <div class="page-head" style={{ borderLeft: `4px solid ${t.color}`, paddingLeft: 12 }}>
+      <div><h1>{t.name}</h1><p>{t.description}</p>
+        <div class="row small muted" style={{ marginTop: 6 }}>
+          <span>{fmtPct(p.pct)} of required work</span><span>·</span><span>{p.reqDone}/{p.reqTotal} required tasks</span><span>·</span>
+          <span>{Math.round(p.reqMin / 60)} h required, {Math.round((t.nominal.allHours || 0))} h with optional</span><span>·</span><span>written for {t.nominal.weeklyHours} h/week</span>
+          {minutesLoggedBy(id) > 0 && <><span>·</span><span>{fmtMin(minutesLoggedBy(id))} logged</span></>}
+        </div></div>
+      <div class="row">
+        <a class="btn" href={`#/board?track=${id}`}><Icon n="board" /> Board</a>
+        {t.methodDocId && <a class="btn" href={`#/library/${t.methodDocId}`}>The method</a>}
+        {id === 'fin' && <a class="btn" href="#/library/lib-fin-roadmap">Roadmap tab</a>}
+        <a class="btn" href={`#/library?track=${id}`}>Library ({lib.length})</a>
+      </div>
+    </div>
+    {t.intro?.goal && <div class="note-box small" style={{ marginBottom: 12 }}><strong>Goal. </strong>{t.intro.goal}{t.intro.compute && <><br /><strong>Compute. </strong>{t.intro.compute}</>}</div>}
+    <div class="stack">
+      {mods.map((m) => { const mp = moduleProgress(cur, m.id); return <section class="panel">
+        <header><div class="grow"><h2>{m.title}</h2><div class="small muted" style={{ marginTop: 2 }}>{m.summary}</div>
+          {m.gate && <div class="small" style={{ marginTop: 4 }}><strong>Gate:</strong> {m.gate}</div>}</div>
+          <div style={{ width: 160 }}><Bar pct={mp.pct} color={t.color} /><div class="tiny muted" style={{ marginTop: 3 }}>{fmtPct(mp.pct)} · {mp.reqDone}/{mp.reqTotal}</div></div></header>
+        <div class="units">{m.unitIds.map((uid) => { const u = cur.unit.get(uid)!; const up = unitProgress(cur, uid); const us = unitState(uid);
+          return <a class="urow" href={`#/unit/${uid}`}>
+            <span class="lbl">{u.label}</span>
+            <span class="grow" style={{ minWidth: 0 }}>{u.title}{u.kind && u.kind !== 'concept' && <span class="chip" style={{ marginLeft: 6 }}>{t.kinds?.[u.kind] || u.kind}</span>}{us?.doneAt && <span class="chip st-done" style={{ marginLeft: 6 }}>Marked complete</span>}</span>
+            <Bar pct={up.pct} color={t.color} /><span class="small muted" style={{ textAlign: 'right' }}>{up.reqDone}/{up.reqTotal}</span>
+          </a>; })}</div>
+      </section>; })}
+    </div>
+    {ix && <p class="small muted" style={{ marginTop: 12 }}>DSA readout (level, checkpoints, review queue) is under <a href="#/analytics?track=dsa">Progress</a> and <a href="#/exercises">Coding exercises</a>.</p>}
+  </div>;
+}
+
+// ====================================================================== Unit
+export function UnitView({ id }: { id: string }) {
+  const cur = useData()!;
+  const u = cur.unit.get(id);
+  if (!u) return <Empty>Unknown unit.</Empty>;
+  const t = cur.track.get(u.trackId)!; const m = cur.module.get(u.moduleId)!;
+  const us = unitState(id);
+  const tasks = cur.tasksOfUnit.get(id) || [];
+  const up = unitProgress(cur, id);
+  const units = cur.unitsOf.get(u.trackId)!; const i = units.indexOf(u);
+  const [note, setNote] = useState('');
+  return <div class="reading" style={{ '--c': t.color } as any}>
+    <div class="crumbs"><a href={`#/track/${t.id}`}>{t.name}</a>›<span>{m.title}</span></div>
+    <div class="page-head"><div><h1>{u.label}: {u.title}</h1>{u.goal && <p>{u.goal}</p>}{u.why && <p class="small">{u.why}</p>}
+      <div class="row small muted" style={{ marginTop: 6 }}><Origin o={u.origin} /><span>{fmtPct(up.pct)} · {up.reqDone}/{up.reqTotal} required · {fmtMin(up.reqMin)}</span>{u.nominalDates && <span>· originally dated {u.nominalDates}</span>}</div></div>
+      <div class="row">{u.topicIds.map((tp) => <a class="btn primary" href={`#/topic/${tp}`}>Open study page</a>)}
+        <button class="btn" onClick={() => setUnitDone(id, u.trackId, !us?.doneAt)}>{us?.doneAt ? `Completed ${us.doneAt} · Reopen` : `Mark ${u.label.toLowerCase()} complete`}</button></div>
+    </div>
+    {u.note && <div class="note-box small" style={{ marginBottom: 12 }}>{u.note}</div>}
+    {u.gate && <div class="note-box info small" style={{ marginBottom: 12 }}><strong>Gate: </strong>{u.gate}</div>}
+    {u.trackId === 'dsa' && <DsaMode unit={u} />}
+    <div class="stack">
+      {!!u.checklist.length && <section class="section-card"><h2>{u.checklistTitle || 'Checklist'} <span class="small muted">{u.checklist.reduce((a, c) => a + (c.minutes || 0), 0)} min</span></h2>
+        <ul class="checks">{u.checklist.map((c) => { const on = !!us?.checklist?.[c.id]; return <li class={on ? 'on' : ''}><input type="checkbox" id={c.id} checked={on} onChange={() => toggleUnitCheck(id, c.id)} />
+          <label for={c.id}><span>{c.minutes ? <span class="mono muted">{c.minutes} min · </span> : null}<strong>{c.text}</strong></span>{c.detail && <div class="small muted">{c.detail}</div>}</label></li>; })}</ul>
+        <p class="tiny muted">Schedule checkboxes are your own tracking of the day's plan; progress percentages come from tasks.</p>
+      </section>}
+      <section class="section-card"><h2>Tasks</h2><TaskGroups tasks={tasks} /></section>
+      {u.trackId === 'dsa' && <section class="section-card"><h2>Day note</h2>
+        <p class="small muted">Which step of the loop failed most today? What will you do differently tomorrow? Paste mock scorecards here.</p>
+        {notesFor(id).map(([nid, n]) => <NoteItem id={nid} n={n} />)}
+        <textarea value={note} onInput={(e) => setNote((e.target as HTMLTextAreaElement).value)} />
+        <div class="row" style={{ marginTop: 6 }}><button class="btn sm" disabled={!note.trim()} onClick={() => { addNote({ md: note, trackId: 'dsa', target: { type: 'unit', id } }); setNote(''); }}>Save note</button>
+          <button class="btn sm" onClick={() => copyText(txDay(cur, attemptIndex(), id, notesFor(id).map(([, n]) => n.md).join('\n\n')))}>Copy day summary for coach</button></div>
+      </section>}
+    </div>
+    <nav class="row" style={{ justifyContent: 'space-between', marginTop: 18 }}>
+      {i > 0 ? <a class="btn" href={`#/unit/${units[i - 1].id}`}>← {units[i - 1].label}</a> : <span />}
+      {i < units.length - 1 ? <a class="btn" href={`#/unit/${units[i + 1].id}`}>{units[i + 1].label} →</a> : <span />}
+    </nav>
+  </div>;
+}
+
+function DsaMode({ unit }: { unit: Unit }) {
+  const cur = app.cur!; const ix = attemptIndex(); const m = modeFor(cur, ix, unit.n);
+  return <div class="note-box small" style={{ marginBottom: 12 }}>
+    <strong>Suggested mode: {m ? MODES[m.mode!][0] : 'Steady'}</strong> {m ? `(set by the Day ${m.day} checkpoint, ${m.ok} of ${m.n} solved independently). ` : '(no checkpoint result yet). '}
+    {MODES[m ? m.mode! : 'steady'][1]} <span class="muted">A suggestion from the DSA 40 method; the app changes nothing on its own.</span>
+  </div>;
+}
+
+export function TaskGroups({ tasks }: { tasks: Task[] }) {
+  const groups: [string, Task[]][] = [];
+  for (const t of tasks) { const g = groups.find((x) => x[0] === t.group); if (g) g[1].push(t); else groups.push([t.group, [t]]); }
+  if (!tasks.length) return <Empty>No tasks.</Empty>;
+  return <div>{groups.map(([g, ts]) => <div><div class="group-h"><h4>{g || 'Tasks'}</h4><span class="tiny muted">{ts.reduce((a, t) => a + t.minutes, 0)} min{ts.every((t) => !t.required) ? ' · optional' : ''}</span></div>
+    {ts.map((t) => <TaskRow task={t} />)}</div>)}</div>;
+}
+
+// ====================================================================== Topic (the study page)
+export function TopicView({ id }: { id: string }) {
+  const cur = useData()!;
+  const tp = cur.topic.get(id);
+  const [disc, setDisc] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  if (!tp) return <Empty>Unknown topic.</Empty>;
+  const t = cur.track.get(tp.trackId)!; const u = cur.unit.get(tp.unitId)!;
+  const ts = topicState(id);
+  const tasks = tp.taskIds.map((x) => cur.task.get(x)!).filter(Boolean);
+  const discKey = `${id}-discovery`;
+  const discRec = store.get<any>(k.answer(discKey));
+  const revealed = !!discRec?.revealed;
+  const all = cur.pack.topics.filter((x) => x.trackId === tp.trackId);
+  const order = (cur.unitsOf.get(tp.trackId) || []).flatMap((x) => x.topicIds);
+  const i = order.indexOf(id);
+  return <div style={{ '--c': t.color } as any}>
+    <div class="crumbs"><a href={`#/track/${t.id}`}>{t.name}</a>›<a href={`#/unit/${u.id}`}>{u.label}</a></div>
+    <div class="page-head"><div><h1>{tp.title}</h1>
+      <div class="row small" style={{ marginTop: 6 }}><Origin o={tp.origin} />
+        <button class={'btn sm' + (ts?.bookmarked ? ' primary' : '')} onClick={() => patchTopic(id, { bookmarked: !ts?.bookmarked })}><Icon n="star" s={14} />{ts?.bookmarked ? 'Bookmarked' : 'Bookmark'}</button>
+        <button class={'btn sm' + (ts?.revision ? ' primary' : '')} onClick={() => patchTopic(id, { revision: !ts?.revision })}>{ts?.revision ? 'Marked for revision' : 'Mark for revision'}</button>
+        {ts?.revision && <label class="row">Review on <input type="date" value={ts?.reviewOn || ''} onChange={(e) => patchTopic(id, { reviewOn: (e.target as HTMLInputElement).value || undefined })} /></label>}
+      </div></div></div>
+    <div class="stack" style={{ maxWidth: 900 }}>
+      {!!tp.objectives.length && <section class="section-card"><h2>Objectives</h2><ul>{tp.objectives.map((o) => <li><Markdown md={o} compact /></li>)}</ul></section>}
+      {!!tp.prerequisites.length && <section class="section-card"><h2>Prerequisites</h2><p class="small muted">Shown for orientation; nothing is locked.</p>
+        <ul>{tp.prerequisites.map((p) => { const x = cur.topic.get(p) || cur.topic.get(p + '-t1'); const xu = x && cur.unit.get(x.unitId); return <li>{x ? <a href={`#/topic/${x.id}`}>{cur.track.get(x.trackId)?.short} · {xu?.label}: {x.title}</a> : p}</li>; })}</ul></section>}
+      {tp.sections.map((s) => <section class="section-card"><h2>{s.title}</h2><Markdown md={s.md} /></section>)}
+      {tp.lesson && <section class="section-card lesson-card"><h2>Lesson</h2>
+        <h3>Before the lesson</h3><Markdown md={tp.lesson.derive || ''} />
+        <label class="field" style={{ marginTop: 8 }}><span>Your attempt (write it before you open the card)</span>
+          <textarea value={disc ?? discRec?.text ?? ''} onInput={(e) => setDisc((e.target as HTMLTextAreaElement).value)} onBlur={(e) => { store.put(k.answer(discKey), { text: (e.target as HTMLTextAreaElement).value }); setDisc(null); }} /></label>
+        <div class="row" style={{ marginTop: 8 }}>
+          {!revealed && <button class="btn primary" onClick={() => store.put(k.answer(discKey), { revealed: true })}>I have attempted it. Show the lesson card</button>}
+          <button class="btn" onClick={() => copyText(txLesson(cur, attemptIndex(), u.id, discRec?.text || ''))}>Copy lesson request for coach</button>
+        </div>
+        {revealed && <div>
+          <h3>The idea</h3><Markdown md={tp.lesson.idea || ''} /><h3>The invariant</h3><Markdown md={tp.lesson.invariant || ''} />
+          {!!tp.lesson.cues?.length && <><h3>Recognise it</h3><ul>{tp.lesson.cues.map((c) => <li><Markdown md={c} compact /></li>)}</ul></>}
+          {!!tp.lesson.switch?.length && <><h3>When the question changes</h3><ul>{tp.lesson.switch.map((c) => <li><Markdown md={c} compact /></li>)}</ul></>}
+          {!!tp.lesson.traps?.length && <><h3>Traps</h3><ul>{tp.lesson.traps.map((c) => <li><Markdown md={c} compact /></li>)}</ul></>}
+          {tp.lesson.ref && <p class="small muted">Deeper reference in the original project, for after you have attempted the problems: <code>{tp.lesson.ref}</code></p>}
+        </div>}
+      </section>}
+      {!!tasks.length && <section class="section-card"><h2>Tasks</h2><TopicTasks tasks={tasks} /></section>}
+      {!!tp.questions?.length && <section class="section-card"><h2>Check yourself</h2>
+        {tp.questions.map((q, n) => <div class="q"><div><strong>{n + 1}. </strong><Markdown md={q.q} compact /></div>
+          <AnswerBox id={q.id} trackId={tp.trackId} rows={3} />
+          <details class="fold"><summary>Model answer</summary><Markdown md={q.a} compact /></details></div>)}</section>}
+      {!!tp.mistakes.length && <section class="section-card"><h2>Common mistakes</h2>
+        {tp.mistakes.map((m) => <div class="q"><Markdown md={m.text} compact />{m.counterexample && <div class="note-box warn small"><strong>Counterexample. </strong><Markdown md={m.counterexample} compact /></div>}</div>)}</section>}
+      {!!tp.refs.length && <section class="section-card"><h2>References</h2><ul>{tp.refs.map((r) => <li>{r.url ? <a href={r.url} target="_blank" rel="noopener noreferrer">{r.title}</a> : r.title}{r.source && <span class="muted"> · {r.source}</span>}{r.note && <div class="small muted">{r.note}</div>}</li>)}</ul></section>}
+      {!!tp.libraryIds.length && <section class="section-card"><h2>In your library</h2><ul>{tp.libraryIds.map((l) => <li><a href={`#/library/${l}`}>{cur.lib.get(l)?.title || l}</a> <span class="small muted">{cur.lib.get(l)?.group}</span></li>)}</ul></section>}
+      {!!tp.checklist.length && <section class="section-card"><h2>Checklist</h2><ul class="checks">{tp.checklist.map((c) => { const on = !!ts?.checklist?.[c.id];
+        return <li class={on ? 'on' : ''}><input type="checkbox" id={c.id} checked={on} onChange={() => toggleTopicCheck(id, c.id)} /><label for={c.id}>{c.text}</label></li>; })}</ul></section>}
+      {!!tp.related.length && <section class="section-card"><h2>Related in other tracks</h2><ul>{tp.related.map((r) => { const x = cur.topic.get(r) || cur.topic.get(r + '-t1'); const xu = x && cur.unit.get(x.unitId);
+        return <li>{x ? <a href={`#/topic/${x.id}`}><TrackChip id={x.trackId} /> {xu?.label}: {x.title}</a> : r}</li>; })}</ul></section>}
+      <section class="section-card"><h2>Notes</h2>
+        <div class="stack-s">{notesFor(id).map(([nid, n]) => <NoteItem id={nid} n={n} />)}</div>
+        <textarea style={{ marginTop: 8 }} placeholder="Your notes on this topic (Markdown, math with \( \) and $$ $$)" value={note} onInput={(e) => setNote((e.target as HTMLTextAreaElement).value)} />
+        <button class="btn sm" style={{ marginTop: 6 }} disabled={!note.trim()} onClick={() => { addNote({ md: note, trackId: tp.trackId, target: { type: 'topic', id } }); setNote(''); }}>Save note</button>
+      </section>
+      <nav class="row" style={{ justifyContent: 'space-between' }}>
+        {i > 0 ? <a class="btn" href={`#/topic/${order[i - 1]}`}>← {cur.unit.get(cur.topic.get(order[i - 1])!.unitId)?.label}</a> : <span />}
+        {i < order.length - 1 && i >= 0 ? <a class="btn" href={`#/topic/${order[i + 1]}`}>{cur.unit.get(cur.topic.get(order[i + 1])!.unitId)?.label} →</a> : <span />}
+      </nav>
+      <p class="tiny muted">{all.length} study pages in this track. Opening a page never marks anything complete.</p>
+    </div>
+  </div>;
+}
+
+function TopicTasks({ tasks }: { tasks: Task[] }) {
+  const groups: [string, Task[]][] = [];
+  for (const t of tasks) { const g = groups.find((x) => x[0] === t.group); if (g) g[1].push(t); else groups.push([t.group, [t]]); }
+  return <div>{groups.map(([g, ts]) => <div><div class="group-h"><h4>{g}</h4><span class="tiny muted">{ts.reduce((a, t) => a + t.minutes, 0)} min</span></div>
+    {ts.map((t) => <div class="trow" style={{ display: 'block' }}>
+      <TaskRow task={t} />
+      {t.detail && <div style={{ paddingLeft: 4 }}><Markdown md={t.detail} compact /></div>}
+      {t.url && <div class="small"><a href={t.url} target="_blank" rel="noopener noreferrer">{t.source || 'Open link'}</a></div>}
+      {t.type === 'drill' && t.answer && <div class="stack-s" style={{ marginTop: 6 }}><AnswerBox id={t.id} trackId={t.trackId} rows={3} /><details class="fold"><summary>Model answer</summary><Markdown md={t.answer} compact /></details></div>}
+      {t.steps && t.type !== 'drill' && <details class="fold"><summary>{t.steps.length} steps{t.check ? ' and the check' : ''}</summary><ol>{t.steps.map((s) => <li><Markdown md={s} compact /></li>)}</ol>{t.check && <div class="note-box small"><strong>Done when: </strong>{t.check}</div>}</details>}
+    </div>)}</div>)}</div>;
+}

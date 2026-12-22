@@ -1,0 +1,33 @@
+{
+  "name": "study-platform",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "dompurify": "^3.5.2",
+    "firebase": "^13.5.1",
+    "highlight.js": "^11.13.0",
+    "idb": "^8.0.4",
+    "katex": "^0.19.1",
+    "marked": "^18.4.4",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.29.21",
+    "@preact/preset-vite": "^2.10.6",
+    "@types/dompurify": "^3.0.5",
+    "fake-indexeddb": "^6.2.9",
+    "jsdom": "^31.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
+  }
+}

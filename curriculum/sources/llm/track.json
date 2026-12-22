@@ -1,0 +1,3 @@
+{"name": "LLM Research Year", "short": "LLM", "color": "#4a5bd4", "icon": "LLM",
+ "description": "52 weeks toward LLM research engineering: Python and maths foundations, transformers from scratch, pre-training, post-training, evals and interpretability, ending in a published replication.",
+ "nominal": {"weeklyHours": 20, "note": "Written at 20 hours a week: about 18–19 h of required work plus news and extras."}}

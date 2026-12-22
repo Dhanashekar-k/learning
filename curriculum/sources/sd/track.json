@@ -1,0 +1,3 @@
+{"name": "System Design Foundations", "short": "SD", "color": "#1d6f8f", "icon": "SD",
+ "description": "Forty days of the concepts underneath system design, anchored on Designing Data-Intensive Applications (2nd edition): storage engines, encoding, replication, sharding, transactions, failure, consensus, batch and stream processing, with small Python labs.",
+ "nominal": {"weeklyHours": 9, "note": "About 75 minutes per day."}}

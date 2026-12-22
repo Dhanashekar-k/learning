@@ -1,0 +1,152 @@
+import { useEffect, useState } from 'preact/hooks';
+import { app } from '../../core/app';
+import { store } from '../../core/store';
+import { sync } from '../../core/sync';
+import { cachedLibraryIds } from '../../core/pack';
+import { wipeLocal } from '../../core/idb';
+import { applyLegacy, makeBackup, restoreBackup, validateBackup } from '../../core/backup';
+import { k } from '../../core/progress';
+import { download, readFile, toast, useData, useSync, Modal } from '../lib';
+import type { Pack } from '../../core/types';
+
+export function applyTheme() {
+  const t = store.get<any>(k.settings)?.theme || 'system';
+  const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1d2125' : '#ffffff');
+}
+
+export function PackImporter({ label = 'Import curriculum pack…' }: { label?: string }) {
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  return <div class="stack-s">
+    <label class="btn primary" style={{ cursor: busy ? 'wait' : 'pointer' }}>
+      {busy ? 'Importing…' : label}
+      <input type="file" accept="application/json,.json" class="sr" disabled={busy} data-testid="pack-input" onChange={async (e) => {
+        const f = (e.target as HTMLInputElement).files?.[0]; if (!f) return;
+        setBusy(true); setMsg('Reading file…');
+        try {
+          const pack = JSON.parse(await readFile(f)) as Pack;
+          const errs = await app.installPack(pack, setMsg);
+          setMsg(errs.length ? 'Not imported: ' + errs.join(' ') : `Installed curriculum ${pack.version}. Your progress was not changed.`);
+        } catch (err: any) { setMsg('Not imported: ' + (err?.message || err)); }
+        setBusy(false); (e.target as HTMLInputElement).value = '';
+      }} />
+    </label>
+    {msg && <div class="small" role="status">{msg}</div>}
+  </div>;
+}
+
+export function Welcome() {
+  const s = useSync();
+  return <div class="reading" style={{ maxWidth: 720, margin: '40px auto' }}>
+    <div class="stack">
+      <h1>Your study platform</h1>
+      <p>This device has no curriculum yet. The curriculum is private, so it is not part of the app itself: it comes from your own cloud account or from your curriculum pack file.</p>
+      {sync.configured && !s.user && <div class="panel"><div class="body stack-s"><h2>Sign in</h2><p class="small muted">If you have already set up another device, sign in and everything downloads.</p><Account /></div></div>}
+      {s.user && <div class="note-box info small">Signed in as {s.user.email || s.user.uid}. {s.cloudCurriculum ? 'Downloading your curriculum…' : 'Your cloud has no curriculum yet: import the pack below and it uploads for your other devices.'}</div>}
+      <div class="panel"><div class="body stack-s"><h2>Import the curriculum pack</h2>
+        <p class="small muted">On your Mac this is <code>curriculum/dist/pack.json</code> in the project folder. Import it once; signed-in devices then sync it.</p>
+        <PackImporter /></div></div>
+    </div>
+  </div>;
+}
+
+function Account() {
+  const s = useSync();
+  const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  if (!sync.configured) return <p class="small">Cloud sync is not configured in this build. Everything is saved on this device only. See <code>docs/EXTERNAL_CONFIG.md</code> to connect Firebase.</p>;
+  if (s.user) return <div class="stack-s small"><div>Signed in as <strong>{s.user.email || s.user.name || s.user.uid}</strong></div>
+    <button class="btn sm" onClick={() => sync.signOut()}>Sign out</button>
+    <p class="muted">Signing out keeps this device's copy. Changes you make while signed out sync the next time you sign in.</p></div>;
+  const run = async (f: () => Promise<any>) => { setBusy(true); setErr(''); try { await f(); } catch (e: any) { setErr(e?.code || String(e)); } setBusy(false); };
+  return <form class="stack-s" onSubmit={(e) => { e.preventDefault(); run(() => sync.signInEmail(email, pw)); }}>
+    <label class="field"><span>Email</span><input type="email" autocomplete="username" value={email} onInput={(e) => setEmail((e.target as HTMLInputElement).value)} style={{ width: '100%' }} /></label>
+    <label class="field"><span>Password</span><input type="password" autocomplete="current-password" value={pw} onInput={(e) => setPw((e.target as HTMLInputElement).value)} style={{ width: '100%' }} /></label>
+    <div class="row"><button class="btn primary" disabled={busy}>Sign in</button>
+      <button type="button" class="btn" disabled={busy || !email || pw.length < 8} onClick={() => run(() => sync.createAccount(email, pw))}>Create account</button>
+      <button type="button" class="btn quiet" disabled={busy} onClick={() => run(() => sync.signInGoogle())}>Sign in with Google</button>
+      <button type="button" class="btn quiet" disabled={busy || !email} onClick={() => run(async () => { await sync.resetPassword(email); toast('Reset email sent'); })}>Forgot password</button></div>
+    {err && <div class="small" style={{ color: 'var(--bad)' }}>{err}</div>}
+    <p class="tiny muted">Use "Create account" once, on your first device. On an iPhone or iPad home-screen app, email and password is the most reliable sign-in; Google sign-in opens a pop-up that some home-screen apps block.</p>
+  </form>;
+}
+
+export function Settings() {
+  const cur = useData();
+  const s = useSync();
+  const settings = store.get<any>(k.settings) || {};
+  const [libCount, setLibCount] = useState<number | null>(null);
+  const [restore, setRestore] = useState<any>(null);
+  const [msg, setMsg] = useState('');
+  useEffect(() => { cachedLibraryIds().then((m) => setLibCount(m.size)); }, [cur?.pack.version, s.libraryProgress?.done]);
+  const est = (navigator as any).storage?.estimate;
+  const [usage, setUsage] = useState('');
+  useEffect(() => { est && (navigator as any).storage.estimate().then((e: any) => setUsage(`${(e.usage / 1048576).toFixed(1)} MB used of ${(e.quota / 1048576 / 1024).toFixed(1)} GB available to this app`)); }, []);
+  return <div class="reading">
+    <div class="page-head"><div><h1>Settings</h1></div></div>
+    <div class="stack">
+      <section class="panel"><header><h2>Account and sync</h2><span class="small muted">{s.state}{s.pending ? ` · ${s.pending} to upload` : ''}</span></header><div class="body stack-s">
+        <Account />
+        {s.user && <div class="small muted">Last synced: {s.lastSync ? new Date(s.lastSync).toLocaleString() : 'not yet'}{s.error ? ` · last error: ${s.error}` : ''}</div>}
+        {s.user && <button class="btn sm" onClick={() => sync.pushNow()}>Sync now</button>}
+      </div></section>
+
+      <section class="panel"><header><h2>Curriculum</h2></header><div class="body stack-s small">
+        {cur ? <dl class="kv"><dt>On this device</dt><dd>{cur.pack.version} (built {cur.pack.generatedAt.slice(0, 10)})</dd>
+          <dt>In your cloud</dt><dd>{s.user ? s.cloudCurriculum || 'none yet' : 'sign in to see'}</dd>
+          <dt>Tracks</dt><dd>{cur.tracks.map((t) => t.short).join(', ')} · {cur.pack.tasks.length} tasks · {cur.pack.topics.length} study pages</dd>
+          <dt>Library offline</dt><dd>{libCount ?? '…'} of {cur.pack.library.length} documents on this device{s.libraryProgress && s.libraryProgress.done < s.libraryProgress.total ? ` (downloading ${s.libraryProgress.done}/${s.libraryProgress.total})` : ''}</dd></dl> : <p>No curriculum on this device.</p>}
+        <PackImporter label="Import or update curriculum pack…" />
+        {cur && s.user && <button class="btn sm" onClick={async () => { setMsg('Uploading…'); const p = await app.fullPack(); if (p) await sync.uploadCurriculum(p, setMsg).catch((e) => setMsg('Upload failed: ' + (e?.code || e))); }}>Upload this device's curriculum to the cloud</button>}
+        {msg && <div role="status">{msg}</div>}
+        <p class="muted">Updating the curriculum never changes progress: tasks keep their ids, and progress on a task that a new pack drops is kept and shown again if it returns.</p>
+      </div></section>
+
+      <section class="panel"><header><h2>Backups</h2></header><div class="body stack-s small">
+        <p>A backup holds all your progress (statuses, answers, attempts, notes, time logs, settings), not the curriculum. Keep one somewhere outside this app, for example iCloud Drive, every week or two.</p>
+        <div class="row">
+          <button class="btn" onClick={async () => { const b = await makeBackup(); download(`study-progress-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(b)); }}>Export progress backup</button>
+          <label class="btn">Restore from backup…<input type="file" accept=".json,application/json" class="sr" onChange={async (e) => {
+            const f = (e.target as HTMLInputElement).files?.[0]; if (!f) return; (e.target as HTMLInputElement).value = '';
+            try { const b = JSON.parse(await readFile(f)); const errs = validateBackup(b); if (errs.length) { toast(errs[0]); return; } setRestore(b); } catch (err: any) { toast('Could not read that file'); }
+          }} /></label>
+          <label class="btn">Import from the old trackers…<input type="file" accept=".json,application/json" class="sr" onChange={async (e) => {
+            const f = (e.target as HTMLInputElement).files?.[0]; if (!f) return; (e.target as HTMLInputElement).value = '';
+            try { const r = applyLegacy(JSON.parse(await readFile(f))); toast(`Imported ${r.applied} records; ${r.skipped} already present`); } catch (err: any) { toast(String(err?.message || err)); }
+          }} /></label>
+        </div>
+        <p class="muted">Restoring merges: for each record the newer version wins, so restoring an old backup cannot overwrite newer work.</p>
+      </div></section>
+
+      <section class="panel"><header><h2>Preferences</h2></header><div class="body stack-s small">
+        <label class="row">Theme <select value={settings.theme || 'system'} onChange={(e) => { store.put(k.settings, { theme: (e.target as HTMLSelectElement).value }); setTimeout(applyTheme); }}>
+          <option value="system">Match the device</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+        <label class="row">Reference study budget <input type="number" min="1" max="80" value={settings.weeklyRefHours ?? 20} style={{ width: 80 }} onChange={(e) => store.put(k.settings, { weeklyRefHours: +(e.target as HTMLInputElement).value || 20 })} /> hours a week across all tracks</label>
+        <p class="muted">Shown on Home next to the time you log. It is a reference only: nothing is scheduled, moved or reduced because of it.</p>
+      </div></section>
+
+      <section class="panel"><header><h2>This device</h2></header><div class="body stack-s small">
+        <div>{usage}</div>
+        <div>Device id: <code>{store.device}</code> · {store.recs.size} progress records · {store.dirty.size} waiting to upload</div>
+        <button class="btn sm danger" onClick={async () => {
+          if (store.dirty.size && sync.status.user) { if (!confirm(`${store.dirty.size} changes have not reached the cloud yet. Remove anyway?`)) return; }
+          else if (!sync.status.user && !confirm('You are not signed in, so this device holds the only copy of your progress. Export a backup first. Remove all local data?')) return;
+          else if (!confirm('Remove the curriculum and progress stored on this device? Your cloud copy is not touched.')) return;
+          await wipeLocal(); location.reload();
+        }}>Remove local data from this device</button>
+      </div></section>
+
+      <section class="panel"><header><h2>About</h2></header><div class="body small stack-s">
+        <div>App build {__BUILD__}. Works offline once loaded; updates install when you choose "Reload" on the update notice.</div>
+        <div class="muted">No paid AI service is used. "Copy for coach" buttons only copy text to your clipboard.</div>
+      </div></section>
+    </div>
+    {restore && <Modal title="Restore from backup" onClose={() => setRestore(null)} footer={<><button class="btn" onClick={() => setRestore(null)}>Cancel</button>
+      <button class="btn primary" onClick={() => { const r = restoreBackup(restore); setRestore(null); toast(`Restored ${r.applied} records; kept ${r.kept} newer ones`); }}>Merge into this device</button></>}>
+      <p class="small">Backup from {restore.exportedAt} with {Object.keys(restore.records).length} records. Records newer on this device are kept; older ones are replaced by the backup's. The result syncs to your other devices.</p>
+    </Modal>}
+  </div>;
+}
+
+declare const __BUILD__: string;
