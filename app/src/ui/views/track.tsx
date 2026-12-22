@@ -9,7 +9,7 @@ import { attemptIndex, modeFor, MODES, txDay, txLesson } from '../../core/dsa';
 import type { Task, Topic, Unit } from '../../core/types';
 import { Bar, copyText, Empty, Icon, Markdown, Origin, StatusChip, TrackChip, useData, plural, openTask } from '../lib';
 import { AnswerBox, NoteItem, TaskRow } from './task';
-import { AskButton, DoubtsBox } from '../ask';
+import { AskButton, DoubtsBox, SaveReply } from '../ask';
 import { PositionLine, PositionPanel } from '../position';
 import { pAnswer, pDsa } from '../../core/ask';
 import { localDate } from '../../core/store';
@@ -167,7 +167,8 @@ export function UnitView({ id }: { id: string }) {
         {notesFor(id).map(([nid, n]) => <NoteItem id={nid} n={n} />)}
         <textarea value={note} onInput={(e) => setNote((e.target as HTMLTextAreaElement).value)} />
         <div class="row" style={{ marginTop: 6 }}><button class="btn sm" disabled={!note.trim()} onClick={() => { addNote({ md: note, trackId: 'dsa', target: { type: 'unit', id } }); setNote(''); }}>Save note</button>
-          <AskButton small label="Ask Claude to review my day" prompt={() => pDsa(cur, id, txDay(cur, attemptIndex(), id, notesFor(id).map(([, n]) => n.md).join('\n\n')))} /></div>
+          <AskButton small label="Ask Claude to review my day" prompt={() => pDsa(cur, id, txDay(cur, attemptIndex(), id, notesFor(id).map(([, n]) => n.md).join('\n\n')))} />
+          <SaveReply target={{ type: 'unit', id }} trackId="dsa" label="Save the review" asked={`Day review: ${u.label}`} /></div>
       </section>}
     </div>
     <nav class="row" style={{ justifyContent: 'space-between', marginTop: 18 }}>
@@ -229,6 +230,7 @@ export function TopicView({ id }: { id: string }) {
         <div class="row" style={{ marginTop: 8 }}>
           {!revealed && <button class="btn primary" onClick={() => store.put(k.answer(discKey), { revealed: true })}>I have attempted it. Show the lesson card</button>}
           <AskButton label="Ask Claude to teach this lesson" prompt={() => pDsa(cur, u.id, txLesson(cur, attemptIndex(), u.id, discRec?.text || ''))} />
+          <SaveReply target={{ type: 'topic', id }} trackId="dsa" label="Save the lesson notes" asked={`Lesson: ${tp.title}`} />
         </div>
         {revealed && <div>
           <h3>The idea</h3><Markdown md={tp.lesson.idea || ''} /><h3>The invariant</h3><Markdown md={tp.lesson.invariant || ''} />
@@ -243,7 +245,8 @@ export function TopicView({ id }: { id: string }) {
         {tp.questions.map((q, n) => <div class="q"><div><strong>{n + 1}. </strong><Markdown md={q.q} compact /></div>
           <AnswerBox id={q.id} trackId={tp.trackId} rows={3} />
           <div class="row"><details class="fold grow"><summary>Model answer</summary><Markdown md={q.a} compact /></details>
-            <AskButton small quiet label="Ask Claude to mark my answer" prompt={() => pAnswer(cur, tp.trackId, q, store.get<any>(k.answer(q.id))?.text || '', tp.id)} /></div></div>)}</section>}
+            <AskButton small quiet label="Ask Claude to mark my answer" prompt={() => pAnswer(cur, tp.trackId, q, store.get<any>(k.answer(q.id))?.text || '', tp.id)} />
+            <SaveReply target={{ type: 'topic', id: tp.id }} trackId={tp.trackId} label="Save reply" asked={`Mark my answer: ${q.q.slice(0, 300)}`} /></div></div>)}</section>}
       {!!tp.mistakes.length && <section class="section-card"><h2>Common mistakes</h2>
         {tp.mistakes.map((m) => <div class="q"><Markdown md={m.text} compact />{m.counterexample && <div class="note-box warn small"><strong>Counterexample. </strong><Markdown md={m.counterexample} compact /></div>}</div>)}</section>}
       {!!tp.refs.length && <section class="section-card"><h2>References</h2><ul>{tp.refs.map((r) => <li>{r.url ? <a href={r.url} target="_blank" rel="noopener noreferrer">{r.title}</a> : r.title}{r.source && <span class="muted"> · {r.source}</span>}{r.note && <div class="small muted">{r.note}</div>}</li>)}</ul></section>}

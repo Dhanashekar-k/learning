@@ -139,6 +139,16 @@ with sync_playwright() as p:
     pg.goto(BASE + "#/doubts"); pg.wait_for_selector("h1:has-text('Questions and doubts')")
     check("the question and its answer appear on the Questions page", pg.get_by_text("deleting forces a reload").count() > 0 and pg.locator(".chip", has_text="Answered").count() > 0)
 
+    # saving Claude's reply from a task's Ask Claude window (the clipboard stands in for copying Claude's answer)
+    pg.goto(BASE + "#/unit/sd-d03?task=sd-d03-read1"); pg.wait_for_selector(".drawer")
+    pg.locator(".drawer").get_by_role("button", name="Ask Claude").click(); pg.wait_for_selector("text=Save Claude's reply to this task")
+    pg.get_by_role("button", name="Save Claude's reply to this task").click()
+    pg.evaluate("navigator.clipboard.writeText('Replication lag means a read can miss a write that was just acknowledged.')")
+    pg.get_by_role("button", name="Paste from clipboard").click(); pg.wait_for_timeout(200)
+    pg.get_by_role("button", name="Save", exact=True).click(); pg.wait_for_timeout(300)
+    pg.goto(BASE + "#/doubts"); pg.wait_for_selector("h1:has-text('Questions and doubts')")
+    check("a reply pasted from the clipboard is saved under Questions, answered", pg.get_by_text("Replication lag means a read can miss").count() > 0)
+
     # ---------------------------------------------------------------- study timer
     pg.goto(BASE + "#/unit/sd-d02?task=sd-d02-read1"); pg.wait_for_selector(".drawer")
     pg.get_by_role("button", name="Start timer").click(); pg.wait_for_selector(".timer")

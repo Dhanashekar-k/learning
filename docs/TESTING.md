@@ -7,10 +7,10 @@ Playwright, the Firebase emulators from firebase-tools 14 on Java 21).
 |---|---|---|
 | Curriculum build and validation | `cd curriculum && python3 build_pack.py` | 0 errors, 0 warnings |
 | Type check (app and tests) | `cd app && npm run typecheck` | clean |
-| Unit tests (store, merging, concurrent edits, pack validation incl. DSA 50 / 13-week finance / 50-day design, analytics, fractional curriculum days, start dates, DSA method, backups, legacy import) | `cd app && npx vitest run` | 22 passed |
+| Unit tests (store, merging, concurrent edits, pack validation incl. DSA 50 / 13-week finance / 50-day design, analytics, fractional curriculum days, start dates, sync retry policy, DSA method, backups, legacy import) | `cd app && npx vitest run` | 24 passed |
 | Security rules against the Firestore emulator | `cd app && npm run test:rules` | 5 passed |
-| Browser tests, local mode | `cd app && npm run build && npm run preview` then `python3 tests/e2e.py` | 58 passed |
-| Two-device sync against the Auth and Firestore emulators | see below | 14 passed |
+| Browser tests, local mode | `cd app && npm run build && npm run preview` then `python3 tests/e2e.py` | 59 passed |
+| Two-device sync against the Auth and Firestore emulators | see below | 17 passed |
 
 ## What the browser tests cover (`app/tests/e2e.py`)
 
@@ -38,7 +38,13 @@ Two separate browser profiles act as two devices against the emulators:
 - B goes offline, changes a status (shown as queued), reconnects, and the change reaches A;
 - both devices edit the same note while offline; after reconnecting they agree on one version and
   the other is kept as a "Conflicted copy" note;
+- the cloud refuses writes (rules switched to deny-all, standing in for a used-up quota or a rules mistake): the
+  change stays queued on the device, the sync pill reports it, and after the cloud recovers "Sync now" uploads it and
+  the other device receives it;
 - B's sign-in survives a reload.
+
+A real Spark quota cannot be exhausted on purpose in the emulator; the quota path uses the same code with a 30-minute
+retry (unit-tested in the retry policy).
 
 To run it:
 

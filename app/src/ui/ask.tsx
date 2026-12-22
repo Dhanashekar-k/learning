@@ -26,6 +26,28 @@ export function AskButton({ prompt, label = 'Ask Claude', small, quiet }: { prom
   </span>;
 }
 
+async function readClipboard(): Promise<string | null> {
+  try { return await navigator.clipboard.readText(); } catch { toast('The browser did not allow reading the clipboard: paste with ⌘V instead'); return null; }
+}
+
+/** Save Claude's reply back into the app, as an answered question attached to the page or task you asked about. */
+export function SaveReply({ target, trackId, asked, label = "Save Claude's reply" }: { target: NonNullable<DoubtState['target']>; trackId: string; asked: string; label?: string }) {
+  const [open, setOpen] = useState(false);
+  const [reply, setReply] = useState('');
+  if (!open) return <button class="btn sm quiet" onClick={() => setOpen(true)}>{label}</button>;
+  return <div class="stack-s" style={{ width: '100%' }}>
+    <textarea rows={6} placeholder="Paste Claude's reply here (Markdown keeps code and maths)" value={reply} onInput={(e) => setReply((e.target as HTMLTextAreaElement).value)} />
+    <div class="row">
+      <button class="btn sm" onClick={async () => { const t = await readClipboard(); if (t !== null) setReply(t); }}>Paste from clipboard</button>
+      <button class="btn sm primary" disabled={!reply.trim()} onClick={() => {
+        const id = addDoubt({ text: asked.trim() || 'Asked Claude', trackId, target });
+        store.put(k.doubt(id), { answer: reply, status: 'answered' }); setReply(''); setOpen(false); toast('Saved under Questions');
+      }}>Save</button>
+      <button class="btn sm quiet" onClick={() => setOpen(false)}>Cancel</button>
+    </div>
+  </div>;
+}
+
 /** Explain / hint / review for any task, with a box for your own work. */
 export function TaskAsk({ task, onClose }: { task: Task; onClose: () => void }) {
   const [kind, setKind] = useState<'explain' | 'hint' | 'review'>(task.type === 'design' || task.type === 'code' || task.type === 'build' || task.type === 'lab' ? 'review' : 'explain');
@@ -38,7 +60,9 @@ export function TaskAsk({ task, onClose }: { task: Task; onClose: () => void }) 
         <button role="radio" aria-checked={kind === v} class={kind === v ? 'on' : ''} onClick={() => setKind(v)}>{l}</button>)}</div>
       <label class="field"><span>{kind === 'review' ? 'Paste your design, answer or code' : kind === 'hint' ? 'What you tried, and where you are stuck' : 'What you understand so far (optional)'}</span>
         <textarea rows={8} class={kind === 'review' ? 'code' : ''} value={mine} onInput={(e) => setMine((e.target as HTMLTextAreaElement).value)} /></label>
-      <p class="small muted">The prompt includes this task and its study page, so a fresh chat has the context. In Claude, pick {askSettings().model}. Save anything useful as a note or a question below.</p>
+      <p class="small muted">The prompt includes this task and its study page, so a fresh chat has the context. In Claude, pick {askSettings().model}.</p>
+      <SaveReply target={{ type: 'task', id: task.id }} trackId={task.trackId} label="Save Claude's reply to this task"
+        asked={`${kind === 'explain' ? 'Explain' : kind === 'hint' ? 'Hint' : 'Review'}: ${task.title}${mine.trim() ? '\n\n' + mine.trim().slice(0, 1500) : ''}`} />
     </div>
   </Modal>;
 }
@@ -60,7 +84,8 @@ function DoubtItem({ id, q, showWhere }: { id: string; q: DoubtState; showWhere?
     <Markdown md={q.text} compact />
     {q.answer && ans === null && <details class="fold" open><summary>Answer</summary><Markdown md={q.answer} /></details>}
     {ans !== null && <><textarea rows={8} placeholder="Paste Claude's answer (Markdown keeps code and maths)" value={ans} onInput={(e) => setAns((e.target as HTMLTextAreaElement).value)} />
-      <div class="row"><button class="btn sm primary" onClick={() => { put({ answer: ans, status: ans.trim() ? (q.status === 'resolved' ? 'resolved' : 'answered') : 'open' }); setAns(null); }}>Save answer</button>
+      <div class="row"><button class="btn sm" onClick={async () => { const t = await readClipboard(); if (t !== null) setAns(t); }}>Paste from clipboard</button>
+        <button class="btn sm primary" onClick={() => { put({ answer: ans, status: ans.trim() ? (q.status === 'resolved' ? 'resolved' : 'answered') : 'open' }); setAns(null); }}>Save answer</button>
         <button class="btn sm quiet" onClick={() => setAns(null)}>Cancel</button></div></>}
     <div class="row">
       <AskButton small prompt={() => { put({ askedAt: Date.now() }); return pDoubt(cur, q); }} />

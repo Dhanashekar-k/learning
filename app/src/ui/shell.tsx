@@ -104,6 +104,7 @@ function syncText(st: string, pending: number) {
     case 'synced': return 'Synced';
     case 'pushing': return `Syncing ${pending}…`;
     case 'offline': return pending ? `Offline · ${pending} queued` : 'Offline';
+    case 'quota': return pending ? `Free limit reached · ${pending} saved on device` : 'Free limit reached · will retry';
     case 'error': return 'Sync problem';
     default: return st;
   }

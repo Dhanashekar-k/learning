@@ -1,8 +1,11 @@
 # Deploying: the one-time Firebase set-up
 
 These steps need your Google account, so only you can do them. Allow about 20 minutes. Everything
-stays on the free **Spark** plan: no billing account is linked at any step, so nothing can be charged
-(see COSTS.md).
+stays on the free **Spark** plan: no billing account, no card, no trial, so nothing can be charged
+(see COSTS.md for the full audit).
+
+**Rules for every step:** if the Firebase or Google Cloud console offers *Upgrade*, *Blaze*, *Start free trial*,
+*Add billing* or *Upgrade to Identity Platform*, choose cancel. None of them is needed.
 
 You need Node.js 20 or later on the Mac. The Firebase CLI is run with `npx`, so there is nothing to
 install globally. Java is needed only for the local emulators used by the tests, not for deploying.
@@ -50,15 +53,15 @@ shown in the list; you need it in step 6.
 (You can instead use **Create account** in the app's Settings; the app then shows your user ID with a
 copy button.)
 
-Optional hardening: **Authentication > Settings > User actions**, untick **Enable create (sign-up)**
-if the option is offered for your project, so nobody else can register at all. Step 6 protects your
-data either way.
+Do not enable **Phone** sign-in (SMS is billed) and do not upgrade to Identity Platform. Strangers who
+create accounts cannot store anything: step 6 locks the database to your account.
 
 ## 5. Create the database
 
 **Build > Firestore Database > Create database**, **Standard edition**, **production mode**, and a
 location near you (for Columbus, `nam5 (United States)` or `us-east1`). The location cannot be
-changed later.
+changed later. Create only this one database: the free quota covers one database per project.
+Do not open **Storage** or **Functions**; the app does not use them.
 
 ## 6. Lock the rules to your account and deploy
 
@@ -93,6 +96,12 @@ personal data; those live only in your Firestore.
    Week 1 finance ticks and diagnostic answers, and DSA Day 1).
 4. Install the app on each device (INSTALL.md) and sign in there: the curriculum and the library
    download by themselves.
+
+## Check that it costs nothing
+
+1. Firebase console > the gear icon > **Usage and billing**: the plan says **Spark**.
+2. Google Cloud console (<https://console.cloud.google.com/billing>): **no billing account** linked to the project.
+3. Claude: Settings > Usage: **Usage credits** not enabled.
 
 ## Updating the app later
 

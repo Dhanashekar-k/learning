@@ -243,7 +243,8 @@ function AttemptForm({ task, prior, edit, onClose }: { task: Task; prior: Attemp
       <label class="field"><span>Your approach, in two sentences</span><textarea value={v.approach} onInput={(e) => set({ approach: (e.target as HTMLTextAreaElement).value })} /></label>
       <label class="field"><span>Why it works: the redundancy you removed and the invariant</span><textarea value={v.why} onInput={(e) => set({ why: (e.target as HTMLTextAreaElement).value })} /></label>
       <label class="field"><span>Your code</span><textarea class="code" spellcheck={false} value={v.code} onInput={(e) => set({ code: (e.target as HTMLTextAreaElement).value })} /></label>
-      <label class="field"><span>Coach feedback (paste it here if you asked for a review)</span><textarea value={v.feedback} onInput={(e) => set({ feedback: (e.target as HTMLTextAreaElement).value })} /></label>
+      <label class="field"><span>Claude's feedback (paste the COACH FEEDBACK block after asking for a review)</span><textarea value={v.feedback} onInput={(e) => set({ feedback: (e.target as HTMLTextAreaElement).value })} /></label>
+      <div><button type="button" class="btn sm" onClick={async () => { try { set({ feedback: await navigator.clipboard.readText() }); } catch { toast('Paste with ⌘V instead'); } }}>Paste from clipboard</button></div>
     </div>
   </Modal>;
 }

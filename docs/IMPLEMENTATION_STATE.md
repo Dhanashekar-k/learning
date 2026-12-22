@@ -1,7 +1,7 @@
 # Study platform: implementation state
 
 Persistent record of the consolidation project, kept so work can resume without re-deriving anything.
-Last updated: 2026-12-22, second session (50-day update). Curriculum pack version 2026.12.22-1ab6ffa6a44e.
+Last updated: 2026-12-22, third session (zero-cost and offline requirements). Curriculum pack version 2026.12.22-1ab6ffa6a44e.
 
 ## Decisions (confirmed with Shekar on 2026-12-22)
 - Five independent tracks: LLM Research Year (52 weeks), DSA 40 (40 days), Finance & Quant (26 weeks, six-month objective), System Design Foundations (40 days, concepts on DDIA 2nd ed.), HLD + LLD Practice (40 days, applies SD concepts).
@@ -19,6 +19,13 @@ Last updated: 2026-12-22, second session (50-day update). Curriculum pack versio
   No API calls from the app. Questions and doubts are saved records with pasted answers.
 - GitHub: https://github.com/Dhanashekar-k/learning (public, by Shekar's choice after being told it includes his
   leetcode notes and the behavioural story bank). Private files (pack.json, legacy-progress.json, backups) are never pushed.
+- Zero-cost requirements (Shekar, 17:07): Firebase Spark only (no Blaze, billing account or card), Claude subscription
+  only (no API keys or usage credits), offline-first on Mac, iPhone and iPad, automatic sync when back online, quota
+  exhaustion must keep local work and pending changes. Curriculum unchanged. Audit in docs/COSTS.md.
+- Sync recovery: failed listeners restart; failed uploads retry (quota every 30 min, permission errors with slow
+  backoff, others 1 to 15 min); coming online or foregrounding resumes; "Sync now" clears holds. Pill state "quota".
+- Every Ask Claude spot can save Claude's pasted reply back into the app as an answered question attached to the
+  task, topic or day ("Paste from clipboard" buttons included).
 
 ## Where things are
 - `lp/` git repo (4 commits): `curriculum/` (builder + sources), `app/` (PWA + tests), `firebase/` (rules, config, set-owner), `migration/`, `docs/`.
@@ -53,7 +60,7 @@ Last updated: 2026-12-22, second session (50-day update). Curriculum pack versio
 10. [x] Local-first store, Firestore sync engine, conflict copies, curriculum upload/download
 11. [x] Security rules (owner list) + emulator tests (5 passing)
 12. [x] Legacy progress migration file + import tested in the browser
-13. [x] Unit tests (22), rules tests (5), browser tests (58), two-device sync tests against emulators (14)
+13. [x] Unit tests (24), rules tests (5), browser tests (59), two-device sync tests against emulators (17, including refused-write recovery)
 14. [x] Docs: README, INSTALL, DEPLOY, COSTS, BACKUP, CURRICULUM, ARCHITECTURE, SCHEMA, TESTING
 15. [x] Verification in emulated phone/tablet sizes, dark mode, offline
 16. [x] Hand-off package
@@ -74,6 +81,7 @@ SD + HLD written work is about 22.4 h/week against the 25 h/week budget (the res
 - Firebase project, sign-in providers, rules deploy and hosting deploy need his Google account (docs/DEPLOY.md, about 20 minutes).
 - Not verified on real iPhone/iPad/Safari; browser tests emulate sizes and touch in Chromium.
 - Google sign-in not exercised (emulator test used email/password).
+- A real Spark quota was not exhausted; the quota path shares code with the refused-write test and has a unit-tested 30-minute retry.
 - Most links in new content not opened (293 unique; spot checks listed in docs/TESTING.md).
 - The unreachable claude.ai project docs (above) could add DSA lesson text and DDIA module notes if he pastes them or opens them in this project.
 - Open question to him: pause the Sunday 6:41 PM scheduled review that still writes weeks into the old LLM Study Tracker?

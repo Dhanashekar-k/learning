@@ -142,6 +142,24 @@ with sync_playwright() as p:
     copies = wait_for(lambda: (has_copy(a) + has_copy(bb)) or None, 30)
     check("the losing edit is kept as a conflicted copy, not lost", copies and copies >= 1, str(copies))
 
+    # ---- the cloud refuses writes (as with a used-up quota or a rules mistake): nothing is lost, sync resumes
+    deny = "rules_version = '2'; service cloud.firestore { match /databases/{d}/documents { match /{x=**} { allow read, write: if false; } } }"
+    good = open(os.path.join(os.path.dirname(__file__), "../../firebase/firestore.rules")).read()
+    def set_rules(src):
+        body = json.dumps({"rules": {"files": [{"name": "firestore.rules", "content": src}]}}).encode()
+        urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8080/emulator/v1/projects/demo-study:securityRules", data=body, method="PUT", headers={"Content-Type": "application/json"})).read()
+    set_rules(deny); time.sleep(1)
+    set_status(a, "sd-d05-read1", "Completed")
+    check("refused writes stay queued on the device", wait_for(lambda: a.locator("button.sync").inner_text() and (rec(a, "task:sd-d05-read1") or {}).get("status") == "done" and a.evaluate("1") == 1, 10))
+    a.goto(BASE + "#/settings"); a.wait_for_selector("h1:has-text('Settings')")
+    stuck = wait_for(lambda: "problem" in sync_text(a).lower() or "limit" in sync_text(a).lower(), 20)
+    check("the sync pill reports the problem", stuck, sync_text(a))
+    set_rules(good); time.sleep(1)
+    a.get_by_role("button", name="Sync now").click()
+    bb.goto(BASE + "#/settings"); bb.wait_for_selector("h1:has-text('Settings')")
+    bb.get_by_role("button", name="Sync now").click()  # B's listener may also have been refused while the rules denied reads
+    check("after the cloud recovers, Sync now uploads the queued change to the other device", wait_for(lambda: (rec(bb, "task:sd-d05-read1") or {}).get("status") == "done", 60))
+
     # ---- reload keeps the session (persistent login)
     bb.reload(); bb.wait_for_selector("h1")
     check("login persists across reload", wait_for(lambda: "Synced" in sync_text(bb) or "Syncing" in sync_text(bb), 30), sync_text(bb))

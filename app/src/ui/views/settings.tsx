@@ -58,6 +58,7 @@ function Account() {
   if (!sync.configured) return <p class="small">Cloud sync is not configured in this build. Everything is saved on this device only. See <code>docs/DEPLOY.md</code> to connect Firebase.</p>;
   if (s.user) return <div class="stack-s small"><div>Signed in as <strong>{s.user.email || s.user.name || s.user.uid}</strong></div>
     <div class="row tiny muted"><span>User ID: <code>{s.user.uid}</code></span><button class="btn sm quiet" onClick={() => { copyText(s.user!.uid); toast('User ID copied'); }}>Copy</button></div>
+    {s.state === 'quota' && <div class="note-box info">A free daily Firebase limit is used up. Nothing is charged and nothing is lost: everything keeps working on this device, unsent changes wait here, and the app retries every 30 minutes and whenever you reopen it. Firestore's free quotas reset around midnight Pacific time.</div>}
     {s.error === 'permission-denied' && <div class="note-box warn">The cloud refused access to this account. If you have just set up Firebase, put this user ID into <code>firebase/firestore.rules</code> with <code>node set-owner.mjs {s.user.uid}</code> and deploy the rules (docs/DEPLOY.md, step 6). Your work is still saved on this device.</div>}
     <button class="btn sm" onClick={() => sync.signOut()}>Sign out</button>
     <p class="muted">Signing out keeps this device's copy. Changes you make while signed out sync the next time you sign in.</p></div>;
@@ -91,7 +92,7 @@ export function Settings() {
       <section class="panel"><header><h2>Account and sync</h2><span class="small muted">{s.state}{s.pending ? ` · ${s.pending} to upload` : ''}</span></header><div class="body stack-s">
         <Account />
         {s.user && <div class="small muted">Last synced: {s.lastSync ? new Date(s.lastSync).toLocaleString() : 'not yet'}{s.error ? ` · last error: ${s.error}` : ''}</div>}
-        {s.user && <button class="btn sm" onClick={() => sync.pushNow()}>Sync now</button>}
+        {s.user && <button class="btn sm" onClick={() => sync.syncNow()}>Sync now</button>}
       </div></section>
 
       <section class="panel"><header><h2>Curriculum</h2></header><div class="body stack-s small">

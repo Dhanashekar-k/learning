@@ -33,6 +33,10 @@
     other is saved as a "Conflicted copy" note.
   - *Curriculum:* when the cloud has no curriculum, the device that has one uploads it; when the
     version differs, devices download it; library documents are compared by hash.
+  - *Errors never stop sync for good:* a failed listener (Firestore detaches it) is restarted after a delay, and
+    failed uploads are retried, following `retryPolicy`: quota errors every 30 minutes, permission errors with slow
+    backoff, everything else with backoff from 1 to 15 minutes. Coming back online or bringing the app to the
+    foreground resumes at once (unless a quota or permission hold is active); "Sync now" clears holds.
   - Firestore runs with an in-memory cache; persistence across reloads and offline periods comes from
     the app's own IndexedDB copy and outbox.
 - **Service worker** (vite-plugin-pwa, Workbox): precaches the app shell (about 2.7 MB) so the app

@@ -6,6 +6,7 @@ import { Curriculum, validatePack, saveLocalPack, loadLocalPack, libraryText } f
 import { progressOf, setStatus, statusOf, trackProgress, overallProgress, moduleProgress, unitProgress, assessmentStats, saveAnswer, positionOf } from '../src/core/progress';
 import { outcome, reviewOf, isClean, gate, attemptIndex, level } from '../src/core/dsa';
 import { makeBackup, validateBackup, restoreBackup, applyLegacy } from '../src/core/backup';
+import { retryPolicy } from '../src/core/sync';
 import type { AttemptState, Pack, Task } from '../src/core/types';
 
 import { resolve } from 'node:path';
@@ -285,5 +286,25 @@ describe('backups and migration', () => {
     expect(store.get<any>('answer:fin-w01-diag-f1').text.length).toBeGreaterThan(0);
     const again = applyLegacy(l);
     expect(again.skipped).toBeGreaterThan(0);
+  });
+});
+
+describe('sync retry policy (free quotas, permissions, outages)', () => {
+  it('waits for a free quota to come back instead of giving up', () => {
+    const p = retryPolicy('resource-exhausted', 0);
+    expect(p.state).toBe('quota'); expect(p.delayMs).toBe(30 * 60_000);
+    expect(retryPolicy('resource-exhausted', 9).delayMs).toBe(30 * 60_000);
+  });
+  it('retries every kind of error, with bounded backoff', () => {
+    for (const code of ['unavailable', 'deadline-exceeded', 'internal', 'aborted', 'permission-denied', 'unauthenticated', 'invalid-argument', 'something-new']) {
+      for (let a = 0; a < 12; a++) {
+        const p = retryPolicy(code, a);
+        expect(p.delayMs).toBeGreaterThan(0);
+        expect(p.delayMs).toBeLessThanOrEqual(60 * 60_000);
+      }
+    }
+    expect(retryPolicy('unavailable', 0).delayMs).toBe(60_000);
+    expect(retryPolicy('unavailable', 10).delayMs).toBe(15 * 60_000);
+    expect(retryPolicy('unavailable', 0, false).state).toBe('offline');
   });
 });
