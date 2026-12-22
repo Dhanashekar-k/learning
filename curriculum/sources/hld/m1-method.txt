@@ -1,0 +1,199 @@
+@module hld-m1 | Module 1: The design method | A repeatable way to run a design discussion: requirements, estimates, building blocks and APIs. Concepts come from the System Design track; this module turns them into a procedure.
+@gate You can run the six-step method on a new prompt in 45 minutes, with written requirements, estimates, an API and a diagram.
+
+=== 1 | hld-m1 | The design method and the 45-minute clock
+goal: Learn a six-step procedure for any design prompt and practise its first two steps.
+why: Most weak design interviews fail on process (jumping to boxes, no requirements, no trade-offs), not on knowledge.
+related: sd-d01, sd-d02, sd-d39
+## objectives
+- Run the six steps: requirements, estimates, API, data model, high-level design, deep dives and trade-offs.
+- Separate functional from nonfunctional requirements and write both as checkable statements.
+- Budget a 45-minute session.
+## explain
+**The six steps.**
+1. **Requirements (5 min).** Functional: what the system does, as a short list of user actions ("post a photo", "see a feed of followed users' photos, newest first"). Nonfunctional: scale, latency targets, availability, consistency needs, durability, cost or compliance limits. Ask about the ones that change the design: read/write ratio, data size, acceptable staleness. Write them down; agree what is out of scope.
+2. **Estimates (3–5 min).** QPS (average and peak), storage per year with replication, bandwidth, and anything special (connections, fan-out). Only to the order of magnitude that changes decisions.
+3. **API (3–5 min).** The endpoints or RPCs for the functional requirements, with key parameters, pagination, idempotency for writes.
+4. **Data model (3–5 min).** Entities, keys, and which store holds each, chosen from access patterns (SD Day 39's way of choosing).
+5. **High-level design (10 min).** Boxes and arrows for the main read and write paths: clients, load balancers, services, caches, queues, stores. Walk one request through it.
+6. **Deep dives and trade-offs (15 min).** Pick the two or three hardest parts (often where the nonfunctional requirements bite): hot keys, fan-out, consistency, failure handling. For each, give options, choose, and say what you give up. End by listing bottlenecks and what you would change at 10× scale.
+
+**Habits that score.** Say your assumptions aloud. Prefer simple designs and add complexity only when a requirement demands it. Name failure modes before you are asked. Use numbers from your estimates to justify choices ("4k writes/s fits one Postgres primary; we'll shard later by user id").
+
+**This track's format.** Each case study day: attempt the design yourself first on paper against a timer, then read the study page's reference design and compare, then answer the questions. The reference design is one good answer, not the only one.
+## questions
+- What is the difference between a functional and a nonfunctional requirement? Give one of each for a chat app.
+  = Functional: what users can do ("send a message to a group"). Nonfunctional: how well ("messages delivered within 500 ms p99 to online recipients; no message lost once acknowledged").
+- Why estimate before drawing the architecture?
+  = The numbers decide the architecture: whether one database suffices, whether you need caching, sharding, CDNs or async processing. Without them, choices are guesses.
+- How do you choose what to deep-dive on?
+  = Where the nonfunctional requirements are hardest to meet or failures most costly: hot spots, fan-out, consistency-critical paths, large data movement. Ask the interviewer if they have a preference.
+- What should the last two minutes contain?
+  = A summary of the design, the known bottlenecks and failure modes, and what you would change for 10× growth or with more time.
+## mistakes
+- Drawing a microservice architecture before stating requirements.
+  ! The design includes Kafka, Redis and five services, but the interviewer only needed a read-heavy URL lookup at 2k QPS; the complexity is unjustified and you run out of time for the real deep dive.
+- Treating estimates as a math test.
+  ! Ten minutes computing exact storage with three decimals, and no time left for trade-offs.
+## refs
+- The System Design Primer: how to approach a system design interview question | https://github.com/donnemartin/system-design-primer | GitHub
+## tasks
+- [read 20] Study page: the six steps (this page) and the System Design Primer's approach section | https://github.com/donnemartin/system-design-primer | System Design Primer
+- [design 40] Requirements and estimates only, for three prompts
+  For a photo-sharing app, a food-delivery app and a code-hosting site, write in 10 minutes each: five functional requirements, five nonfunctional requirements (with numbers), and the three estimates that matter most.
+  check: Fifteen written requirements per prompt in total, with numbers in the nonfunctional ones.
+- [quiz 15] Answer "Check yourself" in writing
+
+=== 2 | hld-m1 | Estimation drills
+goal: Make back-of-the-envelope estimates fast, consistent and decision-relevant.
+why: Estimates set the scale of every case study; speed comes only from drilling.
+prereq: hld-d01-t1
+related: sd-d04
+## objectives
+- Use a fixed estimation template: users → requests → QPS → peak; objects → bytes → storage → replication; responses → bandwidth.
+- Know a handful of reference numbers by heart.
+- Turn an estimate into a decision (one node vs many, cache or not, CDN or not).
+## explain
+**Reference numbers** (orders of magnitude): 1 day ≈ \(10^5\) s; 1 month ≈ \(2.5 \times 10^6\) s; 1 year ≈ \(3 \times 10^7\) s. A modern server: tens of thousands of simple requests per second, hundreds of GB of RAM, tens of TB of SSD. A single relational primary: thousands to low tens of thousands of writes per second for small rows. Redis: \(10^5\) operations per second per node. Network within a datacenter: 10–25 Gbps per server.
+
+**Template.**
+- Traffic: \(\text{DAU} \times \text{actions/user/day} \div 10^5 = \) average QPS; peak = 2–5× (ask about spikes).
+- Storage: new objects/day × size × 365 × years × replication factor (3), plus indexes (add 20–50%).
+- Bandwidth: QPS × payload size, separately for reads and writes.
+- Memory for a cache: hot fraction (often 20% of daily reads, the Pareto assumption) × object size.
+
+**From numbers to decisions.** 500 writes/s: one database primary is fine. 50k writes/s: shard or use an LSM store. 5 GB/s of media egress: CDN. Cache working set 50 GB: a few cache nodes. Always state the decision the number led to.
+## math
+Example: a short-video app, 100M DAU, each watches 40 videos (avg 8 MB at the chosen bitrate) and 1% upload one 50 MB video daily.
+- View QPS ≈ \(10^8 \times 40 / 10^5 = 4 \times 10^4\); peak ≈ \(1.2 \times 10^5\).
+- Egress ≈ \(4\times10^4 \times 8\text{ MB} = 320\text{ GB/s}\) average: CDN mandatory.
+- Upload storage/day ≈ \(10^6 \times 50\text{ MB} = 50\text{ TB}\), plus transcoded renditions (×2–3), ×3 replication ≈ 300–450 TB/day.
+## questions
+- 30M DAU, each sends 50 chat messages a day of 200 bytes. Average write QPS and storage per year (3 replicas)?
+  = QPS ≈ \(3\times10^7 \times 50 / 10^5 = 1.5\times10^4\). Storage ≈ \(1.5\times10^9\) messages/day × 200 B = 300 GB/day ≈ 110 TB/year, ×3 ≈ 330 TB.
+- A cache should hold 20% of daily distinct items; 50M items are read daily at 2 KB each. Cache size?
+  = \(0.2 \times 5\times10^7 \times 2\text{ KB} = 20\text{ GB}\), plus overhead: a couple of cache nodes with replication.
+- A metrics service ingests 100k hosts × 200 metrics every 10 s. Writes per second?
+  = \(10^5 \times 200 / 10 = 2\times10^6\) points/s: needs a time-series store with batching and sharding.
+## mistakes
+- Forgetting peak vs average.
+  ! A system sized for 10k QPS average fails at the 40k QPS evening peak.
+- Forgetting replication and indexes in storage.
+  ! An estimate of 100 TB becomes 400 TB of disk once 3× replication and indexes are added.
+## refs
+- Latency numbers every programmer should know | https://gist.github.com/jboner/2841832 | Jonas Bonér
+## tasks
+- [design 45] Ten estimates, four minutes each
+  Estimate (traffic, storage per year with replication, bandwidth, and one decision) for: URL shortener, Twitter-like feed, WhatsApp-like chat, YouTube-like video, Google Drive-like storage, Uber-like location updates, ad-click counting, an email service, a stock-price ticker fan-out, and a web crawler (1B pages/month).
+  check: Ten estimates, each ending in one stated decision.
+- [quiz 15] Answer "Check yourself" in writing
+
+=== 3 | hld-m1 | Building blocks and when to use each
+goal: Know the standard components well enough to place them correctly and state what each costs.
+why: Case studies are combinations of these blocks; misplacing one (a cache in front of a write-heavy path, a queue where a synchronous answer is needed) is a common error.
+prereq: hld-d02-t1
+related: sd-d26, sd-d35
+## objectives
+- Explain L4 vs L7 load balancing, health checks and algorithms.
+- Choose a caching strategy (cache-aside, read-through, write-through, write-behind) and an eviction policy; handle stampedes.
+- Place CDNs, object storage, message queues and search indexes appropriately.
+- Explain rate limiting, backpressure and load shedding at the edge.
+## explain
+**Load balancers.** L4 (transport) balancers route TCP/UDP connections by address and port: fast, protocol-agnostic. L7 (application) balancers read HTTP: route by path or header, terminate TLS, retry, do sticky sessions. Algorithms: round robin, least connections, consistent hashing (for cache affinity). Health checks remove failed backends; make them check real dependencies carefully (a deep health check that fails when the database is slow can remove all servers at once).
+
+**Caches.** *Cache-aside*: the application reads the cache, on a miss reads the database and fills the cache; writes go to the database and invalidate the cache. *Read-through/write-through*: the cache sits in the path and talks to the database. *Write-behind*: writes go to the cache and are flushed later (fast, risks loss). Eviction: LRU or LFU with TTLs. Problems: **stampede** (a hot key expires and thousands of requests hit the database: use request coalescing, a lock per key, or early probabilistic refresh); **stale data** (invalidate on write, short TTLs, or update from change data capture); **hot keys** (replicate the key across nodes or keep a local in-process cache).
+
+**CDN.** Caches static and media content at edge locations near users; reduces latency and origin bandwidth. Use versioned URLs for cache busting.
+
+**Object storage** (S3 and similar): cheap, durable, effectively unlimited blobs; high per-request latency; the default place for media, backups and data-lake files. Upload large files directly from clients using pre-signed URLs.
+
+**Queues and logs** (SD Day 35): decouple producers and consumers, absorb spikes, enable retries; at-least-once delivery means idempotent consumers.
+
+**Search indexes** (Elasticsearch/OpenSearch): full-text, faceting, fuzzy matching; derived from the system of record.
+
+**Protecting the system.** Rate limiting per client (Day 6), backpressure (bounded queues that slow producers), load shedding (reject low-priority work when overloaded, returning 429/503 quickly), timeouts and circuit breakers (stop calling a failing dependency for a while).
+## questions
+- When is a cache harmful?
+  = When the data is written far more than read (low hit rate, constant invalidation), when staleness violates correctness (account balances during transfers), or when its failure causes a stampede that takes down the database.
+- What is a cache stampede and two mitigations?
+  = Many requests miss the same expired hot key at once and all hit the database. Mitigate with request coalescing or a per-key lock so one request refills, and with probabilistic early refresh or stale-while-revalidate.
+- Why upload large files with pre-signed URLs instead of through your API servers?
+  = Clients send bytes directly to object storage, so API servers are not tied up streaming gigabytes; the API only issues a short-lived signed permission and records metadata.
+- L4 or L7 load balancing for a gRPC service with long-lived HTTP/2 connections, and why?
+  = L7: HTTP/2 multiplexes many requests on one connection, so L4 balancing pins all of a client's requests to one backend; an L7 balancer distributes individual requests.
+## mistakes
+- Health checks that call the database.
+  ! The database slows briefly; every web server fails its health check; the load balancer removes all of them and the site goes down completely.
+- Write-behind caching for data that must not be lost.
+  ! A cache node fails before flushing; the last minute of orders disappears.
+## refs
+- Handling overload (Google SRE book, chapter 21) | https://sre.google/sre-book/handling-overload/ | Google
+- Scaling Memcache at Facebook (Nishtala et al., NSDI 2013) | https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf | paper
+## tasks
+- [read 30] Scaling Memcache at Facebook: sections 1–3 (leases, stampedes, invalidation) | https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf | Nishtala et al.
+- [design 30] Place the blocks
+  For a news site with 5M DAU (article pages, comments, images, search), draw the architecture using every block from today at most once, and for each block write one sentence: why it is there and what happens when it fails.
+  check: Each block has a reason and a failure behaviour.
+- [quiz 15] Answer "Check yourself" in writing
+
+=== 4 | hld-m1 | API design: resources, pagination, idempotency, versioning
+goal: Design APIs that stay correct under retries, scale with large result sets, and evolve without breaking clients.
+why: The API is the contract every later decision serves, and interviewers check idempotency and pagination explicitly.
+prereq: hld-d03-t1
+related: sd-d11, sd-d12
+## objectives
+- Model resources and verbs (REST) and know when RPC (gRPC) fits better.
+- Implement cursor pagination and explain why offset pagination breaks at scale.
+- Use idempotency keys for unsafe operations.
+- Version APIs and evolve payloads compatibly.
+## explain
+**Resources and verbs.** REST models nouns (`/orders/{id}`) and uses HTTP methods with defined semantics: GET (safe, idempotent), PUT and DELETE (idempotent), POST (neither), PATCH (partial update). Status codes carry meaning: 201 created, 409 conflict, 429 too many requests, 503 unavailable with `Retry-After`. **gRPC** suits internal service-to-service calls: typed schemas (Protobuf), HTTP/2 streaming, generated clients; REST suits public APIs and browsers.
+
+**Pagination.** *Offset* (`?offset=10000&limit=50`) is simple but the database still scans and discards 10,000 rows, and results shift when items are inserted (duplicates or gaps). *Cursor* (keyset) pagination returns an opaque cursor encoding the last item's sort key (`created_at, id`); the next page queries `WHERE (created_at, id) < (cursor) ORDER BY created_at DESC, id DESC LIMIT 50`, which uses an index and is stable under inserts.
+
+**Idempotency keys.** The client generates a unique key per logical operation and sends it in a header. The server stores the key with the result in the same transaction as the effect; a retry with the same key returns the stored result instead of repeating the effect. Keys expire after a retention period (Stripe uses 24 hours).
+
+**Versioning and evolution.** Prefer additive changes (new optional fields, new endpoints) that old clients ignore; never change the meaning of a field. For breaking changes, version (`/v2/` or a header) and run both until clients migrate. Deprecate with dates and telemetry on who still calls old versions.
+
+**Other essentials.** Authentication (OAuth 2.0 tokens), rate limit headers, consistent error format, request ids for tracing, webhooks with signatures and retries for server-to-client notifications.
+## code
+```python
+import base64, json
+
+def encode_cursor(created_at, id_):
+    return base64.urlsafe_b64encode(json.dumps([created_at, id_]).encode()).decode()
+
+def decode_cursor(c):
+    return json.loads(base64.urlsafe_b64decode(c.encode()))
+
+SQL = """SELECT id, created_at, body FROM posts
+WHERE author_id = %(author)s
+  AND (created_at, id) < (%(ts)s, %(id)s)
+ORDER BY created_at DESC, id DESC
+LIMIT %(limit)s"""
+```
+## questions
+- Why does `?offset=100000` get slow, and why can it return duplicates?
+  = The database must walk and discard 100,000 rows before returning results; and if new rows are inserted at the top between page requests, items shift down and reappear on the next page.
+- How does a payments API make "create charge" safe to retry?
+  = The client sends an idempotency key; the server records key → result atomically with the charge; a repeated key returns the original result without charging again.
+- Which change is backward compatible for clients: adding an optional response field, renaming a field, making an optional request field required?
+  = Only adding an optional response field. Renaming breaks clients that read the old name; making a request field required breaks clients that do not send it.
+- When would you choose gRPC over REST?
+  = Internal, high-volume service-to-service calls where typed contracts, efficient binary encoding, streaming and generated clients matter, and browsers are not direct clients.
+## mistakes
+- Using POST for an update and retrying on timeout without idempotency.
+  ! A retried "add $50 credit" request applies twice.
+- Exposing database ids sequentially in public URLs.
+  ! `/invoices/1001`, `/invoices/1002`: anyone can enumerate other customers' invoices if authorization is missing on one endpoint.
+## refs
+- Designing robust and predictable APIs with idempotency (Stripe) | https://stripe.com/blog/idempotency | Stripe
+- Google API design guide: list pagination | https://cloud.google.com/apis/design/design_patterns#list_pagination | Google Cloud
+## tasks
+- [read 20] Stripe: idempotency | https://stripe.com/blog/idempotency | Stripe
+- [code 35] Cursor pagination and idempotency in SQLite
+  1. Create a `posts` table with 1M rows and an index on `(author_id, created_at, id)`.
+  2. Implement offset and cursor pagination; time page 1 and page 10,000 of each.
+  3. Implement `POST /transfers` as a function with an idempotency key stored in the same transaction; show a retry returns the stored result.
+  check: Timings showing cursor pages stay fast; an idempotency test that passes.
+- [quiz 15] Answer "Check yourself" in writing

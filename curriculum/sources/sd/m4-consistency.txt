@@ -1,0 +1,513 @@
+@module sd-m4 | Module 4: Transactions, failure, consistency and consensus | DDIA 2e chapters 8–10. What guarantees a database can give, what the network and clocks can take away, and how consensus restores agreement.
+@gate You can reproduce write skew in PostgreSQL, explain 2PC's blocking problem, use fencing tokens correctly, define linearizability with a counterexample, and describe Raft's election and log-matching rules.
+
+=== 22 | sd-m4 | Transactions: what ACID actually promises
+goal: Explain each letter of ACID precisely, and why multi-object transactions matter.
+why: "ACID" is used loosely; the precise meanings decide whether your application logic is safe.
+prereq: sd-d21-t1
+related: hld-d21
+## objectives
+- Define atomicity, consistency, isolation and durability as databases implement them.
+- Explain why single-object atomicity is not enough for many applications.
+- Explain the retry problem: when retrying an aborted transaction is unsafe.
+## explain
+**Atomicity** is about faults, not concurrency: if a transaction cannot complete (crash, constraint violation, network failure), all its writes are discarded, so you can safely retry without leaving half-done work. "Abortability" would be a better name.
+
+**Consistency** in ACID means application invariants (debits equal credits) hold before and after. The database can enforce some (constraints, foreign keys), but mostly it is the application's job; the C is the odd letter out.
+
+**Isolation** is about concurrency: concurrently running transactions should not interfere. The ideal is *serializability*: the result equals some serial order. Most databases default to weaker levels for performance (next day).
+
+**Durability**: committed data is not lost. In practice: written to non-volatile storage and/or replicated, with fsync. No durability is absolute (correlated disk failures, firmware bugs that lie about fsync, whole-datacenter loss), so backups remain necessary.
+
+**Single-object vs multi-object.** Nearly every storage engine makes single-object writes atomic (a log for crash recovery, a lock per object). Many applications need several objects updated together: a foreign-key pair, a denormalized counter and the rows it counts, a secondary index and its data, a ledger's two entries. Without multi-object transactions, partial failures leave them inconsistent.
+
+**Retrying aborted transactions** is the point of atomicity but has traps: the transaction may have committed and only the acknowledgement was lost (retrying duplicates it unless deduplicated); retries under overload make overload worse (backoff, limits); retrying permanent errors is pointless; side effects outside the database (an email sent) happen twice.
+## questions
+- Which ACID property protects you when the server crashes halfway through a transfer between two accounts?
+  = Atomicity: on recovery, the incomplete transaction's writes are rolled back, so neither half survives alone.
+- Why is the C in ACID "not really a property of the database"?
+  = Invariants are defined by the application; the database only enforces those expressed as constraints. If the application writes invalid data in a transaction, the database will commit it.
+- A client sends COMMIT and the connection drops before the reply. What is the safe way to retry?
+  = Make the transaction idempotent or deduplicated: include a unique request id written in the same transaction (with a unique constraint), so a retry detects it already committed.
+- Give an example of a multi-object invariant that single-object atomicity cannot protect.
+  = An unread-message counter on a mailbox row that must equal the number of unread rows in the messages table; updating one without the other leaves them inconsistent.
+## mistakes
+- Assuming durability means "can never be lost".
+  ! A single-node database with fsync on loses everything when its only disk and its backups are in the same failed rack.
+- Retrying a transaction that sent an email inside its logic.
+  ! The transaction aborts after the email was sent; the retry sends a second email.
+## refs
+- DDIA 2e, Chapter 8: Transactions | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch08.html | O'Reilly
+## tasks
+- [read 35] DDIA 2e, Chapter 8: the meaning of ACID, single-object and multi-object operations | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch08.html | DDIA 2e
+- [lab 25] Idempotent commits
+  1. In PostgreSQL (Docker or OrbStack: `docker run -e POSTGRES_PASSWORD=pw -p 5432:5432 postgres`), create `transfers(request_id text primary key, from_acct, to_acct, amount)` and `accounts`.
+  2. Write a transfer function that inserts the request id and moves money in one transaction.
+  3. Simulate a lost acknowledgement (retry the same request id) and show the balance changes once.
+  check: Balances correct after three retries of the same request.
+- [quiz 15] Answer "Check yourself" in writing
+
+=== 23 | sd-m4 | Weak isolation: read committed, snapshots, lost updates and write skew
+goal: Reproduce the classic isolation anomalies and know which isolation level prevents each.
+why: Real databases default to weak isolation. Write skew causes subtle double-booking and over-spending bugs that pass every test.
+prereq: sd-d22-t1
+related: hld-d20, hld-d21
+## objectives
+- Explain dirty reads, dirty writes, read skew, lost updates, write skew and phantoms.
+- Explain read committed and snapshot isolation (MVCC) and what each prevents.
+- Fix lost updates with atomic operations, explicit locking or compare-and-set.
+- Fix write skew with serializable isolation or by materializing the conflict.
+## explain
+**Read committed** (the default in PostgreSQL and many others): no dirty reads (you never see uncommitted data) and no dirty writes (you never overwrite uncommitted data). Implemented with row-level write locks and by returning the last committed value to readers.
+
+**Read skew** is still possible under read committed: a transaction reads account A before a transfer commits and account B after it, and sees money missing. Backups and long analytic queries suffer from this. **Snapshot isolation** fixes it: each transaction reads from a consistent snapshot of the database as of its start. Implementation: **MVCC**, keeping several committed versions of each row tagged with transaction ids; a reader sees only versions committed before it started. PostgreSQL calls this "repeatable read".
+
+**Lost updates**: two transactions read-modify-write the same value (increment a counter, edit a JSON document) and one overwrite wins. Fixes: atomic updates in the database (`UPDATE ... SET n = n + 1`), explicit locking (`SELECT ... FOR UPDATE`), automatic detection (PostgreSQL's repeatable read aborts one of them), or compare-and-set (`UPDATE ... WHERE value = old`).
+
+**Write skew**: two transactions read the same rows, each decides based on what it read, and each writes *different* rows, so no row-level conflict occurs, yet together they break an invariant. Classic example: at least one doctor must be on call; Alice and Bob each check that two doctors are on call and each takes themselves off. Snapshot isolation does not prevent it. **Phantoms** are the general mechanism: a write in one transaction changes the result of a search query in another (booking a meeting room: "no overlapping bookings exist" then both insert). Fixes: serializable isolation; locking the rows the decision depended on with `FOR UPDATE` (only works if they exist); or **materializing the conflict**, creating rows to lock (one row per room per time slot).
+## questions
+- Under read committed, can a nightly backup read an inconsistent database? Why does snapshot isolation fix it?
+  = Yes: it reads tables at different moments, so it can include half of a transaction's effects across tables (read skew). Snapshot isolation reads everything from one point in time.
+- Two users click "like" at once; the code reads the count, adds one and writes it. Which anomaly, and the simplest fix?
+  = A lost update. Use an atomic increment in the database: `UPDATE posts SET likes = likes + 1 WHERE id = ?`.
+- Explain the on-call doctors bug and why `FOR UPDATE` on the doctors' rows fixes it.
+  = Both transactions read "2 on call", then each updates its own row to off-call; no write conflict, invariant broken. `SELECT ... FOR UPDATE` on all on-call rows makes the second transaction wait for the first, then it re-reads and sees only one doctor left.
+- Why can't `FOR UPDATE` fix double-booking of an empty meeting room?
+  = The check queries for overlapping bookings and finds none, so there are no rows to lock (a phantom). Materialize the conflict with pre-created time-slot rows, use an exclusion constraint, or use serializable isolation.
+## mistakes
+- Believing "repeatable read" prevents write skew.
+  ! PostgreSQL repeatable read (snapshot isolation) lets both on-call doctors leave; only serializable aborts one.
+- Doing read-modify-write in application code with an ORM.
+  ! `post.likes += 1; save()` in two concurrent requests loses one like.
+## refs
+- DDIA 2e, Chapter 8: Transactions (weak isolation levels) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch08.html | O'Reilly
+- PostgreSQL documentation: transaction isolation | https://www.postgresql.org/docs/current/transaction-iso.html | PostgreSQL
+## tasks
+- [read 35] DDIA 2e, Chapter 8: weak isolation levels | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch08.html | DDIA 2e
+- [lab 35] Reproduce write skew in PostgreSQL
+  1. Create `doctors(name, on_call bool)` with Alice and Bob on call.
+  2. In two `psql` sessions at `REPEATABLE READ`, run the check-then-update interleaved by hand; observe both commit and nobody is on call.
+  3. Repeat at `SERIALIZABLE` and observe one session fail with a serialization error.
+  4. Repeat at `READ COMMITTED` with `SELECT ... FOR UPDATE` and observe the second session wait.
+  check: The three transcripts saved as a note, with the outcome of each.
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 24 | sd-m4 | Serializability: serial execution, two-phase locking, SSI
+goal: Compare the three ways databases provide serializability and their performance trade-offs.
+why: When correctness needs serializable, you must know what it will cost and which implementation your database uses.
+prereq: sd-d23-t1
+## objectives
+- Explain actual serial execution and when it is viable.
+- Explain two-phase locking with shared/exclusive locks, predicate and index-range locks, and deadlocks.
+- Explain serializable snapshot isolation (SSI) as optimistic concurrency control.
+## explain
+**Actual serial execution.** Run one transaction at a time on one thread. Viable when transactions are short, the working set fits in memory, and there are no interactive round trips (transactions submitted as stored procedures). VoltDB, Redis and Datomic's transactor use this. Throughput is limited to one CPU core per shard; cross-shard transactions are slow.
+
+**Two-phase locking (2PL).** Readers take shared locks, writers exclusive locks, and all locks are held until the transaction ends (the two phases: acquire, then release at commit). Writers block readers and readers block writers. To prevent phantoms, lock *predicates* (all rows matching a condition, including ones not yet inserted), usually approximated by **index-range locks**. Costs: lower throughput, unstable tail latency (one slow transaction blocks many), and **deadlocks**, which the database detects and resolves by aborting a victim that must be retried.
+
+**Serializable snapshot isolation (SSI).** Optimistic: transactions run on snapshots without blocking; the database tracks reads and writes and, at commit, aborts a transaction if a value it read has since been changed by a committed transaction (it acted on an outdated premise). PostgreSQL's SERIALIZABLE uses SSI. Performance is good when contention is low; with high contention, abort rates rise. Read-only queries run on a snapshot without locks.
+
+**Choosing.** Serial execution: tiny, fast, in-memory transactions. 2PL: traditional, predictable aborts but blocking. SSI: good default for many workloads with retries in the application.
+## questions
+- Why does 2PL hurt tail latency even at moderate load?
+  = A transaction that holds locks for a long time (slow, or waiting on the client) blocks everything that needs those rows; waits queue up behind it.
+- Under SSI, what must the application be prepared to do?
+  = Retry transactions that fail with serialization errors, ideally automatically with backoff, and keep transactions short to reduce conflicts.
+- When is actual serial execution a good idea?
+  = When transactions are short and deterministic, data fits in memory, and logic can run inside the database (stored procedures) without network round trips mid-transaction.
+- What is a predicate lock and why approximate it with index-range locks?
+  = A lock on all rows matching a search condition, including future inserts, to stop phantoms. Checking predicates is expensive, so databases lock a range of an index that covers the predicate, which may lock more than necessary but is cheap.
+## mistakes
+- Turning on SERIALIZABLE without adding retry logic.
+  ! Under load, 2% of checkout transactions fail with serialization errors and users see 500 errors.
+## refs
+- DDIA 2e, Chapter 8: Transactions (serializability) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch08.html | O'Reilly
+- Serializable Snapshot Isolation in PostgreSQL (Ports and Grittner, 2012) | https://arxiv.org/abs/1208.4179 | arXiv
+## tasks
+- [read 35] DDIA 2e, Chapter 8: serializability | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch08.html | DDIA 2e
+- [lab 25] Measure SSI aborts
+  1. In PostgreSQL SERIALIZABLE, run 8 concurrent workers that each transfer random amounts between 10 accounts, with retry on serialization failure.
+  2. Measure throughput and abort rate with 10, 100 and 10,000 accounts.
+  check: Abort rate falls as the number of accounts (and so contention) grows; three numbers recorded.
+- [quiz 15] Answer "Check yourself" in writing
+
+=== 25 | sd-m4 | Distributed transactions and two-phase commit
+goal: Explain atomic commit across nodes, why 2PC blocks, and the alternatives used in practice.
+why: Cross-service and cross-shard consistency is a common interview deep-dive (payments, orders, inventory).
+prereq: sd-d24-t1
+related: hld-d21
+## objectives
+- Walk through two-phase commit with the coordinator, prepare and commit phases.
+- Explain the in-doubt state and why a coordinator crash blocks participants.
+- Contrast database-internal distributed transactions with heterogeneous ones (XA).
+- Describe alternatives: sagas with compensating actions, and exactly-once processing via idempotence and atomic commit of state plus offsets.
+## explain
+**Atomic commit across nodes.** Each node can commit locally, but if some commit and others abort, the system is inconsistent. **Two-phase commit (2PC)**: a coordinator sends *prepare* to all participants; each writes the transaction durably and promises it can commit, answering yes or no. If all say yes, the coordinator durably records *commit* (the commit point) and tells everyone to commit; otherwise abort. Participants that voted yes cannot change their mind.
+
+**The blocking problem.** After voting yes, a participant is *in doubt* until it hears the decision. If the coordinator crashes, in-doubt participants must wait, holding locks, until the coordinator recovers from its log. Those locks block other transactions. 2PC is atomic but not fault-tolerant in the sense of making progress; consensus-based commit (Day 31) avoids the single point of failure.
+
+**Internal vs heterogeneous.** Databases such as Spanner or CockroachDB run distributed transactions internally over consensus-replicated shards, with good performance. Heterogeneous transactions across different technologies (XA between a database and a message broker) work but inherit the lowest common denominator, cannot detect deadlocks across systems, and the coordinator (often a library inside an application server) becomes critical.
+
+**Alternatives.** *Sagas*: a sequence of local transactions, each with a compensating action (refund, release seat) run if a later step fails; no isolation between steps, so intermediate states are visible. *Exactly-once effects*: make processing idempotent, or atomically commit the output and the consumer offset together (Day 36). Many systems choose sagas plus idempotency over 2PC.
+## questions
+- In 2PC, what is the commit point?
+  = When the coordinator durably writes its commit decision to its log; after that, the transaction must commit everywhere, retrying until participants acknowledge.
+- A participant voted yes and the coordinator crashed. Why can't it just abort after a timeout?
+  = The coordinator may already have decided commit and told other participants, who committed. Aborting unilaterally would break atomicity. It must wait or ask the recovered coordinator.
+- An order service reserves inventory, charges the card, and schedules shipping, across three services. Why might you prefer a saga to 2PC?
+  = The services have separate databases and APIs (no shared 2PC protocol), long-running steps would hold locks, and availability matters. A saga commits each step locally and compensates (refund, release stock) on failure, accepting visible intermediate states.
+- What is the weakness of sagas?
+  = No isolation: other transactions can see intermediate states (stock reserved but payment pending), compensations may themselves fail, and some actions cannot be compensated (an email sent).
+## mistakes
+- Assuming 2PC means "highly available".
+  ! A coordinator restart leaves participants in doubt for minutes, holding row locks that stall unrelated orders.
+## refs
+- DDIA 2e, Chapter 8: Transactions (distributed transactions) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch08.html | O'Reilly
+## tasks
+- [read 35] DDIA 2e, Chapter 8: distributed transactions and two-phase commit | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch08.html | DDIA 2e
+- [lab 25] Simulate 2PC and a coordinator crash
+  1. Model a coordinator and three participants with durable logs (lists) and lock sets.
+  2. Run transactions; crash the coordinator after it logs commit but before it sends it; show participants stuck in doubt holding locks.
+  3. Recover the coordinator from its log and complete the commit.
+  check: A printed trace of the crash, the blocked state, and the recovery.
+- [quiz 15] Answer "Check yourself" in writing
+
+=== 26 | sd-m4 | The trouble with networks
+goal: Reason about unreliable networks: lost, delayed and duplicated messages, and why timeouts cannot be perfect.
+why: Every distributed design must assume a request can vanish or arrive late. Choosing timeouts and failure detectors is a daily engineering decision.
+prereq: sd-d25-t1
+related: hld-d03
+## objectives
+- List what can go wrong with a request over an asynchronous network.
+- Explain why a timeout cannot distinguish a dead node from a slow one.
+- Explain network congestion, queueing and unbounded delays, and how to choose timeouts.
+## explain
+**Partial failure** is the defining property of distributed systems: some parts break while others work, non-deterministically. Shared-nothing systems communicate only by messages over a network that gives no guarantee about when or whether a message arrives.
+
+**What can go wrong** with a request: it is lost; it waits in a queue; the remote node crashed; it is paused (garbage collection); it processed the request but the response was lost or delayed. From the sender's side these are indistinguishable. The only tool is a **timeout**, and after it fires you still do not know whether the request ran.
+
+**Network partitions** happen in practice, including within one datacenter (misconfigured switches, one-way failures where A can reach B but not the reverse).
+
+**Unbounded delays.** Packet delays vary because of queueing: in switches when many senders target one link, in the OS when the CPU is busy, in virtual machines when the hypervisor pauses the guest, and in TCP's flow control and retransmission. Shared, multi-tenant infrastructure makes this worse.
+
+**Choosing timeouts.** Too short: false positives declare live nodes dead, causing failovers that add load (cascades). Too long: users wait while a dead node is still considered alive. Measure the round-trip time distribution and set timeouts from it, or adapt them automatically (phi accrual failure detector, as in Cassandra and Akka). Systems with bounded delay (telephone circuits) exist, but packet-switched networks trade bounded delay for efficient use of bandwidth.
+## questions
+- Your service calls a dependency and times out after 2 s. List what might have happened.
+  = The request was lost; it is queued and will still be processed; the dependency crashed before or after processing; it processed it and the response was lost or is still on its way; the dependency is paused (GC) and will resume.
+- Why can't a failure detector be both always accurate and always fast?
+  = In an asynchronous network a slow node and a dead node look identical for any finite time; fast detection misclassifies slow nodes, accurate detection must wait longer.
+- How would you pick a timeout for an internal RPC?
+  = Measure the latency distribution under realistic load; set the timeout above the high percentile (for example a few times p99) with a retry budget and backoff; consider hedged requests for tail latency; revisit when the distribution changes.
+- What is a one-way (asymmetric) network fault, and why is it confusing?
+  = A can send to B but not receive from B (or vice versa). Nodes disagree about who is alive: B thinks A is fine while A thinks B is dead, which can trigger split decisions.
+## mistakes
+- Setting a timeout equal to the typical latency.
+  ! A 50 ms timeout on a call whose median is 40 ms but p99 is 300 ms makes a few percent of calls time out and retry, adding load and making it worse.
+## refs
+- DDIA 2e, Chapter 9: The Trouble with Distributed Systems (unreliable networks) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch09.html | O'Reilly
+## tasks
+- [read 35] DDIA 2e, Chapter 9: faults and partial failures, unreliable networks | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch09.html | DDIA 2e
+- [lab 25] A phi-accrual-style detector
+  1. Simulate heartbeats with normally distributed intervals (mean 100 ms, std 20 ms) plus occasional 500 ms pauses.
+  2. Implement a fixed-timeout detector and a detector that suspects a node when the current gap is unlikely under the recent interval distribution.
+  3. Compare false suspicions and detection delay after a real crash.
+  check: A small table: false suspicions per hour and time to detect a crash for both detectors.
+- [quiz 15] Answer "Check yourself" in writing
+
+=== 27 | sd-m4 | Unreliable clocks, process pauses and fencing tokens
+goal: Know when clocks can and cannot be trusted, and protect a lock or lease with fencing tokens.
+why: Clock assumptions cause data loss (last-write-wins) and corruption (expired locks). Fencing is the standard fix and a frequent interview deep dive.
+prereq: sd-d26-t1
+related: hld-d09, hld-d23
+## objectives
+- Distinguish time-of-day clocks from monotonic clocks and when to use each.
+- Explain clock skew, NTP limits and why LWW across nodes is dangerous.
+- Explain process pauses (GC, VM suspension) and why a lease holder can act after its lease expired.
+- Implement fencing tokens.
+## explain
+**Two kinds of clocks.** A *time-of-day* clock returns wall time (seconds since epoch); it is synchronized with NTP and can jump backwards or forwards. A *monotonic* clock only moves forward and is meant for measuring durations (timeouts, elapsed time) on one machine; its absolute value is meaningless across machines.
+
+**Skew and its consequences.** Quartz clocks drift; NTP corrects within milliseconds on a good network but can be off by much more (network delay, misconfiguration, a server that rejects the update). Using wall-clock timestamps to order events across nodes (last-write-wins) can drop a later write that happened on a node with a slow clock. Google Spanner uses clocks with explicit uncertainty intervals (TrueTime) and waits out the uncertainty before committing, which is affordable only with GPS and atomic clocks in each datacenter.
+
+**Process pauses.** A thread can be paused at any point for a long time: garbage collection stops, VM migration or suspension, the OS swapping, a laptop lid closing, `SIGSTOP`. Code like "check that my lease is valid, then write" can be paused between the check and the write; the lease expires, another node takes it, and then the paused node wakes up and writes.
+
+**Fencing tokens.** Each time the lock service grants a lease, it returns a number that increases with every grant (for example ZooKeeper's zxid). The client sends the token with every write; the storage service remembers the highest token it has seen and rejects writes with a lower one. A paused former holder's late write is rejected. This requires the resource to check tokens; a lock service alone cannot protect you.
+## code
+```python
+class Storage:
+    def __init__(self):
+        self.max_token, self.data = 0, {}
+    def write(self, token, key, value):
+        if token < self.max_token:
+            raise PermissionError(f"stale token {token} < {self.max_token}")
+        self.max_token = token
+        self.data[key] = value
+
+class LockService:
+    def __init__(self):
+        self.counter = 0
+    def acquire(self):
+        self.counter += 1
+        return self.counter       # fencing token
+
+s, lock = Storage(), LockService()
+t1 = lock.acquire()               # client 1 gets token 1, then pauses (GC)
+t2 = lock.acquire()               # lease expired; client 2 gets token 2
+s.write(t2, "file", "from client 2")
+try:
+    s.write(t1, "file", "from client 1, waking up late")
+except PermissionError as e:
+    print("rejected:", e)
+```
+## questions
+- Which clock should a request timeout use, and why?
+  = The monotonic clock: it measures elapsed time and cannot jump when NTP adjusts the wall clock.
+- Node A's clock is 300 ms behind node B. A writes x=1 at real time T+200 ms; B wrote x=2 at real time T. Under LWW, which value survives?
+  = A's write is stamped T−100 ms (T+200 − 300) and B's T, so B's earlier write x=2 wins and A's later write is lost.
+- Why doesn't "check my lease, then write" protect a shared file?
+  = The process can pause after the check and before the write for longer than the lease; meanwhile another client acquires the lease and writes. The paused client's write then overwrites.
+- What must the storage system do for fencing tokens to work?
+  = Remember the highest token it has accepted and reject writes carrying a lower token. If the storage cannot check tokens, fencing is not possible with it.
+## mistakes
+- Measuring elapsed time with `time.time()`.
+  ! An NTP step backwards during a request makes the computed duration negative, and a retry loop thinks it has time left forever.
+- Using a Redis lock without fencing for correctness-critical work.
+  ! A client pauses for a GC longer than the lock TTL; two clients believe they hold the lock and both write.
+## refs
+- DDIA 2e, Chapter 9: The Trouble with Distributed Systems (unreliable clocks, process pauses) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch09.html | O'Reilly
+- How to do distributed locking (Kleppmann, 2016) | https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html | Martin Kleppmann
+## tasks
+- [read 35] DDIA 2e, Chapter 9: unreliable clocks and process pauses | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch09.html | DDIA 2e
+- [read 15] How to do distributed locking | https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html | Martin Kleppmann
+- [lab 20] Fencing under real pauses
+  1. Run the code above with two threads; make client 1 sleep longer than a 1-second lease between check and write.
+  2. Show the corrupted result without token checks and the rejected late write with them.
+  check: Both runs printed, with the late write rejected in the second.
+
+=== 28 | sd-m4 | Knowledge, truth and system models
+goal: Reason with explicit system models, quorums as the source of truth, and the safety/liveness distinction.
+why: Precise assumptions are what make distributed algorithms provably correct; interviewers reward stating them.
+prereq: sd-d27-t1
+## objectives
+- Explain why a node cannot trust its own judgement about its status ("the majority decides").
+- Define Byzantine faults and when you must tolerate them.
+- Name the timing and node-failure system models and pick the realistic ones.
+- Distinguish safety and liveness properties with examples.
+## explain
+**The truth is defined by the majority.** A node that believes it is the leader or holds a lock may have been declared dead by the others (it was paused or partitioned). Decisions must be made by a **quorum** (usually a majority) so that two conflicting decisions cannot both get a majority.
+
+**Byzantine faults**: nodes that lie, by bug or malice (sending corrupted or contradictory messages). Byzantine fault tolerance needs more than two thirds of nodes honest and is expensive; it is used in aerospace and blockchains. Inside one organization's datacenter, nodes are usually assumed honest but buggy; you defend against corruption with checksums, input validation, and multiple NTP servers.
+
+**System models.** Timing: *synchronous* (bounded delay, pauses and drift), *partially synchronous* (usually bounded but sometimes not, the realistic one), *asynchronous* (no timing assumptions at all). Node failures: *crash-stop* (a node dies forever), *crash-recovery* (nodes crash and come back with durable storage intact, the realistic one), *Byzantine*.
+
+**Correctness properties.** *Safety*: nothing bad happens (uniqueness of fencing tokens, no two leaders in the same term). If violated, you can point to the moment it broke, and it cannot be undone. *Liveness*: something good eventually happens (a request eventually gets a response). Distributed algorithms typically guarantee safety always and liveness only when the system is "well behaved enough" (a majority up, the network eventually delivering).
+
+**Models vs reality.** Models abstract away things that do happen (corrupted disks, lost durable storage), so testing tools such as Jepsen and deterministic simulation complement proofs.
+## questions
+- Why can't a node that thinks it is the leader simply keep acting as leader?
+  = Other nodes may have elected a new leader while it was paused or partitioned; acting alone could create two leaders. It must confirm leadership through a quorum (or use fencing).
+- Is "the system never returns a stale read" a safety or liveness property? "Every request eventually completes"?
+  = The first is safety; the second is liveness.
+- Which system model do most practical consensus algorithms assume?
+  = Partially synchronous timing with crash-recovery nodes.
+- When is it worth tolerating Byzantine faults?
+  = When participants may be malicious or controlled by different parties with no mutual trust (blockchains, some aerospace systems); not usually inside one company's datacenter.
+## refs
+- DDIA 2e, Chapter 9: The Trouble with Distributed Systems (knowledge, truth and lies) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch09.html | O'Reilly
+- Jepsen analyses | https://jepsen.io/analyses | Jepsen
+## tasks
+- [read 35] DDIA 2e, Chapter 9: knowledge, truth and lies; system models | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch09.html | DDIA 2e
+- [read 20] One Jepsen analysis of a database you use (for example PostgreSQL, MongoDB or etcd): read the summary and one anomaly in detail | https://jepsen.io/analyses | Jepsen
+- [exercise 15] State the model
+  For the replicated store you built on Day 20, write its timing model, failure model, one safety property it guarantees and one it does not.
+  check: Four sentences, each specific to your code.
+
+=== 29 | sd-m4 | Linearizability and the real CAP trade-off
+goal: Define linearizability precisely, recognize where it is required, and state CAP correctly.
+why: "Strong consistency" is the most misused phrase in system design. Precision here separates strong candidates.
+prereq: sd-d28-t1
+related: hld-d06, hld-d20
+## objectives
+- Define linearizability and check a history for it.
+- Distinguish linearizability from serializability.
+- Name use cases that require it: leader election, uniqueness constraints, cross-channel timing.
+- Explain which replication methods can be linearizable, and the CAP theorem as "consistent or available when partitioned".
+## explain
+**Linearizability** (atomic consistency, strong consistency): the system behaves as if there were a single copy of the data and every operation took effect atomically at some instant between its start and its end. Once any read has returned a new value, all later reads (in real time) must return it or a newer one: no going back.
+
+**Linearizability vs serializability.** Serializability is a property of transactions (multi-object): they behave as if executed in *some* serial order, which need not match real time. Linearizability is a recency guarantee on single objects, tied to real time. Combining both is *strict serializability*.
+
+**Where it matters.** Leader election and locks (all nodes must agree who holds the lock); uniqueness constraints (usernames, a seat sold once, an account balance not going negative); cross-channel timing dependencies (a web server stores an image and sends a message to a resizer through a queue; if the resizer reads from a non-linearizable replica, it may not see the image yet).
+
+**Which replication gives it.** Single-leader replication can, if you read from the leader and the leader really is the leader (fencing). Consensus algorithms (Raft) are linearizable by construction. Multi-leader replication is not. Leaderless with quorums usually is not (Day 17), even with w + r > n, unless reads do synchronous read repair and writes read the quorum first.
+
+**CAP, stated properly.** When the network is partitioned, a system must choose between linearizability and availability (every non-failing node answering). When there is no partition, you can have both. It is a narrow theorem about one consistency model and one fault, so "CP" and "AP" labels are crude. A more useful trade-off is latency vs consistency: linearizability is slow because it needs coordination on every operation, which is why many systems skip it even without partitions.
+## questions
+- Client A writes x = 1 and gets OK. Then, in real time, client B reads x from a replica and gets 0. Linearizable?
+  = No. After A's write completed, every later read must see 1 (or newer).
+- Why is a unique-username check a linearizability problem?
+  = Two concurrent registrations must agree which one got the name; with stale replicas both could see it free. You need a single up-to-date decision point (a linearizable compare-and-set or a uniqueness constraint on a leader).
+- Give a correct one-sentence statement of CAP.
+  = If the network is partitioned, a system must choose between keeping every replica linearizable and keeping every non-failing replica available to answer.
+- Why might you reject linearizability even with no partitions?
+  = It requires coordination on every operation, adding latency proportional to network delay; for many features (feeds, likes, analytics) weaker guarantees are acceptable and much faster.
+## mistakes
+- Calling a database "CP" or "AP" as if that described its behaviour.
+  ! A "CP" database with asynchronous replicas still serves stale reads from followers by default.
+- Assuming serializable transactions give real-time recency.
+  ! A serializable snapshot read may return data that is a few seconds old; serializable ordering need not match real time.
+## refs
+- DDIA 2e, Chapter 10: Consistency and Consensus (linearizability) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch10.html | O'Reilly
+- Please stop calling databases CP or AP (Kleppmann, 2015) | https://martin.kleppmann.com/2015/05/11/please-stop-calling-databases-cp-or-ap.html | Martin Kleppmann
+## tasks
+- [read 35] DDIA 2e, Chapter 10: linearizability | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch10.html | DDIA 2e
+- [read 15] Please stop calling databases CP or AP | https://martin.kleppmann.com/2015/05/11/please-stop-calling-databases-cp-or-ap.html | Martin Kleppmann
+- [exercise 20] Check three histories
+  For a single register initially 0, decide whether each history is linearizable, giving a linearization point for each operation or the pair of operations that makes it impossible. Intervals are [start–end]. (1) write 1 [0–10], read→0 [1–3], read→1 [4–6], read→1 [7–9]. (2) write 1 [0–10], read→0 [2–4], read→1 [5–6], read→0 [7–9]. (3) write 1 [0–5], write 2 [3–8], read→1 [9–10].
+  check: (1) yes: put the write's point between 3 and 4. (2) no: read→1 finished at 6 before read→0 began at 7, so the register went back in time. (3) yes: linearize write 2 before write 1 (both intervals overlap 3–5), so the final value is 1. Compare your reasoning with this.
+
+=== 30 | sd-m4 | Ordering: Lamport clocks, hybrid clocks and ID generation
+goal: Generate orderings and unique ids without a single bottleneck, and know what each scheme guarantees.
+why: Ordering events and generating ids (Snowflake-style) come up in every large design, and the guarantees are often overstated.
+prereq: sd-d29-t1
+related: hld-d09
+## objectives
+- Explain the happens-before relation and causal consistency.
+- Implement Lamport timestamps and hybrid logical clocks, and say what each guarantees.
+- Explain why Lamport timestamps alone cannot enforce uniqueness constraints, and how total order broadcast does.
+- Compare id-generation schemes: auto-increment, UUIDv4, UUIDv7, Snowflake.
+## explain
+**Causality.** Event a *happens before* b if a could have influenced b (same process earlier, or a message from a's process reached b's). Otherwise they are concurrent. Causal consistency (respect happens-before) is the strongest model that does not sacrifice availability under partitions.
+
+**Lamport timestamps.** Each node keeps a counter; on each event increment it; attach (counter, node id) to messages; on receiving, set counter = max(local, received) + 1. Ordering by (counter, node id) is a total order consistent with causality. But the order is known only after the fact: when two users claim a username concurrently, a node cannot decide immediately that it won, because a request with a smaller timestamp might still be on its way.
+
+**Hybrid logical clocks (HLC)** combine physical time with a logical counter: timestamps stay close to wall-clock time (useful for humans and for snapshot reads at a time) while still respecting causality. CockroachDB and others use them.
+
+**Total order broadcast**: all nodes deliver the same messages in the same order, reliably. It is equivalent to consensus, and with it you can build linearizable compare-and-set (append "claim username X" to the log; the first claim delivered wins).
+
+**ID generation.** Auto-increment needs a single node (or ranges handed out per node). UUIDv4 is random: no coordination, but poor index locality in B-trees. UUIDv7 and Snowflake ids put a timestamp in the high bits, so ids are roughly time-ordered and index-friendly: Snowflake packs 41 bits of milliseconds, 10 bits of machine id and 12 bits of per-millisecond sequence. They are unique but only roughly ordered across machines (clock skew).
+## math
+Snowflake capacity: 12 sequence bits give \(2^{12} = 4096\) ids per millisecond per machine, about 4.1 million per second per machine; 10 machine bits allow 1024 machines; 41 timestamp bits cover \(2^{41}\) ms ≈ 69.7 years from the chosen epoch.
+## code
+```python
+class Lamport:
+    def __init__(self, node):
+        self.t, self.node = 0, node
+    def tick(self):
+        self.t += 1
+        return (self.t, self.node)
+    def recv(self, ts):
+        self.t = max(self.t, ts[0]) + 1
+        return (self.t, self.node)
+
+a, b = Lamport('A'), Lamport('B')
+m = a.tick()            # A sends m
+b.tick(); b.tick()      # B does local work
+r = b.recv(m)           # B receives m: its clock moves past m
+assert r > m
+```
+## questions
+- Two concurrent events get Lamport timestamps (5, A) and (5, B). Which is "first", and does that mean it happened first?
+  = (5, A) orders first by the node-id tie-break. It does not mean it happened first in real time or causally; they are concurrent.
+- Why can't Lamport timestamps alone decide a username claim at request time?
+  = A node only knows the order once it has seen all requests that could have smaller timestamps; a concurrent claim with a lower timestamp might still be in flight.
+- Why are UUIDv4 primary keys slow in a B-tree?
+  = Inserts land at random positions, touching random pages, causing page splits and poor cache locality. Time-ordered ids (UUIDv7, Snowflake) append near the end.
+- Are Snowflake ids from two machines ordered by real time?
+  = Only roughly: clock skew between machines can make a later id smaller. Within one machine they are monotonic (if the clock does not go backwards).
+## mistakes
+- Using a Snowflake generator that does not handle the clock moving backwards.
+  ! NTP steps the clock back 10 ms; the generator issues ids that duplicate ones already issued in that millisecond range.
+## refs
+- DDIA 2e, Chapter 10: Consistency and Consensus (ordering, ID generators, logical clocks) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch10.html | O'Reilly
+- Time, Clocks, and the Ordering of Events in a Distributed System (Lamport, 1978) | https://lamport.azurewebsites.net/pubs/time-clocks.pdf | paper
+- Logical Physical Clocks (Kulkarni et al., hybrid logical clocks) | https://cse.buffalo.edu/tech-reports/2014-04.pdf | technical report
+## tasks
+- [read 35] DDIA 2e, Chapter 10: ordering and ID generation | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch10.html | DDIA 2e
+- [lab 25] Snowflake with clock-skew protection
+  1. Implement a Snowflake generator (41/10/12 bits, custom epoch).
+  2. Handle sequence overflow (wait for the next millisecond) and a clock that moves backwards (wait, or refuse).
+  3. Test uniqueness for 10M ids across 4 simulated machines, injecting a 5 ms backwards jump.
+  check: No duplicates, and the backwards jump handled explicitly.
+- [read 15] Lamport 1978, sections 1–3 | https://lamport.azurewebsites.net/pubs/time-clocks.pdf | Leslie Lamport
+  req: no
+
+=== 31 | sd-m4 | Consensus: Raft, and coordination services
+goal: Explain what consensus guarantees, how Raft achieves it, and what coordination services are for.
+why: Consensus underlies leader election, locks, configuration and every strongly consistent store; Raft is the version interviewers expect.
+prereq: sd-d30-t1
+related: hld-d23
+## objectives
+- State consensus properties (uniform agreement, integrity, validity, termination) and FLP's limit.
+- Explain Raft terms, leader election with randomized timeouts, log replication and commit via majority.
+- Explain why a leader needs a majority and why at most one leader exists per term.
+- Explain what ZooKeeper/etcd provide (linearizable operations, ephemeral nodes, watches) and what they should not store.
+## explain
+**Consensus**: several nodes agree on a value. Properties: everyone who decides decides the same value (agreement); nobody decides twice (integrity); the value was proposed by someone (validity); every non-crashed node eventually decides (termination), if a majority is up. The FLP result says no deterministic algorithm can guarantee termination in a fully asynchronous system with even one crash; practical algorithms use timeouts (partial synchrony) to make progress.
+
+**Raft** (like Multi-Paxos, Zab, Viewstamped Replication) builds a replicated log, equivalent to total order broadcast:
+- Time is divided into **terms**; each term has at most one leader. A follower that hears nothing from a leader for an **election timeout** (randomized, for example 150–300 ms, so candidates rarely collide) increments the term and asks for votes. A node votes for at most one candidate per term, and only for a candidate whose log is at least as up to date as its own. A candidate with votes from a majority becomes leader.
+- The leader appends client commands to its log and replicates them with AppendEntries messages, which include the previous entry's index and term; a follower rejects entries that do not match, and the leader backs up until logs agree (**log matching**).
+- An entry is **committed** once stored on a majority; committed entries are applied to the state machine and never lost, because any future leader must have them (the voting rule guarantees it).
+
+**Why majorities.** Two majorities of the same cluster always overlap, so two leaders in the same term or two conflicting committed entries would require a node to vote twice. A 5-node cluster tolerates 2 failures.
+
+**Coordination services** (ZooKeeper, etcd) expose a small, consensus-backed key-value store with linearizable writes, compare-and-set, ephemeral nodes that vanish when a client session dies (for membership and leases), and watches for change notification. Use them for leader election, service discovery, shard assignment and configuration: small, slowly changing data. Do not put application data in them.
+## math
+A cluster of \(n\) nodes needs a majority \(\lfloor n/2 \rfloor + 1\) and tolerates \(f = \lfloor (n-1)/2 \rfloor\) failures: \(n=3 \Rightarrow f=1\), \(n=5 \Rightarrow f=2\). An even \(n\) adds no tolerance: \(n=4\) still tolerates only 1.
+## questions
+- Why is the election timeout randomized?
+  = So that followers rarely time out at the same moment and split the vote; one usually starts an election first and wins before others do.
+- A 5-node Raft cluster is split 3/2 by a partition and the old leader is on the 2-node side. What happens to writes on each side?
+  = The 3-node side elects a new leader in a higher term and keeps committing. The old leader cannot get a majority, so its new entries never commit; when the partition heals it sees the higher term, steps down, and its uncommitted entries are overwritten.
+- Why can't a candidate with a stale log become leader?
+  = Voters refuse candidates whose log is less up to date than theirs; since a committed entry is on a majority, any winning candidate's majority includes a node with that entry, which would reject a candidate missing it.
+- Why use etcd for shard assignments but not for user profiles?
+  = It is optimized for small, rarely changing, critical data with linearizable access; every write goes through consensus, so throughput and storage are limited.
+## mistakes
+- Running a 4-node consensus cluster for "more fault tolerance".
+  ! It tolerates one failure, the same as 3 nodes, while needing 3 votes instead of 2, so it is slower and no safer.
+- Reading from a Raft follower and assuming linearizability.
+  ! The follower may be behind; linearizable reads need the leader (with a lease or a read index check).
+## refs
+- DDIA 2e, Chapter 10: Consistency and Consensus (consensus, coordination services) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch10.html | O'Reilly
+- In Search of an Understandable Consensus Algorithm (Raft paper, Ongaro and Ousterhout) | https://raft.github.io/raft.pdf | paper
+- Raft visualization and resources | https://raft.github.io/ | raft.github.io
+## tasks
+- [read 30] DDIA 2e, Chapter 10: consensus and coordination services | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch10.html | DDIA 2e
+- [read 30] Raft paper, sections 5.1–5.4 (basics, election, log replication, safety) | https://raft.github.io/raft.pdf | Ongaro and Ousterhout
+- [lab 30] Raft leader election simulation
+  1. Simulate 5 nodes with randomized election timeouts and RequestVote messages with random delays and drops.
+  2. Assert the safety property: at most one leader per term, over 10,000 simulated seconds.
+  3. Partition the leader with one follower; show a new leader is elected on the majority side and the old leader steps down on healing.
+  check: Safety assertion never fails; the partition scenario prints the expected term changes.
+
+=== 32 | sd-m4 | Checkpoint 4: transactions, failure and consensus
+goal: Test Module 4 closed-book.
+why: These are the concepts interviews probe hardest and that you will apply in every HLD case study.
+prereq: sd-d31-t1
+## questions
+- What does the A in ACID protect against, and what does it not?
+  = Partial completion due to faults: all writes of an aborted transaction are discarded. It does not address concurrency (that is isolation).
+- Describe write skew with an example and name two fixes.
+  = Two transactions read overlapping data, each writes a different row based on it, together breaking an invariant (both on-call doctors go off call). Fixes: serializable isolation; locking the rows read with FOR UPDATE; materializing the conflict.
+- Why does 2PC block, and what alternative do many service architectures use?
+  = Participants that voted yes cannot decide alone when the coordinator crashes, so they wait holding locks. Alternative: sagas with compensating actions plus idempotency.
+- Why can't timeouts reliably detect failures?
+  = In an asynchronous network, slow and dead are indistinguishable; any timeout trades false positives against detection delay.
+- Explain fencing tokens in three sentences.
+  = The lock service issues a monotonically increasing token with each lease. Clients send the token with every write. The storage rejects writes with a token lower than the highest it has seen, so a stale holder's late writes fail.
+- Define linearizability and give a use that requires it.
+  = Operations appear to take effect atomically at one instant between start and end, as if on one copy, with real-time recency. Needed for leader election, locks, and uniqueness constraints.
+- State the CAP theorem correctly.
+  = Under a network partition, a system must choose between linearizability and availability of every non-failing node.
+- Why does Raft need a majority to commit, and how many failures does a 5-node cluster tolerate?
+  = Majorities overlap, so a committed entry is present in any future leader's quorum and no two leaders can share a term. Five nodes tolerate two failures.
+## refs
+- DDIA 2e, Chapter 8: Transactions | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch08.html | O'Reilly
+- DDIA 2e, Chapter 10: Consistency and Consensus | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch10.html | O'Reilly
+## tasks
+- [checkpoint 40] Checkpoint 4, closed-book
+  Answer all eight before opening any model answer; self-mark strictly and move weak study pages to Revision.
+- [review 30] Explain consensus to a peer
+  Record yourself (or write) a five-minute explanation of how Raft elects a leader and commits an entry, including what happens in a partition. Compare against Day 31 and fix any gap.

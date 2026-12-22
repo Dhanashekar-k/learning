@@ -1,0 +1,350 @@
+@module hld-m4 | Module 4: Low-level design foundations | Object modelling, SOLID, design patterns, concurrency and the machine-coding workflow, in Python.
+@gate You can turn a one-paragraph spec into classes and interfaces with tests in 60 minutes, and you can name the pattern you used and the alternative you rejected.
+
+=== 25 | hld-m4 | Object modelling: from requirements to classes
+goal: Turn a written spec into entities, responsibilities, relationships and interfaces.
+why: Low-level design rounds grade modelling first; good classes make the rest easy, bad ones make every feature painful.
+prereq: hld-d24-t1
+## objectives
+- Extract nouns (candidate classes) and verbs (candidate methods) from a spec, then prune.
+- Assign responsibilities so each class has one reason to change.
+- Choose between inheritance and composition; draw a class diagram and a sequence diagram.
+## explain
+**Procedure.**
+1. Read the spec and list nouns and verbs.
+2. Keep nouns that hold state or rules (entities: `Book`, `Member`, `Loan`), drop ones that are just attributes (`title`), and spot value objects (immutable values compared by content: `Money`, `DateRange`).
+3. Assign each verb to the class that has the information to do it (information expert): `Loan.is_overdue(today)`, not `Library.check_overdue(loan)`.
+4. Find relationships: association (a Loan refers to a Member), composition (an Order owns its OrderLines), and interfaces where behaviour varies (`FinePolicy`).
+5. Add services for workflows spanning several entities (`LoanService.checkout(member, copy)`), and repositories for storage (`LoanRepository` with an in-memory implementation for tests).
+6. Draw a class diagram (boxes with key fields and methods, arrows for relationships) and a sequence diagram for the main use case.
+
+**Composition over inheritance.** Inherit only for a true "is-a" that respects substitution (Liskov, Day 26). Use composition to vary behaviour: a `Vehicle` has a `ParkingSpotType` rather than subclassing for every size.
+
+**Python specifics.** `@dataclass` for entities and value objects (`frozen=True` for values), `abc.ABC` or `typing.Protocol` for interfaces, `enum.Enum` for states.
+## code
+```python
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from enum import Enum
+from typing import Protocol
+
+@dataclass(frozen=True)
+class Money:
+    cents: int
+    def __add__(self, other): return Money(self.cents + other.cents)
+
+class FinePolicy(Protocol):
+    def fine(self, days_late: int) -> Money: ...
+
+class FlatPerDay:
+    def __init__(self, cents): self.cents = cents
+    def fine(self, days_late): return Money(max(0, days_late) * self.cents)
+
+@dataclass
+class Loan:
+    copy_id: str
+    member_id: str
+    due: date
+    returned: date | None = None
+    def is_overdue(self, today: date) -> bool:
+        return self.returned is None and today > self.due
+    def days_late(self, on: date) -> int:
+        return max(0, (on - self.due).days)
+```
+## questions
+- In a library system, should `calculate_fine` live on `Member`, `Loan` or `Library`? Why?
+  = On a fine policy used by `Loan` (or a service that has the loan and the policy): the loan holds due and return dates, and the policy holds the rules, so changing rules does not touch entities.
+- What is a value object and give two examples?
+  = An immutable object defined by its value, not identity: `Money`, `DateRange`, `EmailAddress`. Two equal values are interchangeable.
+- When is inheritance the right choice?
+  = For a genuine is-a relationship where every subclass can be used wherever the base is expected without surprises, and the base defines a stable contract.
+## mistakes
+- A god class (`LibraryManager`) holding all logic.
+  ! Every new rule edits one 2,000-line class; tests need the whole world set up.
+- Subclassing for every variation.
+  ! `CarSpot`, `BikeSpot`, `ElectricCarSpot`, `ElectricBikeSpot`... combinatorial explosion where a spot type plus a charging flag would do.
+## refs
+- Python dataclasses | https://docs.python.org/3/library/dataclasses.html | Python docs
+- typing.Protocol | https://docs.python.org/3/library/typing.html#typing.Protocol | Python docs
+## tasks
+- [design 30] Model a library system
+  Spec: members borrow book copies for 14 days, may reserve books that are out, pay fines per day late (policy may change), librarians add copies. Produce entities, value objects, interfaces, services and a class diagram.
+  check: A class diagram and a sequence diagram for "return a late book".
+- [code 30] Implement the core with an in-memory repository and five tests
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 26 | hld-m4 | SOLID, with counterexamples
+goal: Apply each SOLID principle and recognize its violation in code.
+why: Interviewers use SOLID vocabulary to probe design judgement; knowing the counterexamples is what shows understanding.
+prereq: hld-d25-t1
+## objectives
+- State each principle in one sentence and show a violation and a fix in Python.
+- Know when applying a principle is overkill.
+## explain
+- **S, single responsibility**: a class should have one reason to change. Violation: `Report` that computes figures, formats HTML and emails itself. Fix: `ReportData`, `HtmlRenderer`, `Mailer`.
+- **O, open/closed**: open for extension, closed for modification. Violation: a `if type == 'card' ... elif type == 'upi' ...` chain edited for every new payment method. Fix: a `PaymentMethod` interface with one class per method, registered in a map.
+- **L, Liskov substitution**: a subclass must honour the base's contract. Violation: `Square(Rectangle)` whose `set_width` also changes height, breaking code that assumes independent sides; or a `ReadOnlyList(list)` that raises on `append`.
+- **I, interface segregation**: clients should not depend on methods they do not use. Violation: a `Machine` interface with `print`, `scan`, `fax` forcing a simple printer to stub `fax`. Fix: small role interfaces.
+- **D, dependency inversion**: high-level policy depends on abstractions, not concrete details. Violation: `OrderService` constructing `PostgresOrderRepo()` inside. Fix: pass a repository in (constructor injection); tests pass an in-memory one.
+
+**Proportion.** These are heuristics for code that will change. A 50-line script needs none of them; premature abstraction (interfaces with one implementation forever) has its own cost.
+## code
+```python
+from typing import Protocol
+
+class Discount(Protocol):
+    def apply(self, cents: int) -> int: ...
+
+class NoDiscount:
+    def apply(self, cents): return cents
+
+class Percent:
+    def __init__(self, p): self.p = p
+    def apply(self, cents): return cents - cents * self.p // 100
+
+class Checkout:                      # depends on the abstraction, open to new discounts
+    def __init__(self, discount: Discount):
+        self.discount = discount
+    def total(self, cents: int) -> int:
+        return self.discount.apply(cents)
+```
+## questions
+- Why does `Square(Rectangle)` violate Liskov?
+  = Code that sets a rectangle's width then height and expects area = width × height breaks for a square, whose setters change both sides; the subclass does not honour the base's behavioural contract.
+- How does dependency inversion make testing easier?
+  = Dependencies are passed in as abstractions, so tests substitute in-memory or fake implementations without databases or networks.
+- When would you not apply open/closed?
+  = When the set of variants is small and stable (two cases that will not grow), where an if/else is clearer than an interface hierarchy.
+## refs
+- The Principles of OOD (Robert C. Martin) | http://butunclebob.com/ArticleS.UncleBob.PrinciplesOfOod | butunclebob.com
+## tasks
+- [code 40] Refactor a bad design
+  Write (or take) a 100-line `OrderProcessor` that validates, prices with discounts, charges cards or wallets, saves to a database and emails a receipt in one class. Refactor it to respect SRP, OCP and DIP, with tests using fakes.
+  check: Adding a new payment method requires a new class and one registration line only.
+- [quiz 15] Answer "Check yourself" in writing
+
+=== 27 | hld-m4 | Creational patterns: factory, builder, singleton (and DI)
+goal: Use factories and builders where object creation varies, and prefer dependency injection to singletons.
+why: Creation logic leaks everywhere if not contained; singletons are a common interview trap.
+prereq: hld-d26-t1
+## objectives
+- Implement factory method / simple factory with a registry.
+- Implement a builder for objects with many optional parts and validation.
+- Explain why singletons hurt testability and what to use instead.
+## explain
+**Factory.** Centralize "which concrete class do I create?" behind a function or registry: `make_notifier("sms")` returns an `SmsNotifier`. Adding a type registers a class; callers do not change. Python's first-class classes make a dict-based registry natural.
+
+**Builder.** For objects with many optional fields and validation rules (an HTTP request, a SQL query, a pizza order), a builder accumulates settings step by step and validates once in `build()`, returning an immutable object. In Python, keyword arguments with defaults and a `dataclass` often replace a builder; use a builder when construction is multi-step or needs validation across fields.
+
+**Singleton.** One instance globally (a config, a connection pool). Problems: hidden global state, hard to replace in tests, hidden coupling, and concurrency issues in lazy initialization. Prefer creating one instance at startup and passing it to those who need it (dependency injection). A module-level object in Python is effectively a singleton; keep it to stateless or truly global resources.
+## code
+```python
+from dataclasses import dataclass
+
+REGISTRY = {}
+def register(kind):
+    def deco(cls):
+        REGISTRY[kind] = cls
+        return cls
+    return deco
+
+@register("email")
+class EmailNotifier:
+    def send(self, to, msg): print("email", to, msg)
+
+@register("sms")
+class SmsNotifier:
+    def send(self, to, msg): print("sms", to, msg)
+
+def make_notifier(kind): return REGISTRY[kind]()
+
+@dataclass(frozen=True)
+class Query:
+    table: str; where: tuple = (); order: str | None = None; limit: int | None = None
+
+class QueryBuilder:
+    def __init__(self, table): self._t, self._w, self._o, self._l = table, [], None, None
+    def where(self, cond): self._w.append(cond); return self
+    def order_by(self, col): self._o = col; return self
+    def limit(self, n):
+        if n <= 0: raise ValueError("limit must be positive")
+        self._l = n; return self
+    def build(self): return Query(self._t, tuple(self._w), self._o, self._l)
+```
+## questions
+- When does a builder add value in Python, given keyword arguments?
+  = When construction is multi-step, needs validation across several fields, or produces an immutable object from incremental input (query builders, complex configs).
+- Give two reasons singletons hurt tests.
+  = Global state leaks between tests; you cannot substitute a fake without monkeypatching; hidden dependencies make setup order matter.
+## refs
+- Refactoring Guru: creational patterns | https://refactoring.guru/design-patterns/creational-patterns | Refactoring Guru
+## tasks
+- [code 35] Notifier factory and a validated order builder, with tests
+- [read 15] Refactoring Guru: Factory Method and Builder pages | https://refactoring.guru/design-patterns/creational-patterns | Refactoring Guru
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 28 | hld-m4 | Behavioural and structural patterns
+goal: Recognize and apply strategy, observer, state, command, decorator, adapter and chain of responsibility.
+why: Machine-coding problems are mostly these patterns in disguise; naming them speeds design and communication.
+prereq: hld-d27-t1
+## objectives
+- For each pattern, state the problem it solves and implement a minimal example.
+- Pick the right pattern for a described situation.
+## explain
+- **Strategy**: swap an algorithm at runtime behind an interface (pricing, parking-spot allocation, elevator scheduling).
+- **Observer** (publish/subscribe in-process): subjects notify registered listeners of events (display boards when a spot frees, notifications on order status).
+- **State**: an object's behaviour depends on its state, with one class per state handling events and returning the next state (vending machine, ATM, traffic light, order lifecycle). Removes large switch statements and makes illegal transitions impossible to express.
+- **Command**: wrap a request as an object with `execute` (and `undo`), enabling queues, logging, undo/redo (text editors, transaction scripts).
+- **Decorator**: wrap an object to add behaviour without changing it (adding caching, retries or logging around a client; Python's function decorators are the same idea for functions).
+- **Adapter**: make an existing class fit an interface you need (wrap a third-party payment SDK as your `PaymentGateway`).
+- **Chain of responsibility**: pass a request along handlers until one handles it (middleware, approval workflows, logging levels).
+## code
+```python
+class State:
+    def insert_coin(self, m): raise ValueError("not allowed now")
+    def select(self, m, item): raise ValueError("not allowed now")
+
+class Idle(State):
+    def insert_coin(self, m): m.credit += 1; return HasCredit()
+
+class HasCredit(State):
+    def insert_coin(self, m): m.credit += 1; return self
+    def select(self, m, item):
+        if m.stock.get(item, 0) == 0: raise ValueError("sold out")
+        if m.credit < m.price[item]: raise ValueError("insufficient credit")
+        m.credit -= m.price[item]; m.stock[item] -= 1
+        return HasCredit() if m.credit else Idle()
+
+class Machine:
+    def __init__(self, stock, price):
+        self.stock, self.price, self.credit, self.state = stock, price, 0, Idle()
+    def insert_coin(self): self.state = self.state.insert_coin(self)
+    def select(self, item): self.state = self.state.select(self, item)
+```
+## questions
+- Which pattern fits "the parking lot can assign spots nearest-first or by price tier, configurable per lot"?
+  = Strategy: a `SpotAssignmentStrategy` interface with implementations, injected per lot.
+- Which pattern fits "undo the last five edits"?
+  = Command: each edit is an object with execute and undo, pushed onto a history stack.
+- Decorator or adapter for "add retries with backoff to an existing HTTP client without changing it"?
+  = Decorator: same interface, added behaviour wrapping the original.
+## refs
+- Refactoring Guru: behavioural patterns | https://refactoring.guru/design-patterns/behavioral-patterns | Refactoring Guru
+- Refactoring Guru: structural patterns | https://refactoring.guru/design-patterns/structural-patterns | Refactoring Guru
+## tasks
+- [code 40] Implement a traffic light with State, a text editor with Command undo, and a retrying client with Decorator, each with tests
+- [quiz 15] Pattern-matching drill: answer "Check yourself", then classify five situations of your own
+
+=== 29 | hld-m4 | Concurrency for low-level design
+goal: Make shared objects thread-safe and reason about races, deadlocks and atomicity in Python.
+why: LLD rounds often add "now make it thread-safe" (rate limiters, booking, caches); the HLD track's contention problems reappear in one process.
+prereq: hld-d28-t1
+related: hld-d06, hld-d20
+## objectives
+- Identify critical sections and protect invariants with locks.
+- Use `threading.Lock`, `RLock`, `Condition` and thread-safe queues; know what the GIL does and does not guarantee.
+- Avoid deadlock with lock ordering and timeouts.
+## explain
+**Races.** A read-modify-write on shared state (`self.count += 1`, check-then-act like "if seat free: book") is not atomic even in Python: the GIL switches threads between bytecode instructions, so two threads can interleave inside it.
+
+**Locks.** Protect the whole invariant, not single lines: hold one lock across check and act. Keep critical sections short; never call slow external code (network, user callbacks) while holding a lock. `RLock` allows re-entry by the same thread; `Condition` lets threads wait for a state change (`wait_for(lambda: queue_not_empty)`); `queue.Queue` is a thread-safe producer/consumer buffer.
+
+**Deadlock** needs four conditions (mutual exclusion, hold and wait, no preemption, circular wait); break circular wait by always acquiring locks in a global order (by id), or use timeouts and retry.
+
+**Granularity.** One global lock is simple and safe but serializes everything; per-object locks (one per seat, per account) allow parallelism but need ordering rules when several are taken.
+
+**Process vs thread.** CPU-bound work in CPython needs processes (or native code that releases the GIL); I/O-bound work uses threads or asyncio. In asyncio, code between `await` points is atomic with respect to other coroutines, but check-then-act across an `await` still races.
+## code
+```python
+import threading, time
+
+class TokenBucket:
+    def __init__(self, rate, burst):
+        self.rate, self.burst = rate, burst
+        self.tokens, self.t = float(burst), time.monotonic()
+        self.lock = threading.Lock()
+    def allow(self) -> bool:
+        with self.lock:                       # check and act under one lock
+            now = time.monotonic()
+            self.tokens = min(self.burst, self.tokens + (now - self.t) * self.rate)
+            self.t = now
+            if self.tokens >= 1:
+                self.tokens -= 1
+                return True
+            return False
+
+def transfer(a, b, amount):
+    first, second = (a, b) if a.id < b.id else (b, a)   # global lock order prevents deadlock
+    with first.lock, second.lock:
+        a.balance -= amount
+        b.balance += amount
+```
+## questions
+- Is `counter += 1` thread-safe in CPython?
+  = No: it is a load, add and store; the GIL can switch threads between them, so concurrent increments can be lost.
+- Two threads transfer between accounts A and B in opposite directions, each locking its source first. What can happen and how do you fix it?
+  = Deadlock: each holds one lock and waits for the other. Always acquire locks in a fixed global order (by account id).
+- Why must you not call an external service while holding a lock?
+  = The call can be slow or hang, blocking every other thread needing the lock, turning a slow dependency into a full stall.
+## refs
+- threading — thread-based parallelism | https://docs.python.org/3/library/threading.html | Python docs
+## tasks
+- [code 40] Thread-safe primitives with stress tests
+  1. Make the token bucket and a seat-booking class thread-safe.
+  2. Stress test each with 32 threads and assert invariants (no overbooking, tokens never negative).
+  3. Write the deadlocking transfer, observe it hang (with a timeout), then fix with lock ordering.
+  check: Stress tests pass 20 times in a row; the deadlock is shown and fixed.
+- [quiz 15] Answer "Check yourself" in writing
+
+=== 30 | hld-m4 | The machine-coding workflow
+goal: Learn a step-by-step routine for a 60–90 minute machine-coding round.
+why: Machine-coding rounds reward working, extensible, tested code under time pressure; a routine prevents both over-design and spaghetti.
+prereq: hld-d29-t1
+## objectives
+- Follow a time-boxed routine: clarify, model, interfaces, core flow, tests, extensions.
+- Keep code runnable at every stage.
+## explain
+**Routine (90 minutes).**
+1. *Clarify (5 min)*: list features in scope, inputs/outputs (CLI commands or method calls), constraints, and what "done" means. Write them as comments at the top.
+2. *Model (10 min)*: entities, enums, interfaces (Day 25). Sketch on paper.
+3. *Skeleton (10 min)*: dataclasses, interfaces, an in-memory repository, a service class with method stubs; a `main()` or test that runs.
+4. *Core flow (30 min)*: implement the main use case end to end; run it often.
+5. *Tests (15 min)*: happy path, edge cases, one concurrency test if relevant.
+6. *Extensions (15 min)*: add a second strategy or feature to show extensibility; refactor names; write a short README of design choices.
+
+**What evaluators look for.** Correctness on the demo; separation of concerns (no business logic in the CLI); extensibility through interfaces where variation was mentioned; meaningful names; tests; graceful errors.
+
+**Common failure.** Spending 40 minutes on class diagrams or on a generic framework, and having nothing running.
+## questions
+- What should exist at minute 25 of a 90-minute round?
+  = A running skeleton: entities, interfaces, an in-memory store and a service with the main method stubbed or partly implemented, plus a runnable test or main.
+- How do you show extensibility without over-engineering?
+  = Introduce an interface exactly where the spec mentioned variation (pricing rules, strategies), implement two variants, and keep everything else concrete.
+## tasks
+- [code 70] Practice round: a meeting room scheduler
+  Spec: rooms with capacities; book a room for a time range with attendees; reject overlaps; find free rooms for a range and size; cancel bookings; list a user's bookings. Follow the routine with timers.
+  check: Running code with tests for overlap, capacity and cancellation, finished within 90 minutes, plus a five-line README of design choices.
+- [review 10] Write what took longer than planned and why, as a note
+
+=== 31 | hld-m4 | Checkpoint 3: LLD
+goal: Test LLD knowledge closed-book and complete a short timed kata.
+why: Confirms the foundations before the machine-coding module.
+prereq: hld-d30-t1
+## questions
+- State the five SOLID principles in one line each.
+  = SRP: one reason to change. OCP: extend without modifying. LSP: subclasses honour the base contract. ISP: small, client-specific interfaces. DIP: depend on abstractions, inject concretions.
+- Which pattern for: (a) varying fare calculation, (b) an order that moves through states with allowed transitions, (c) adding logging around a repository, (d) wrapping a vendor SDK to your interface?
+  = (a) Strategy, (b) State, (c) Decorator, (d) Adapter.
+- Why prefer dependency injection to a singleton for a database connection pool?
+  = Explicit dependencies, easy substitution in tests, no hidden global state, clear lifecycle.
+- How do you make check-then-act on shared state safe across threads?
+  = Perform check and act under one lock (or an atomic primitive), keeping the section short and free of slow calls.
+- What causes deadlock and the simplest prevention?
+  = Circular waiting for locks; prevent with a global lock acquisition order.
+- What is a value object?
+  = An immutable object defined by its attributes, compared by value (Money, DateRange).
+## tasks
+- [checkpoint 25] Answer "Check yourself" closed-book, then self-mark
+- [code 45] Timed kata: an LRU-backed in-memory cache with TTL and hit/miss statistics, thread-safe, with tests
+  Note: the LRU mechanics are DSA material (DSA Day 26 and your write-up of LeetCode 146); here the focus is the class design, TTL and thread safety.
+  check: Tests for eviction order, TTL expiry, stats and a concurrent stress test.

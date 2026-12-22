@@ -1,0 +1,422 @@
+@module hld-m2 | Module 2: Case studies I | Ten classic designs: URL shortener, rate limiter, key-value store, distributed cache, ID generator, news feed, chat, notifications, typeahead, and a timed mock.
+@gate A timed 45-minute mock design scored at least 3 of 4 on each rubric line.
+
+=== 5 | hld-m2 | Design a URL shortener
+goal: Design a read-heavy service end to end: key generation, storage, caching and redirects.
+why: The classic warm-up prompt; it exercises estimation, id generation and caching with little else in the way.
+prereq: hld-d04-t1
+related: sd-d18, sd-d30
+## objectives
+- Choose a short-code scheme (counter + base62, random, hash) and handle collisions.
+- Pick 301 vs 302 redirects deliberately.
+- Design caching for a heavily skewed read pattern.
+## explain
+**Requirements.** Create a short link for a long URL (optional custom alias, optional expiry); redirect short → long; optional click analytics. Nonfunctional: 100M new links/month, 100:1 read/write, redirect p99 < 50 ms at the edge, links never collide, high availability for reads.
+
+**Estimates.** Writes ≈ \(10^8 / 2.5\times10^6 \approx 40\)/s; reads ≈ 4k/s average, peaks higher. Five years: \(6\times10^9\) links × ~500 B ≈ 3 TB, ×3 replicas ≈ 9 TB. Code length: base62 with 7 characters gives \(62^7 \approx 3.5\times10^{12}\) codes, ample.
+
+**API.** `POST /links {long_url, alias?, expires_at?}` → `{code}` (idempotency key header); `GET /{code}` → 302 to the long URL; `GET /links/{code}/stats`.
+
+**Key generation.** Options: (a) *counter + base62*: a distributed counter (ranges of ids handed to each server from a coordinator, so no per-request coordination) encoded in base62; unique by construction but guessable and sequential; (b) *random 7-character codes* with an insert-if-absent check; collision probability is tiny while the space is sparse; (c) *hash of the long URL* truncated; deduplicates the same URL but collisions must be resolved by rehashing. Choice: counter ranges, optionally shuffled with a bijective scramble so codes are not sequential.
+
+**Storage.** A key-value lookup by code: any KV store or a relational table with the code as primary key; shard by code hash if needed. Custom aliases use the same table with a uniqueness check (a conditional insert).
+
+**Redirects and caching.** 301 (permanent) lets browsers cache, cutting load but losing analytics; 302 (temporary) keeps every click visible. Reads are heavily skewed toward recent and popular links, so an in-memory cache (Redis, plus a CDN or edge cache for the hottest) serves most redirects.
+
+**Analytics.** Never write to the main database on the redirect path: emit click events to a log and aggregate asynchronously.
+## questions
+- Why hand out id ranges to servers instead of incrementing a single counter per request?
+  = A single counter is a bottleneck and single point of failure. Ranges (for example 10,000 ids at a time from a coordinator) let each server generate codes locally; a crash only wastes the rest of its range.
+- 301 or 302, and why?
+  = 302 if click analytics matter (every click reaches you); 301 reduces load since browsers cache it, but you lose visibility and cannot change the destination later.
+- How do you stop someone enumerating all short links?
+  = Avoid sequential codes (random codes or a bijective scramble of counters), rate-limit lookups, and do not expose stats publicly.
+- Where do clicks get counted?
+  = Asynchronously: the redirect service publishes a click event to a log; a stream job aggregates counts into an analytics store.
+## mistakes
+- Checking uniqueness with a read and then an insert.
+  ! Two requests for the same custom alias both see it free and both insert; use a conditional insert or unique constraint.
+- Updating a click counter row synchronously on each redirect.
+  ! A viral link turns one row into a hot spot and redirect latency spikes.
+## refs
+- The System Design Primer: design a URL shortener (Pastebin/Bit.ly exercise) | https://github.com/donnemartin/system-design-primer | GitHub
+## tasks
+- [design 35] Design it yourself first
+  On paper, with a 35-minute timer, run the six steps for a URL shortener. Do not open the explanation until you finish.
+  check: Requirements, estimates, API, data model, diagram and two deep dives on paper.
+- [read 20] Compare with the reference design (this page's explanation) and list three differences
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 6 | hld-m2 | Design a rate limiter
+goal: Compare rate-limiting algorithms and run them correctly across many servers.
+why: Rate limiting protects every public API; the distributed version tests atomicity and clock reasoning.
+prereq: hld-d05-t1
+related: sd-d23, sd-d29, hld-d29
+## objectives
+- Compare token bucket, leaky bucket, fixed window, sliding log and sliding window counter.
+- Implement a distributed limiter with atomic operations in Redis.
+- Decide where the limiter sits and how it fails (open or closed).
+## explain
+**Requirements.** Limit requests per client (API key, user, IP) per rule (for example 100/minute, burst 20); return 429 with `Retry-After`; add under 1–2 ms latency; work across hundreds of API servers.
+
+**Algorithms.**
+- *Token bucket*: a bucket holds up to B tokens and refills at rate r; each request takes one; allows bursts up to B, average rate r. Two numbers of state per client.
+- *Leaky bucket*: requests enter a queue drained at a fixed rate; smooths output, adds latency.
+- *Fixed window counter*: count per minute window; simple, but allows 2× the limit across a window boundary.
+- *Sliding window log*: store each request's timestamp and count those in the last window; exact, memory-heavy.
+- *Sliding window counter*: weighted sum of the current and previous window's counts, approximating a sliding window with two counters.
+
+**Distributed state.** Every API server must see the same counts, so keep them in a shared store such as Redis, keyed by client and rule. The read-modify-write must be atomic, otherwise concurrent requests race (a lost update, SD Day 23): use a Lua script or atomic commands (`INCR` with `EXPIRE` for fixed windows). For very high traffic, keep local token buckets per server with a share of the global limit and synchronize periodically, accepting approximate limits.
+
+**Placement and failure.** At the API gateway (central rules) or in each service (specific rules). If the limiter's store is unavailable: *fail open* (allow traffic, risking overload) or *fail closed* (reject, risking an outage); usually fail open with local fallback limits.
+
+**Clocks.** Use the store's time (Redis `TIME`) or relative TTLs, not each server's wall clock, so skew does not create inconsistent windows.
+## code
+```python
+import time
+
+class TokenBucket:
+    def __init__(self, rate, burst):
+        self.rate, self.burst = rate, burst
+        self.tokens, self.t = burst, time.monotonic()
+    def allow(self):
+        now = time.monotonic()
+        self.tokens = min(self.burst, self.tokens + (now - self.t) * self.rate)
+        self.t = now
+        if self.tokens >= 1:
+            self.tokens -= 1
+            return True
+        return False
+
+# Redis version: the same arithmetic inside a Lua script (atomic on the server)
+LUA = """
+local tokens = tonumber(redis.call('HGET', KEYS[1], 'tokens') or ARGV[2])
+local ts = tonumber(redis.call('HGET', KEYS[1], 'ts') or ARGV[3])
+local rate, burst, now = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
+tokens = math.min(burst, tokens + (now - ts) * rate)
+local ok = 0
+if tokens >= 1 then tokens = tokens - 1; ok = 1 end
+redis.call('HSET', KEYS[1], 'tokens', tokens, 'ts', now)
+redis.call('EXPIRE', KEYS[1], math.ceil(burst / rate) + 1)
+return ok
+"""
+```
+## questions
+- Why does a fixed-window limiter of 100/minute allow 200 requests in a short period?
+  = A client sends 100 at 00:59.9 and 100 at 01:00.1: both windows are within limit, but 200 requests arrive within 0.2 s.
+- Why must the Redis update be atomic?
+  = Two servers reading the same count and each writing count+1 lose an increment (a lost update), letting clients exceed the limit.
+- Fail open or fail closed if Redis is down?
+  = Usually fail open with conservative local per-server limits, because rejecting all traffic is an outage; fail closed only where abuse is worse than downtime (for example login attempts).
+- Which algorithm would you choose for a public API and why?
+  = Token bucket: it allows short bursts, enforces an average rate, needs only two values per client, and is easy to implement atomically.
+## mistakes
+- Using each server's wall clock for window boundaries.
+  ! Servers with skewed clocks disagree on which window a request falls in; limits leak.
+## refs
+- Scaling your API with rate limiters (Stripe) | https://stripe.com/blog/rate-limiters | Stripe
+- How we built rate limiting capable of scaling to millions of domains (Cloudflare) | https://blog.cloudflare.com/counting-things-a-lot-of-different-things/ | Cloudflare
+## tasks
+- [design 30] Design it yourself first (timed), then compare with the reference
+- [code 30] Implement and test token bucket and sliding window counter
+  1. Implement both in Python with an injectable clock.
+  2. Test: steady 10/s for 60 s, a burst of 50, and a boundary-straddling burst.
+  check: Tests showing where each algorithm allows or rejects requests.
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 7 | hld-m2 | Design a key-value store (Dynamo-style)
+goal: Assemble partitioning, replication, quorums and failure handling into one coherent store design.
+why: "Design a key-value store" checks whether you can apply the System Design track's Module 3 as a whole.
+prereq: hld-d06-t1
+related: sd-d17, sd-d18, sd-d20
+## objectives
+- Design get/put with tunable consistency over a consistent-hash ring.
+- Handle temporary and permanent failures (hinted handoff, anti-entropy with Merkle trees).
+- Explain the write path on each node (commit log, memtable, SSTables).
+## explain
+**Requirements.** `put(key, value)`, `get(key)`; values up to 1 MB; always writable even during failures; tunable consistency; horizontal scale; low latency.
+
+**Partitioning.** Consistent hashing with virtual nodes (SD Day 18). Each key's *preference list* is the next N distinct physical nodes clockwise (N = 3), preferably in different racks or zones.
+
+**Replication and consistency.** A coordinator (any node, or the client library) sends writes to all N and waits for W; reads query N, wait for R (SD Day 17). Defaults: N = 3, W = 2, R = 2. Versions: vector clocks or simple timestamps (LWW) per key; siblings returned to the client when concurrent.
+
+**Failures.** *Temporary*: sloppy quorum and hinted handoff keep writes available. *Permanent*: anti-entropy compares replicas with Merkle trees per key range to transfer only differing ranges. *Membership and failure detection*: gossip protocol spreads which nodes are up; seeds avoid partitioned rings.
+
+**Node storage.** LSM-tree (SD Day 8): commit log for durability, memtable, SSTables, compaction, Bloom filters.
+
+**Operations.** Adding a node moves only its ranges; streaming data while serving. Hot keys need replication of reads or caching.
+## questions
+- A client writes with W = 1 and reads with R = 1 on N = 3. What can it observe?
+  = Stale reads: the read may go to a replica that has not received the write. W + R = 2 ≤ N, so read and write sets need not overlap.
+- How does a Merkle tree make anti-entropy efficient?
+  = Each replica hashes key ranges into a tree; comparing roots then children finds the differing ranges in O(log n) comparisons, so only those ranges are transferred.
+- What does gossip provide that a central membership service does not, and what does it cost?
+  = No single point of failure and natural scaling; costs eventual (not immediate) agreement on membership and more complexity in reasoning about transient views.
+- Where does durability come from on a single node?
+  = The commit log, written (and fsynced or replicated) before acknowledging; the memtable is rebuilt from it after a crash.
+## mistakes
+- Putting all replicas of a key in the same rack because the ring said so.
+  ! A rack power failure takes out all three replicas; the preference list must skip nodes in the same failure domain.
+## refs
+- Dynamo: Amazon's Highly Available Key-value Store (DeCandia et al., 2007) | https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf | paper
+## tasks
+- [design 35] Design it yourself first (timed), using your Day 20 SD lab as the mental model
+- [read 25] Dynamo paper: sections 4.8–6 (failures, membership, implementation, experiences) | https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf | DeCandia et al.
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 8 | hld-m2 | Design a distributed cache
+goal: Design a cache cluster and its interaction with the database, including invalidation, stampedes and hot keys.
+why: Caches are in almost every design; their failure modes (thundering herds, staleness) cause real outages.
+prereq: hld-d07-t1
+related: sd-d18, hld-d03
+## objectives
+- Partition a cache across nodes and handle node changes.
+- Keep cache and database consistent enough: invalidation order, TTLs, leases.
+- Handle hot keys and stampedes at scale.
+## explain
+**Requirements.** Sub-millisecond reads of hot objects; 1M reads/s; tolerate node loss without database collapse; bounded staleness (seconds).
+
+**Partitioning.** Consistent hashing in the client library or a proxy (twemproxy, mcrouter) or Redis Cluster's 16,384 hash slots. Losing a node loses its share of the cache; with consistent hashing only that share misses.
+
+**Consistency with the database.** With cache-aside, the safe pattern is: write the database, then *delete* the cache key (not set it). Setting can race: a slow reader that read old data can write it into the cache after the writer's set. Even delete can race (read old value, writer deletes, reader sets old value); Facebook's solution is **leases**: on a miss, the cache gives the reader a lease token; a delete invalidates outstanding leases, so the stale set is rejected. Alternatively update caches from the database's change stream (CDC).
+
+**Stampedes and hot keys.** Leases also throttle refills (only one client per key gets a lease to fetch from the database; others wait or use a stale value). Hot keys: replicate them on several cache nodes and pick randomly, or keep a small local in-process cache with very short TTL.
+
+**Failure handling.** A dead cache node should not send its full load to the database: use a small pool of "gutter" servers that take over the failed node's keys with short TTLs. Warm new clusters before cutover.
+## questions
+- Why delete the cache entry after a database write instead of updating it?
+  = Setting new values can race with concurrent readers that write stale values back; deleting forces the next reader to load from the database, and with leases the stale write-back is rejected.
+- A celebrity's profile is read 500k times/s and sits on one cache node. Options?
+  = Replicate the key across several nodes (key suffixes), add an in-process local cache with a short TTL, or serve from a CDN if public.
+- A cache node dies. How do you protect the database?
+  = Redirect its keys to gutter servers with short TTLs rather than rehashing onto the database; use request coalescing so only one miss per key reaches the database.
+## mistakes
+- Setting the cache to the new value after the database write.
+  ! Reader R reads old value from the database, writer W updates database and sets cache to new, then R sets cache to old: stale until TTL.
+## refs
+- Scaling Memcache at Facebook (NSDI 2013) | https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf | paper
+- Redis Cluster specification | https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/ | Redis
+## tasks
+- [design 30] Design it yourself first (timed)
+- [code 25] Reproduce the stale-set race
+  In Python with threads, simulate a database, a cache and interleaved reader and writer; show the stale value with "update cache after write", then fix with delete plus a lease token.
+  check: The race reproduced and then prevented.
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 9 | hld-m2 | Design a unique ID generator
+goal: Generate unique, roughly time-ordered 64-bit ids at high rate across many machines.
+why: Many designs need ids before writing to storage (Snowflake-style); the trade-offs are concrete and frequently asked.
+prereq: hld-d08-t1
+related: sd-d30, sd-d27
+## objectives
+- Compare UUIDv4, UUIDv7, database sequences, ticket servers and Snowflake.
+- Assign machine ids safely and handle clock problems.
+## explain
+**Requirements.** 64-bit numeric ids, unique, roughly sortable by time, 100k+ per second per datacenter, no coordination per id, high availability.
+
+**Options.** *Database auto-increment*: simple; one write node is a bottleneck; multiple nodes can use different offsets and steps but adding nodes is awkward. *Ticket server* (Flickr): a dedicated database issuing ids, often two with odd/even; a dependency on every write unless clients fetch ranges. *UUIDv4*: 128 bits, random, no coordination, not sortable, poor index locality. *UUIDv7*: 128 bits with a millisecond timestamp prefix: sortable and index-friendly. *Snowflake*: 64 bits = sign bit + 41-bit millisecond timestamp + 10-bit worker id + 12-bit sequence.
+
+**Snowflake details.** Worker ids must be unique: assign them through a coordination service (ephemeral nodes in ZooKeeper/etcd) or from deployment configuration; never let two live processes share one. Sequence resets each millisecond; on overflow, wait for the next millisecond. Clock moving backwards: refuse to generate (or wait) until the clock passes the last timestamp used, and alert. Ordering across workers is only approximate (clock skew).
+## questions
+- Why does a Snowflake id fit in a database BIGINT and sort roughly by time?
+  = It is 64 bits with the timestamp in the most significant bits, so numeric order follows creation time (to within clock skew across workers).
+- What happens if two processes get the same worker id?
+  = They can generate identical ids in the same millisecond with the same sequence: duplicates. Worker ids must come from a mechanism that guarantees exclusivity (leases with fencing).
+- When is UUIDv7 a better choice than Snowflake?
+  = When 128-bit ids are acceptable and you want no worker-id coordination at all, while keeping time ordering for index locality.
+## refs
+- Snowflake (Twitter's original id generator, archived) | https://github.com/twitter-archive/snowflake | GitHub
+- RFC 9562: Universally Unique IDentifiers (UUIDv7) | https://datatracker.ietf.org/doc/html/rfc9562 | IETF
+## tasks
+- [design 25] Design it yourself first (timed), including worker-id assignment
+- [code 20] Reuse your SD Day 30 Snowflake and add lease-based worker ids
+  Simulate three generators acquiring worker ids from a lease table with expiry; show that a paused generator whose lease expired stops issuing ids.
+  check: No duplicates when a generator is paused past its lease.
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 10 | hld-m2 | Design a news feed
+goal: Design feed generation with fan-out on write vs read, and handle celebrities.
+why: The canonical fan-out trade-off: write amplification vs read latency.
+prereq: hld-d09-t1
+related: sd-d04, sd-d15
+## objectives
+- Compare fan-out on write (push), fan-out on read (pull) and the hybrid.
+- Design feed storage, ranking and pagination.
+- Handle celebrities, inactive users and edits/deletes.
+## explain
+**Requirements.** Post text/images; see a feed of followed accounts' posts, ranked (or newest first); 300M DAU; feed load p99 < 300 ms; posts appear in followers' feeds within seconds.
+
+**Estimates.** Posts: 300M × 0.5/day ≈ 1.5k/s. Feed reads: 300M × 10/day ≈ 35k/s average, 100k/s peak. Average 200 followers; some accounts have 50M.
+
+**Fan-out on write.** When a user posts, a worker appends the post id to every follower's feed list (in Redis or a wide-column store). Reads are cheap (read one precomputed list). Cost: a post by an account with 50M followers means 50M writes; inactive followers' feeds are written for nothing.
+
+**Fan-out on read.** At read time, fetch recent posts from everyone the user follows and merge. Writes are cheap; reads are expensive (hundreds of lookups, tail amplification).
+
+**Hybrid.** Push for normal accounts; for celebrities (above a follower threshold), do not push; at read time merge the user's precomputed feed with recent posts from the celebrities they follow. Skip pushing to users inactive for weeks; rebuild their feed on their next visit.
+
+**Storage.** Posts in a sharded store by post id; social graph in a store optimized for follower lists; feed lists hold post ids only (a few hundred per user), hydrated from a post cache.
+
+**Ranking.** Candidate generation (the feed list plus celebrity posts) → scoring (a model using engagement features) → filtering (blocked, deleted) → pagination with a cursor over the ranked list snapshot.
+
+**Edits and deletes.** Feed entries hold ids, so hydration picks up edits; deletes are filtered at hydration or removed asynchronously.
+## questions
+- Why is pure fan-out on write a problem for celebrities?
+  = One post triggers tens of millions of writes, delaying delivery for everyone and creating huge write spikes.
+- How does the hybrid merge work at read time?
+  = Read the user's precomputed feed list, fetch recent posts from the celebrities they follow, merge by time or score, then rank and hydrate.
+- Why store post ids in feeds instead of full posts?
+  = Ids are small, so feed lists fit in memory; edits and deletes are handled once in the post store; hydration uses a shared post cache.
+- What read-your-writes problem can a feed have, and the fix?
+  = A user posts and does not see their own post because fan-out is asynchronous; insert the post into their own feed (or the client view) synchronously.
+## mistakes
+- Fanning out full post bodies.
+  ! An edited post shows the old text in millions of feeds that stored copies.
+## refs
+- The System Design Primer: design the Twitter timeline and search | https://github.com/donnemartin/system-design-primer | GitHub
+- TAO: Facebook's Distributed Data Store for the Social Graph (USENIX ATC 2013) | https://www.usenix.org/system/files/conference/atc13/atc13-bronson.pdf | paper
+## tasks
+- [design 35] Design it yourself first (timed)
+- [read 20] Compare with the reference design; write the celebrity threshold you would choose and why
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 11 | hld-m2 | Design a chat system
+goal: Design real-time messaging: connections, delivery, ordering, storage and presence.
+why: Combines long-lived connections, ordering per conversation, offline delivery and massive write volume.
+prereq: hld-d10-t1
+related: sd-d15, sd-d35
+## objectives
+- Choose WebSockets for real-time delivery and design the connection tier.
+- Guarantee per-conversation ordering and at-least-once delivery with client dedupe.
+- Design message storage for write-heavy, recent-first access.
+- Design presence and push notifications for offline users.
+## explain
+**Requirements.** 1:1 and group chats (up to 500 members); online delivery under 500 ms; offline users get messages on reconnect plus a push notification; history across devices; read receipts and presence. 50M DAU, 40 messages/user/day.
+
+**Estimates.** \(2\times10^9\) messages/day ≈ 23k/s average, 70k/s peak; 100 B–1 KB each; ~1 TB/day raw.
+
+**Connections.** Clients hold a WebSocket to a chat server (gateway). Gateways are stateful (they hold connections); a session registry (user → gateway) in a fast store lets any service find where a user is connected. Millions of connections need many gateways; each holds tens to hundreds of thousands of idle connections.
+
+**Send path.** Client sends message with a client-generated id over its WebSocket → gateway → chat service assigns a per-conversation sequence number (a counter per conversation, or ordering by the conversation's partition in a log) → persists → acknowledges to sender → looks up recipients' gateways and pushes; offline recipients get a push notification and fetch on reconnect.
+
+**Ordering and delivery.** Order within a conversation by sequence number; clients display by it and request gaps. Delivery is at-least-once (retries), so clients dedupe by message id. Each device tracks the last sequence it has seen per conversation and syncs from there.
+
+**Storage.** Wide-column/LSM store partitioned by conversation id, clustered by sequence descending (most reads are "latest 50"). Discord famously moved from Cassandra to ScyllaDB for this access pattern; large groups create hot partitions, so bucket by time within a conversation.
+
+**Presence.** Heartbeats over the connection; mark offline after missed heartbeats; publish changes only to interested users (friends who are online), and coalesce updates to avoid fan-out storms.
+## questions
+- Why does a chat system need a session registry?
+  = Connections are held by specific gateways; to deliver a message to user B, the service must know which gateway holds B's connection(s).
+- How do you guarantee ordering within a group chat?
+  = Assign a monotonically increasing sequence number per conversation at a single point (the conversation's partition leader or a counter), store with it, and have clients order and detect gaps by it.
+- A message is retried after a timeout and arrives twice. How do clients handle it?
+  = Each message carries a client-generated id; the server deduplicates on insert and clients ignore duplicates by id.
+- Why partition message storage by conversation and bucket by time?
+  = Reads are "recent messages of one conversation", which become one partition scan; time buckets keep very active conversations from creating unbounded partitions.
+## mistakes
+- Using global wall-clock timestamps to order messages.
+  ! Two members' clocks differ by a second; replies appear above the messages they answer.
+## refs
+- How Discord stores trillions of messages | https://discord.com/blog/how-discord-stores-trillions-of-messages | Discord
+- RFC 6455: The WebSocket Protocol | https://datatracker.ietf.org/doc/html/rfc6455 | IETF
+## tasks
+- [design 35] Design it yourself first (timed)
+- [read 20] Discord: how Discord stores trillions of messages | https://discord.com/blog/how-discord-stores-trillions-of-messages | Discord
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 12 | hld-m2 | Design a notification system
+goal: Deliver multi-channel notifications reliably, without duplicates or spam.
+why: Tests queues, retries, idempotency, third-party integrations and user preferences.
+prereq: hld-d11-t1
+related: sd-d12, sd-d35
+## objectives
+- Design ingestion, preference checks, templating, per-channel workers and provider integration.
+- Make delivery retryable and deduplicated.
+- Add rate limits per user and priority levels.
+## explain
+**Requirements.** Services trigger notifications (push to iOS/Android, SMS, email, in-app); users set preferences and quiet hours; 10M notifications/day with peaks of 100k/minute for campaigns; transactional ones (password reset) must arrive quickly and never be dropped; no duplicates.
+
+**Flow.** Producer → notification API (validates, attaches an idempotency key) → event log → workers: load user preferences and contact info, apply opt-outs and quiet hours, render templates, then enqueue per channel → channel workers call providers (APNs, FCM, an SMS gateway, an email provider) → record status; provider callbacks (delivered, bounced) update it.
+
+**Reliability.** Persist before acknowledging the producer. Retries with exponential backoff and jitter on provider errors; dead-letter queue after N failures. Dedupe on the idempotency key so retries and duplicate producer calls send once. Separate queues per priority so a marketing campaign never delays password resets.
+
+**User protection.** Per-user rate limits per channel (no more than N pushes per hour), digesting low-priority messages, respecting time zones.
+
+**Observability.** Track sent, delivered, opened, failed per channel and provider; alert on provider error-rate spikes and fail over to a secondary provider.
+## questions
+- How do you ensure a password-reset email is not stuck behind a 5M-email campaign?
+  = Separate queues and worker pools by priority (transactional vs bulk), with reserved capacity for transactional traffic.
+- A worker crashes after the provider accepted an SMS but before marking it sent. What prevents a duplicate SMS?
+  = Idempotency: record intent with the key before sending and pass the key to providers that support it; on retry, check status first. Some duplicates are unavoidable with providers lacking idempotency, so keep the window small.
+- Where do user preferences get checked, and why there?
+  = In the worker before rendering and enqueueing per channel, so every producer gets consistent enforcement and preferences are read at send time (honouring recent changes).
+## refs
+- The System Design Primer (notification and queue patterns) | https://github.com/donnemartin/system-design-primer | GitHub
+## tasks
+- [design 35] Design it yourself first (timed)
+- [read 15] Compare with the reference; list the failure points and what happens at each
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 13 | hld-m2 | Design search autocomplete
+goal: Serve top-k completions for a prefix in milliseconds, built from query logs.
+why: Separates an offline aggregation pipeline from an online low-latency serving path, a pattern used widely.
+prereq: hld-d12-t1
+related: dsa-d26, sd-d33
+## objectives
+- Build top-k suggestions offline from query logs and serve them from a prefix structure.
+- Choose between tries with cached top-k per node and precomputed prefix tables.
+- Handle freshness (trending queries), personalization and filtering.
+## explain
+**Requirements.** Return the top 5–10 suggestions for a typed prefix within 50 ms p99; 100k QPS (each keystroke is a request); suggestions reflect popularity over the last week, with trending queries within an hour; no offensive suggestions.
+
+**Offline pipeline.** Collect query logs → aggregate counts per query over a window (batch job daily, plus a streaming job for recent trends) → filter (blocklist, low counts) → build the serving structure.
+
+**Serving structure.** A trie where each node stores its precomputed top-k completions (so a lookup is O(length of prefix) with no traversal of the subtree). Or a table from every prefix (up to some length) to its top-k list, stored in a key-value store and cached. Shard by prefix (first characters), with care for skew (many queries start with "a"). The DSA track's tries day covers the data structure; here the point is precomputation and serving.
+
+**Client side.** Debounce keystrokes (send after 100–150 ms pause), cache results per prefix in the browser, cancel stale requests.
+
+**Freshness.** Merge a small "trending" index (updated every few minutes from a stream) with the main index at query time. Personalization: re-rank with the user's recent queries on the server or client.
+## questions
+- Why store top-k at each trie node?
+  = So a query does not traverse the prefix's whole subtree to find the most popular completions; it reads a small precomputed list in O(prefix length).
+- How do you include a query that started trending 20 minutes ago?
+  = A streaming aggregation builds a small recent-trends index refreshed every few minutes; the service merges its results with the main (daily) index.
+- Why debounce on the client?
+  = Each keystroke would otherwise be a request; debouncing cuts traffic sharply with no visible delay.
+## refs
+- DSA track, Day 26: Tries and design problems | https://leetcode.com/problems/implement-trie-prefix-tree/ | LeetCode
+## tasks
+- [design 30] Design it yourself first (timed)
+- [code 25] A trie with top-k per node
+  Build it from a list of (query, count) pairs, support `suggest(prefix, k)`, and measure memory for 1M queries.
+  check: Correct top-k for test prefixes and a memory figure.
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 14 | hld-m2 | Checkpoint 1: a timed mock design
+goal: Run a full 45-minute design on an unseen prompt and score it with a rubric.
+why: The method only becomes automatic under time pressure.
+prereq: hld-d13-t1
+## objectives
+- Design "a Pastebin" (create text pastes up to 10 MB, read by link, expiry, 5M new pastes/day, 10:1 read/write) in 45 minutes, alone, on paper or a whiteboard tool.
+- Score yourself with the rubric and write the two biggest gaps.
+## explain
+**Rubric** (score each 1–4):
+1. *Requirements*: functional and nonfunctional, with numbers, scope agreed.
+2. *Estimates*: QPS, storage with replication, bandwidth; a decision drawn from each.
+3. *API and data model*: complete for the requirements; idempotency and pagination where needed.
+4. *High-level design*: a working read path and write path; one request walked through.
+5. *Deep dives*: two hard parts with options, a choice and what it costs.
+6. *Failure and scale*: what fails, what happens, what changes at 10×.
+7. *Communication*: assumptions stated, time managed, summary at the end.
+
+A 3 means "an interviewer would be satisfied"; a 4 means "they would learn something". Be strict: if a line was skipped, it is a 1.
+
+**Reference points for Pastebin** (read only after your attempt): store paste bodies in object storage and metadata (id, owner, expiry, size) in a database; ids like the URL shortener's; CDN or cache for popular pastes; expiry by a background sweeper plus TTL in metadata; large uploads via pre-signed URLs; rate-limit anonymous creation.
+## questions
+- Why put paste bodies in object storage rather than the database?
+  = Bodies are large and immutable blobs; object storage is cheaper and scales independently, while the database keeps small, indexed metadata.
+- How do expired pastes get removed?
+  = Reads check the expiry in metadata and return 404 immediately; a background job deletes expired metadata and objects in batches (or object-storage lifecycle rules).
+## tasks
+- [checkpoint 45] Timed mock: Pastebin, 45 minutes, no notes
+- [review 25] Score with the rubric and write a note on this page with your scores and two gaps
+  check: Seven scores recorded and two specific gaps named.

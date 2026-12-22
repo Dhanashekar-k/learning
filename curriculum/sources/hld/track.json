@@ -1,3 +1,11 @@
-{"name": "HLD + LLD Practice", "short": "HLD", "color": "#7a52b8", "icon": "HLD",
+{
+ "name": "HLD + LLD Practice",
+ "short": "HLD",
+ "color": "#7a52b8",
+ "icon": "HLD",
  "description": "Forty days of design practice: a high-level design method and case studies (rate limiter to payments), and low-level design (object modelling, SOLID, patterns, concurrency, machine coding). It applies the System Design track's concepts rather than re-teaching them.",
- "nominal": {"weeklyHours": 10.5, "note": "About 90 minutes per day."}}
+ "nominal": {
+  "weeklyHours": 8.5,
+  "note": "About 70–90 minutes a day over 40 days (about 48 hours), longer on machine-coding days."
+ }
+}

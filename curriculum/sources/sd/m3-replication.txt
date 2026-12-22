@@ -1,0 +1,373 @@
+@module sd-m3 | Module 3: Replication and sharding | DDIA 2e chapters 6–7. Keeping copies on several machines, and splitting data across machines, with the anomalies each introduces.
+@gate You can explain each replication-lag anomaly with a timeline, compute quorum overlaps, build a consistent-hash ring and measure key movement, and choose a rebalancing strategy.
+
+=== 14 | sd-m3 | Single-leader replication and failover
+goal: Explain leader-follower replication, synchronous vs asynchronous followers, and what goes wrong in failover.
+why: Most databases you will use replicate this way. Failover is where real outages and data loss happen.
+prereq: sd-d13-t1
+related: hld-d07
+## objectives
+- Explain the write path in single-leader replication and the role of the replication log.
+- Compare synchronous, semi-synchronous and asynchronous replication.
+- List the failure modes of automatic failover: lost writes, split brain, bad timeouts.
+- Compare statement-based, WAL shipping, logical (row-based) and trigger-based replication logs.
+## explain
+**Single-leader replication.** One replica, the leader, accepts writes and sends a stream of changes (the replication log) to followers, which apply them in the same order. Reads can go to any replica. It is the default in PostgreSQL, MySQL, MongoDB replica sets, Kafka partitions and many more.
+
+**Synchronous vs asynchronous.** A synchronous follower must confirm a write before the leader acknowledges the client: the write survives leader loss, but one slow follower blocks all writes. Asynchronous followers never block, but the leader can acknowledge writes that no follower has yet. Common compromise: one synchronous follower and the rest asynchronous (semi-synchronous), so at least two nodes hold every acknowledged write.
+
+**Adding a follower** without downtime: take a consistent snapshot of the leader tied to a position in the log, copy it, then have the follower request all changes since that position.
+
+**Failover.** When the leader dies: detect it (usually a timeout), choose a new leader (the most up-to-date follower, by election or a controller), reconfigure clients and other followers. What goes wrong: with asynchronous replication the new leader may lack the old leader's last writes, which are then discarded (and if other systems already saw them, for example auto-increment ids reused, data gets mixed up); two nodes may both believe they are leader (**split brain**) and both accept writes; a timeout that is too short triggers needless failovers under load, which add more load. Many teams prefer manual failover for this reason.
+
+**Replication logs.** *Statement-based*: ship SQL statements; breaks with non-deterministic functions (`NOW()`, `RAND()`), autoincrement and triggers. *WAL shipping*: ship the storage engine's low-level log; exact, but couples leader and follower to the same engine version, complicating upgrades. *Logical (row-based)*: ship row-level changes (inserted row values, keys of deleted rows); independent of storage format, and the basis of change data capture (Day 36). *Trigger-based*: application-level, flexible, slower.
+## questions
+- Why does one synchronous follower plus asynchronous others make sense?
+  = Every acknowledged write exists on at least two nodes, so losing the leader does not lose it, while a slow asynchronous follower cannot block writes. If the synchronous follower is slow, another follower is promoted to synchronous.
+- During failover, the new leader is 2 seconds behind the old one. What happens to those 2 seconds of writes, and why can that be worse than losing them?
+  = They are usually discarded. If other systems saw them (an id handed to a cache or to Redis), the new leader can reissue the same ids for different rows, so external data now points to the wrong records.
+- What is split brain and one way to prevent harm from it?
+  = Two nodes both acting as leader and accepting writes. Fencing: the storage or the other nodes reject writes from a leader with an old epoch or token (Day 27), or a mechanism shuts down one node.
+- Why does WAL shipping make zero-downtime major version upgrades hard?
+  = The log describes byte-level changes to the specific storage format, so leader and followers must run compatible engine versions; you cannot upgrade a follower first and fail over to it.
+## mistakes
+- Setting the failover timeout very low to minimize downtime.
+  ! During a traffic spike the leader responds slowly, the timeout fires, failover starts, and the new leader inherits the spike plus catch-up work: a cascade of failovers.
+- Using statement-based replication with `NOW()` or random values.
+  ! Each replica evaluates `NOW()` itself, so the same row has different timestamps on leader and followers.
+## refs
+- DDIA 2e, Chapter 6: Replication | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch06.html | O'Reilly
+## tasks
+- [read 35] DDIA 2e, Chapter 6: single-leader replication, failover, replication logs | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch06.html | DDIA 2e
+- [exercise 25] A failover timeline
+  Draw a timeline with leader L, followers F1 (synchronous) and F2 (asynchronous). L acknowledges writes w1–w5; F2 has applied w1–w3 when L dies. Show what each election outcome (F1 wins, F2 wins) does to w4 and w5, and what a client that read w5 sees afterwards.
+  check: Both outcomes drawn, with the lost writes named.
+- [quiz 15] Answer "Check yourself" in writing
+
+=== 15 | sd-m3 | Replication lag and its anomalies
+goal: Recognize read-your-writes, monotonic-reads and consistent-prefix violations, and fix each.
+why: Asynchronous replication is everywhere; these anomalies are the bugs users report as "my post disappeared".
+prereq: sd-d14-t1
+related: hld-d10, hld-d11
+## objectives
+- Explain eventual consistency and why lag can grow to seconds or minutes.
+- Define read-your-writes, monotonic reads and consistent prefix reads, each with a timeline.
+- Give one implementation technique for each guarantee.
+## explain
+With asynchronous followers, a read from a follower can return stale data. If writes stop, followers eventually catch up: **eventual consistency**. Lag is normally under a second but can reach minutes when a follower recovers or the network is congested. Three anomalies matter most:
+
+**Read-your-writes (read-after-write).** A user submits a change, reloads, and the read hits a lagging follower: their change is gone. Fixes: read things the user may have modified from the leader (for example their own profile); for a while after the user's last write (say a minute), read from the leader; have the client remember the timestamp or log position of its last write and only read from replicas that have caught up to it. Cross-device consistency needs that position stored centrally.
+
+**Monotonic reads.** A user refreshes twice; the first read hits a fresh replica, the second a stale one: data moves backwards in time. Fix: route each user's reads to the same replica (by hashing the user id), failing over carefully.
+
+**Consistent prefix reads.** Causally related writes are seen out of order: the answer appears before the question. It happens with sharded data, where different partitions replicate independently. Fixes: write causally related data to the same partition, or track causal dependencies (Day 17).
+
+**Solutions in the database itself.** Some systems offer these guarantees as session options, or offer stronger models (linearizability, Day 29) at a cost. Application-level workarounds are error-prone, which is one argument for transactions and stronger guarantees in the database.
+## questions
+- A user edits their bio and the page after the redirect shows the old bio. Name the anomaly and two fixes.
+  = Read-your-writes violation. Read the user's own profile from the leader; or record the log position of the write in the session and read only from a replica that has applied it.
+- A comment count goes 15 → 17 → 16 across three refreshes. Which guarantee is missing, and how do you provide it?
+  = Monotonic reads. Pin each user's reads to one replica (hash of user id), or track the last-seen position and only read from replicas at least that fresh.
+- Why does consistent prefix mostly appear in sharded systems?
+  = Within one partition the log preserves order; across partitions there is no global order, so a reader can see a later write from partition A before an earlier one from partition B.
+- How long can replication lag be?
+  = Usually under a second, but during load spikes, network problems or follower recovery it can be many seconds or minutes; designs must be correct for unbounded lag, not just typical lag.
+## mistakes
+- Testing only with replication lag near zero.
+  ! Everything works in staging where lag is 5 ms; in production a follower falls 30 s behind during a backup and users see their actions vanish.
+- Implementing read-your-writes per device only.
+  ! A user posts on the phone and opens the laptop; the laptop's session has no record of the write and reads a stale replica.
+## refs
+- DDIA 2e, Chapter 6: Replication (problems with replication lag) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch06.html | O'Reilly
+- Jepsen: consistency models map | https://jepsen.io/consistency | Jepsen
+## tasks
+- [read 30] DDIA 2e, Chapter 6: problems with replication lag | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch06.html | DDIA 2e
+- [lab 30] Simulate the three anomalies
+  1. In Python, simulate a leader and three followers, each applying the leader's log with a random delay (0–2 s).
+  2. Write three client scripts that reproduce read-your-writes, monotonic-reads and consistent-prefix violations and detect them.
+  3. Implement one fix for each (leader reads for own data, user-pinned replica, single partition for causal pairs) and show the detectors stay quiet.
+  check: Each anomaly reproduced at least once in 1,000 runs, then zero with its fix.
+- [read 10] Jepsen consistency map: read the descriptions of read-your-writes, monotonic reads and sequential consistency | https://jepsen.io/consistency | Jepsen
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 16 | sd-m3 | Multi-leader replication and conflict resolution
+goal: Explain when multiple leaders are worth their conflicts and how conflicts are detected and resolved.
+why: Offline-capable apps, multi-region writes and collaborative editors all face concurrent writes to the same data. This app's own sync engine is an example.
+prereq: sd-d15-t1
+related: hld-d17
+## objectives
+- Give the three main use cases for multi-leader replication.
+- Explain write conflicts and why last-write-wins loses data.
+- Describe conflict avoidance, merging, CRDTs and operational transformation at a conceptual level.
+## explain
+**Use cases.** (1) Multiple datacenters: a leader in each region, so writes are local and a region can work if inter-region links fail. (2) Clients with offline operation: every device is a leader with its own local database (calendar apps, notes apps, this study platform). (3) Real-time collaborative editing: every user's copy accepts edits.
+
+**Conflicts.** Two leaders accept concurrent writes to the same item; when they exchange changes, the item has two incompatible values. Conflicts are detected only asynchronously, later.
+
+**Handling them.**
+- *Avoid them*: route all writes for a given record through the same leader (the user's home region).
+- *Last write wins (LWW)*: attach a timestamp, keep the highest. Simple and convergent but silently discards writes, and with skewed clocks the "last" write may be the earlier one (Day 27).
+- *Keep both*: record siblings and let the application or user merge (shopping-cart union; "conflicted copy" files, which this study platform creates for note text).
+- *CRDTs* (conflict-free replicated data types): data types whose merge function is commutative, associative and idempotent, so all replicas converge without coordination: grow-only counters, sets with add/remove tags, sequence CRDTs for text (Automerge, Yjs).
+- *Operational transformation*: transform concurrent edit operations against each other; used by Google Docs; needs a central server in practice.
+
+**Topologies.** All-to-all, circular and star topologies differ in fault tolerance; with all-to-all, messages can arrive out of order (an update before the insert it modifies), which needs causal ordering such as version vectors.
+## questions
+- This study platform resolves concurrent edits to a task's status with last-writer-wins per record. When is that acceptable and when not?
+  = Acceptable for a status flag, where the latest intention should win and losing an older click is harmless. Not acceptable for free text such as notes, where a concurrent edit would be lost, so the platform keeps the losing version as a conflicted copy.
+- Why does LWW with wall-clock timestamps risk losing the later write?
+  = If the clock of the node that wrote second is behind, its write gets the smaller timestamp and is discarded, even though it happened later in real time.
+- Give an example of a CRDT and its merge rule.
+  = A grow-only counter: each replica keeps a vector of per-replica counts; increment your own slot; merge takes the element-wise maximum; the value is the sum. Merge is commutative, associative and idempotent.
+- How does conflict avoidance work with a "home region" per user, and when does it fail?
+  = All writes for a user go to their home region's leader, so no concurrent writes occur. It fails when the home region is down and writes must be rerouted, or when the user moves, because then two leaders can briefly accept writes.
+## mistakes
+- Using LWW for counters.
+  ! Two regions each increment a like counter from 10 to 11; LWW keeps 11, losing one like. A counter CRDT would give 12.
+- Assuming multi-leader removes the need for conflict thinking because conflicts are rare.
+  ! Rare conflicts on a bank balance still mean money appears or disappears; rarity does not make them safe.
+## refs
+- DDIA 2e, Chapter 6: Replication (multi-leader replication, dealing with conflicting writes) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch06.html | O'Reilly
+- CRDT resources | https://crdt.tech/ | crdt.tech
+- Local-first software (Kleppmann et al., 2019) | https://www.inkandswitch.com/local-first/ | Ink & Switch
+## tasks
+- [read 30] DDIA 2e, Chapter 6: multi-leader replication and conflict handling | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch06.html | DDIA 2e
+- [lab 30] Two CRDTs
+  1. Implement a G-Counter and a PN-Counter (increments and decrements) with `merge`.
+  2. Implement an OR-Set (observed-remove set) with unique tags per add.
+  3. Property test: apply random operations on three replicas, merge in random orders and random repetitions, and assert all replicas converge to the same value.
+  check: Convergence holds over 10,000 random schedules.
+- [read 15] Local-first software: sections on CRDTs and the seven ideals | https://www.inkandswitch.com/local-first/ | Ink & Switch
+  req: no
+
+=== 17 | sd-m3 | Leaderless replication, quorums and version vectors
+goal: Compute quorum conditions and explain how leaderless stores detect concurrent writes.
+why: Dynamo-style stores (Cassandra, Riak, DynamoDB's heritage) are common in write-heavy, always-on designs, and quorum arithmetic is a favourite interview question.
+prereq: sd-d16-t1
+related: hld-d07
+## objectives
+- Explain writes and reads to n replicas with w and r and the condition w + r > n.
+- Explain read repair, anti-entropy, sloppy quorums and hinted handoff.
+- Explain why quorums still allow stale reads in edge cases.
+- Use version vectors to tell "happened before" from "concurrent".
+## explain
+**No leader.** The client (or a coordinator node) sends each write to all n replicas and considers it successful when w acknowledge. Reads go to replicas and succeed when r respond; the client takes the value with the newest version. If **w + r > n**, every read set overlaps every write set in at least one node, so the read sees the latest successful write (in the simple case). Typical: n = 3, w = 2, r = 2.
+
+**Catching up.** *Read repair*: the client notices a replica returned a stale version and writes the newer one back to it. *Anti-entropy*: a background process compares replicas (using Merkle trees to find differences cheaply) and copies missing data.
+
+**Limits of quorum consistency.** Even with w + r > n you can read stale data: with a sloppy quorum (below); when a write and a read are concurrent; when a write succeeded on fewer than w nodes and was not rolled back; when a node with a new value fails and is restored from an older replica; and with clock-based conflict resolution. Quorums give probabilistic freshness, not linearizability.
+
+**Sloppy quorums and hinted handoff.** During a network partition, a write that cannot reach w of its home replicas may be accepted by other reachable nodes, which hold it as a "hint" and hand it off when the home nodes return. This raises write availability but means w + r > n no longer guarantees overlap with the home nodes.
+
+**Detecting concurrency.** Two operations are concurrent if neither knew about the other. A **version vector** holds one counter per replica; a write carries the vector of the version it was based on. Comparing vectors: if one is ≥ the other in every slot, it happened after; otherwise they are concurrent and both values (siblings) must be kept and merged.
+## math
+Overlap: a write set of size \(w\) and a read set of size \(r\) drawn from \(n\) nodes must intersect if \(w + r > n\) (pigeonhole). Tolerated failures: writes succeed with up to \(n - w\) unavailable nodes; reads with up to \(n - r\). With \(n=5, w=3, r=3\): tolerate 2 down for both.
+
+Version vectors: \(V \le V'\) iff \(V_i \le V'_i\) for all \(i\). If neither \(V \le V'\) nor \(V' \le V\), the versions are concurrent. Example: \((A:2, B:1)\) vs \((A:1, B:2)\): concurrent.
+## questions
+- n = 3. Which (w, r) pairs guarantee overlap? Which is best for a read-heavy workload?
+  = Any pair with w + r ≥ 4: (3,1), (2,2), (1,3), (3,2), (2,3), (3,3). For read-heavy: (3,1): reads need one node, but every write needs all three, so one node down blocks writes. (2,2) is the usual balance.
+- With n = 5, w = 3, r = 3, how many nodes can be down before writes fail? Before reads fail?
+  = Two for writes (need 3 of 5) and two for reads.
+- Why can a read still return stale data with w + r > n?
+  = Examples: a concurrent write in progress; a write that reached fewer than w nodes and was not undone, leaving some new and some old copies; sloppy quorums writing to non-home nodes; a failed node restored from a stale copy.
+- Are versions (A:3, B:1, C:2) and (A:3, B:2, C:1) ordered?
+  = No. B is greater in the second, C greater in the first, so they are concurrent; keep both as siblings.
+## mistakes
+- Equating quorum with linearizable.
+  ! A read concurrent with a write may return the new value from one node, and a later read may return the old value from a different overlap: reads go backwards in time.
+- Resolving siblings with wall-clock LWW by default.
+  ! Two concurrent cart updates (add book, add pen); LWW keeps one and the other item silently disappears. Merging (union) keeps both.
+## refs
+- DDIA 2e, Chapter 6: Replication (leaderless replication) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch06.html | O'Reilly
+- Dynamo: Amazon's Highly Available Key-value Store (DeCandia et al., 2007) | https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf | paper
+## tasks
+- [read 30] DDIA 2e, Chapter 6: leaderless replication | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch06.html | DDIA 2e
+- [read 25] Dynamo paper: sections 4.1–4.7 (partitioning, replication, versioning, sloppy quorum) | https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf | DeCandia et al.
+- [lab 20] Version vectors
+  1. Implement `compare(v1, v2)` returning "before", "after", "equal" or "concurrent".
+  2. Simulate two clients doing read-modify-write on a cart through two replicas, keeping siblings when concurrent and merging carts by union.
+  check: A test where concurrent adds both survive.
+
+=== 18 | sd-m3 | Sharding I: by key range, by hash, and consistent hashing
+goal: Choose a sharding scheme from the query pattern, and measure what consistent hashing buys you.
+why: Every large store shards. The choice decides which queries are cheap, where hot spots appear, and how painful growth is.
+prereq: sd-d17-t1
+related: hld-d05, hld-d07, hld-d08
+## objectives
+- Compare key-range and hash sharding for point reads, range scans and hot spots.
+- Explain why `hash(key) mod N` is a bad rebalancing scheme.
+- Explain consistent hashing with virtual nodes and rendezvous hashing.
+- Name techniques for skewed keys (celebrity hot spots).
+## explain
+**Why shard.** Data or write load exceeds one node. Each record belongs to exactly one shard (also called partition); each shard is usually replicated (Module 3 so far), so a node holds several shards' replicas.
+
+**Key-range sharding.** Assign contiguous key ranges to shards (like encyclopedia volumes). Range scans are efficient and keys stay sorted. Risk: hot spots when the workload hits one range, for example timestamps as keys put all of today's writes on one shard. Boundaries can adapt to the data (split a range when it grows).
+
+**Hash sharding.** Hash the key and assign ranges of the hash space. Load spreads evenly, but range queries over the original key must ask every shard. Compromise: compound keys such as `(user_id, timestamp)` hash the first part to choose the shard and keep the second sorted inside it, so "one user's events in a time range" is efficient.
+
+**Why not mod N.** With `shard = hash(key) % N`, changing N to N+1 moves almost every key: about N/(N+1) of them. Rebalancing should move only the data that must move.
+
+**Consistent hashing.** Place nodes on a ring of hash values; each key belongs to the first node clockwise from its hash. Adding a node moves only the keys between it and its predecessor, about 1/(N+1) of all keys. With few nodes the arcs are uneven, so each physical node gets many **virtual nodes** (positions on the ring), which evens out load and lets a bigger machine take more virtual nodes. **Rendezvous (highest random weight) hashing** picks, for each key, the node with the highest `hash(key, node)`; it also moves about 1/(N+1) of keys and needs no ring. Jump consistent hash is a fast variant for numbered buckets.
+
+**Skew and hot keys.** Hashing cannot fix a single hot key (a celebrity's post). Mitigations: split the hot key by appending a random suffix (writes spread over k sub-keys, reads must gather all k), cache it aggressively, or give it a dedicated shard.
+## math
+Fraction of keys that move when going from \(N\) to \(N+1\) shards:
+- mod \(N\): a key stays only if \(h \bmod N = h \bmod (N+1)\), which happens for about \(1/(N+1)\) of keys, so about \(N/(N+1)\) move.
+- consistent hashing (ideal): about \(1/(N+1)\) move.
+
+With \(v\) virtual nodes per physical node, the standard deviation of load per node falls roughly like \(1/\sqrt{v}\).
+## code
+```python
+import bisect, hashlib
+
+def h(s):
+    return int(hashlib.md5(s.encode()).hexdigest(), 16)
+
+class Ring:
+    def __init__(self, nodes, vnodes=100):
+        self.vnodes, self.ring = vnodes, []
+        for n in nodes:
+            self.add(n)
+    def add(self, node):
+        for i in range(self.vnodes):
+            bisect.insort(self.ring, (h(f"{node}#{i}"), node))
+    def remove(self, node):
+        self.ring = [x for x in self.ring if x[1] != node]
+    def owner(self, key):
+        i = bisect.bisect(self.ring, (h(key), chr(0x10FFFF)))
+        return self.ring[i % len(self.ring)][1]
+```
+## questions
+- Events are keyed by `(sensor_id, timestamp)` and the dominant query is "readings of one sensor for a time range". Which sharding?
+  = Hash the sensor id to choose the shard, and keep rows sorted by timestamp within it (compound key). One shard answers each query and load spreads across sensors.
+- You have 10 shards using mod N and add an 11th. About what fraction of keys move? With consistent hashing?
+  = mod N: about 10/11 ≈ 91%. Consistent hashing: about 1/11 ≈ 9%.
+- Why use virtual nodes?
+  = With one position per node, arc sizes vary a lot, so load is uneven; many positions per node average this out, and weighting lets bigger machines take more load. When a node leaves, its load spreads over many nodes rather than one neighbour.
+- A celebrity's post receives 1M likes/minute on one key. What do you do?
+  = Split the counter into k sub-keys with random suffixes (write to one at random, sum on read), and cache the read; or aggregate likes in memory and flush periodically.
+## mistakes
+- Using a timestamp as a range-sharding key for a write-heavy log.
+  ! All current writes land on the shard holding "now", which saturates while the others idle.
+- Assuming hashing removes all hot spots.
+  ! One key receiving most of the traffic still maps to a single shard, whatever the hash function.
+## refs
+- DDIA 2e, Chapter 7: Sharding | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch07.html | O'Reilly
+- A Fast, Minimal Memory, Consistent Hash Algorithm (Lamping and Veach, jump hash) | https://arxiv.org/abs/1406.2294 | arXiv
+## tasks
+- [read 30] DDIA 2e, Chapter 7: sharding of key-value data, skewed workloads | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch07.html | DDIA 2e
+- [lab 35] Measure key movement
+  1. Distribute 1M keys across 10 nodes with mod N, the Ring from "Code" (vnodes = 1, 10, 100) and rendezvous hashing.
+  2. Add an 11th node; measure the fraction of keys that moved and the max/min keys per node.
+  3. Plot or tabulate results.
+  check: A table matching the theory: about 91% for mod N, about 9% for the others, and load spread improving with more vnodes.
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 19 | sd-m3 | Sharding II: secondary indexes, rebalancing and routing
+goal: Explain local vs global secondary indexes, rebalancing strategies, and how requests find the right shard.
+why: Real queries filter on more than the primary key, and clusters grow. These choices decide write cost, read fan-out and operational risk.
+prereq: sd-d18-t1
+related: hld-d07, hld-d18
+## objectives
+- Compare document-partitioned (local) and term-partitioned (global) secondary indexes.
+- Compare fixed-number-of-shards, dynamic splitting and proportional-to-nodes rebalancing.
+- Explain routing via a coordinator, a routing tier, or client-side metadata, and the role of a coordination service.
+## explain
+**Local secondary indexes** (document-partitioned): each shard indexes only its own records. Writes are cheap (one shard), but a query by the secondary key must go to all shards and combine results (scatter/gather), which suffers tail amplification (Day 2). Used by MongoDB, Cassandra, Elasticsearch.
+
+**Global secondary indexes** (term-partitioned): the index is itself sharded by the indexed value: all ids with `color = red` live on one index shard. Reads by that term hit one shard; writes may update several index shards on different nodes, usually asynchronously, so the index can lag behind the data. DynamoDB's global secondary indexes work this way.
+
+**Rebalancing strategies.**
+- *Fixed number of shards*: create many more shards than nodes (say 1,000 for 10 nodes) at the start; nodes take whole shards; adding a node steals shards from others. Simple, but you must pick the number up front.
+- *Dynamic splitting*: split a shard when it grows past a size and merge when it shrinks (HBase, MongoDB ranges). Adapts to data volume; a new database starts with one shard unless pre-split.
+- *Proportional to nodes*: a fixed number of shards per node (Cassandra's vnodes).
+
+**Automatic vs manual.** Fully automatic rebalancing combined with automatic failure detection can cascade: an overloaded node is declared dead, its shards move, the movement overloads others. A human approving rebalances is often wiser.
+
+**Request routing.** Options: any node accepts and forwards; a routing tier that knows the assignment; clients that hold the assignment. All need an authoritative, consistent record of which shard lives where, often kept in a coordination service such as ZooKeeper or etcd (Day 31), or spread by gossip.
+## questions
+- A product catalogue is sharded by product id. Users search by category. Local or global index, and what does each cost?
+  = Local: each category query fans out to every shard (scatter/gather, tail latency) but writes stay on one shard. Global: a category query reads one index shard, but each product write may update an index shard elsewhere, usually asynchronously, so new products may not appear in search immediately.
+- Why might you create 1,024 shards on a 4-node cluster?
+  = So growth moves whole shards between nodes rather than splitting them; each node starts with 256 and new nodes take some. The cost is overhead per shard and having to choose the number up front.
+- Why is fully automatic rebalancing risky?
+  = It can interact badly with failure detection: an overloaded node looks dead, rebalancing moves load and data onto other nodes, which become overloaded, and the cluster cascades.
+- What has to be strongly consistent in a sharded system's routing?
+  = The mapping from shard to node (and the current leader of each shard): if two routers disagree, writes go to the wrong place. This is why it lives in a consensus-backed coordination service.
+## mistakes
+- Assuming a global secondary index is updated synchronously.
+  ! A user creates a listing and immediately searches by its category; it is missing because the index shard has not been updated yet.
+## refs
+- DDIA 2e, Chapter 7: Sharding (secondary indexes, rebalancing, request routing) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch07.html | O'Reilly
+## tasks
+- [read 35] DDIA 2e, Chapter 7: secondary indexes, rebalancing, request routing | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch07.html | DDIA 2e
+- [exercise 25] Design the indexes for a marketplace
+  Listings are sharded by `listing_id` over 64 shards. Required queries: by id; by seller; by category sorted by newest; by city within 10 km. For each, choose local or global indexing (or another store), and estimate the shards each query touches.
+  check: Four queries, each with a choice, a fan-out number and its freshness caveat.
+- [quiz 15] Answer "Check yourself" in writing
+
+=== 20 | sd-m3 | Lab: a replicated, sharded key-value store
+goal: Put replication and sharding together in a small in-process simulation and watch failures happen.
+why: Writing the coordinator logic once makes the failure cases unforgettable.
+prereq: sd-d19-t1
+## objectives
+- Build an in-process cluster: consistent-hash sharding, n = 3 replicas per key, tunable w and r.
+- Inject node failures and network delays and observe stale reads and failed writes.
+## explain
+Today is a build day. You will combine Day 17's quorum logic with Day 18's ring:
+
+- `Node`: a dict of key → (value, version vector), with an `up` flag and a random delay.
+- `Cluster`: a `Ring` with virtual nodes; `preference_list(key)` returns the first n distinct physical nodes clockwise.
+- `put(key, value, w)`: send to all n nodes in the preference list; succeed when w acknowledge within a timeout.
+- `get(key, r)`: query the list; wait for r responses; return the newest version (or siblings); perform read repair on stale responders.
+
+Then run experiments. With n = 3: compare (w, r) = (1, 1), (2, 2), (3, 1). For each, run 10,000 operations with one random node down 10% of the time and random delays, and count failed writes, failed reads, and stale reads (a read that missed a previously acknowledged write).
+## questions
+- In your experiment, which configuration had stale reads, and why?
+  = (1,1) because the read node can miss the single node that acknowledged the write; (2,2) and (3,1) should have none except during concurrency or when a write partly succeeded.
+- What did read repair change over time?
+  = It reduced the number of stale replicas as reads touched them, so repeated reads of hot keys became consistent faster; cold keys stayed stale until anti-entropy.
+- Which configuration failed writes most when a node was down?
+  = (3,1): every write needs all three replicas.
+## tasks
+- [lab 60] Build the cluster and run the experiments
+  1. Implement Node, Cluster, preference lists, quorum put/get and read repair.
+  2. Add failure injection and the three experiments described in "Explanation".
+  3. Record failed writes, failed reads and stale reads per configuration.
+  check: A results table for three (w, r) settings and two sentences interpreting it.
+- [quiz 15] Answer "Check yourself" from your own results
+
+=== 21 | sd-m3 | Checkpoint 3: replication and sharding
+goal: Test Module 3 closed-book and fix the weakest concept.
+why: Replication and sharding questions dominate system design interviews; gaps here are expensive later.
+prereq: sd-d20-t1
+## objectives
+- Pass the Module 3 checkpoint closed-book.
+- Re-derive the two anomalies you found hardest, with timelines.
+## questions
+- Explain the difference between synchronous and asynchronous replication and the risk of each.
+  = Synchronous: the write waits for the follower; durable on two nodes but one slow follower blocks writes. Asynchronous: fast, but acknowledged writes can be lost if the leader fails before followers receive them.
+- Draw (in words) a monotonic-reads violation and one fix.
+  = Read 1 hits a fresh follower and sees comment X; read 2 hits a stale follower and X is gone. Fix: route all of a user's reads to the same replica.
+- Name two conflict-resolution strategies for multi-leader replication and one weakness of each.
+  = LWW: silently discards concurrent writes and depends on clocks. Siblings with application merge: requires merge logic for every data type and can surface conflicts to users. (CRDTs: limited set of data types, metadata overhead.)
+- n = 5. Give a (w, r) that tolerates two failed nodes for both reads and writes and still guarantees overlap.
+  = w = 3, r = 3: 3 + 3 > 5, and each needs only 3 of 5.
+- Two version vectors (A:2, B:0, C:1) and (A:2, B:1, C:1): ordered or concurrent?
+  = Ordered: the second dominates the first (≥ in every slot, greater in B), so the second happened after.
+- Why is `hash mod N` a poor sharding function for a growing cluster?
+  = Changing N moves almost all keys, causing massive data movement.
+- Local vs global secondary index: which makes writes cheaper, which makes reads cheaper?
+  = Local: cheaper writes (one shard). Global: cheaper reads by the indexed term (one index shard).
+- What must be consistent for request routing, and where is it usually stored?
+  = The assignment of shards to nodes and their leaders; in a consensus-based coordination service such as ZooKeeper or etcd.
+## refs
+- DDIA 2e, Chapter 6: Replication | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch06.html | O'Reilly
+- DDIA 2e, Chapter 7: Sharding | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch07.html | O'Reilly
+## tasks
+- [checkpoint 40] Checkpoint 3, closed-book
+  Answer all eight questions before opening any model answer; self-mark strictly.
+- [review 30] Re-derive your two weakest concepts
+  For the two questions you marked lowest, reread the relevant study pages and write a one-page explanation with a timeline or diagram, as if teaching it.
+  check: Two one-page explanations saved as notes on the relevant study pages.

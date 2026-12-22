@@ -1,0 +1,560 @@
+=== 2 | fin-m0 | Finish the baseline
+goal: Mark your diagnostic against model answers, analyse your first week of spending, and harden the simulator.
+why: Stage 0 ends when you know your starting point in both tracks and your first tool is tested.
+gate: Diagnostic self-marked with a written list of weak areas; spending summarized by category; simulator includes a fee and passes its tests.
+prereq: fin-w01-t1
+## explain
+Week 1 measured; Week 2 reads the measurements honestly.
+
+**Self-marking.** Open the Week 1 diagnostic in Assessments, reveal each model answer *after* rereading your own, and mark "Missed it", "Partly" or "Got it". The personal questions have no model answer; reread them and correct anything that has changed. Then write a three-line summary: strongest area, weakest area, the one you were avoiding.
+
+**Your spending.** Seven days of tracked expenses become categories: fixed (rent, phone), variable needs (groceries, transport), discretionary (eating out, subscriptions). The aim is not to judge but to see the shape: what share is fixed, and which discretionary category is largest. One week is noisy; you will keep tracking for a month.
+
+**Real returns.** Keep the habit from Week 1: every rate you see, convert to real terms with \((1+n)/(1+i) - 1\).
+
+**Fees compound too.** A 1% annual fee looks small but compounds against you; over 30 years it takes roughly a quarter of the final balance. Your simulator should show this.
+## math
+Final value with return \(r\) and annual fee \(f\) over \(T\) years: \(V_T = V_0\big((1+r)(1-f)\big)^T\). With \(r=7\%\), \(f=1\%\), \(T=30\): ratio to the no-fee value is \((1-f)^{30} = 0.99^{30} \approx 0.74\), so about 26% is lost to fees.
+## questions
+- A fund returns 7% a year before a 1% fee. What fraction of the no-fee final balance do you keep after 30 years?
+  = \(0.99^{30} \approx 0.74\): about 74%, so fees take about a quarter.
+- Your savings earn 4.5% while inflation is 3%. What is your real return?
+  = \(1.045/1.03 - 1 \approx 1.46\%\).
+- Why classify spending as fixed, variable or discretionary before cutting anything?
+  = Fixed costs change only with big decisions (housing, contracts) and dominate the budget; discretionary costs are where week-to-week choices act. Knowing the split shows where effort pays.
+## refs
+- Investor.gov: compound interest calculator | https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator | SEC
+## tasks
+- [task 40 @assess] Self-mark the Week 1 diagnostic
+  Open Assessments → Week 1 diagnostic. For each knowledge question, reread your answer, then reveal the model answer and mark yourself. Write your three-line summary as a note on this page.
+- [task 15 @assess] Mental maths: three Zetamac runs | https://arithmetic.zetamac.com/ | Zetamac
+  Default settings, 120 s. Log the scores in a note; compare with Week 1.
+- [task 60 @money] Continue tracking every expense, and summarize week one
+  Keep tracking daily (about 8 minutes a day). Summarize week one by fixed, variable and discretionary, with totals and the three largest discretionary items.
+- [task 30 @money] Real returns of your own accounts
+  For each account you hold (savings, checking, any investments), write the nominal rate or return and convert it to real terms with current inflation (look up the latest CPI change on FRED).
+- [read 50 @markets] Bogle, chapters 4–6
+  Write a five-line summary and one claim you doubt.
+- [task 60 @quant] Stat 110 book, sections 1.5–1.6 and 2.1–2.2 (story proofs, non-naive probability, conditional probability) | https://projects.iq.harvard.edu/stat110/home | Stat 110
+  Watch the matching lectures if you prefer video.
+- [task 30 @quant] Six exercises from chapters 1–2
+  Post anything you cannot crack in 15 minutes as a note with what you tried.
+- [build 60 @code] Simulator: fees, tests and a chart
+  1. Add an annual fee parameter applied monthly.
+  2. Test against the closed form \(V_0((1+r)(1-f))^T\) for annual compounding.
+  3. Plot 30-year balances for fees of 0%, 0.1% and 1%.
+  check: Tests pass and the chart shows the three curves.
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 10 @review] Weekly review: hours spent, what was hard, what you skipped and why
+
+=== 3 | fin-m1 | The US system: residency, credit, banks and accounts
+goal: Understand the US rules that shape your money: tax residency, credit reports and scores, deposit insurance and account types.
+why: This is the "country-specific basics" item from Week 1, now that the country is known. These rules decide which accounts you can use and how you are taxed.
+gate: You can explain the substantial presence test, list the five FICO factors with weights, and say what FDIC insurance covers.
+prereq: fin-w02-t1
+## explain
+**Tax residency comes first.** US tax law classifies non-citizens as *resident aliens* (taxed like citizens on worldwide income, file Form 1040) or *nonresident aliens* (taxed mainly on US-source income, file Form 1040-NR, different deductions and treaty rules). The **substantial presence test** counts days present: at least 31 days this year and at least 183 "weighted days" over three years (all of this year's days, one third of last year's, one sixth of the year before). Some people are *exempt individuals* whose days do not count, including many students on F, J, M or Q visas for a limited number of calendar years. IRS Publication 519 is the authoritative guide; residency status also affects FICA (Social Security and Medicare) withholding and which retirement accounts make sense. Determine your own status from Publication 519 (or a tax professional) rather than assuming.
+
+**Credit reports and scores.** Three bureaus (Equifax, Experian, TransUnion) keep reports of your credit accounts; you can get free reports at AnnualCreditReport.com. Scores (FICO, VantageScore) summarize them. FICO publishes approximate weights: payment history 35%, amounts owed (utilization) 30%, length of history 15%, new credit 10%, credit mix 10%. Building credit from scratch: a secured card or a starter card, small regular charges paid in full every month, low utilization (under about 30%, lower is better), and no unnecessary applications.
+
+**Banks and safety.** FDIC insurance covers deposits up to $250,000 per depositor, per insured bank, per ownership category; credit unions have equivalent NCUA coverage. It does not cover investments (stocks, bonds, funds), even when bought through a bank. High-yield savings accounts at insured banks pay far more than typical checking accounts.
+
+**Account landscape** (detail in later weeks): checking and savings; brokerage accounts (taxable); employer retirement plans (401(k)); individual retirement accounts (IRA, Roth IRA); health savings accounts (HSA, only with a high-deductible health plan).
+## math
+Weighted days for the substantial presence test in year \(Y\): \(D_Y + \tfrac{1}{3}D_{Y-1} + \tfrac{1}{6}D_{Y-2} \ge 183\), with \(D_Y \ge 31\), counting only days that are not excluded (for example as an exempt individual).
+## questions
+- Someone was present 120 days in each of three consecutive years, with no excluded days. Do they meet the substantial presence test in the third year?
+  = \(120 + 40 + 20 = 180 < 183\): no.
+- Which FICO factor matters most, and what single habit protects it?
+  = Payment history (about 35%): never miss a payment; autopay at least the minimum, ideally the full statement balance.
+- You hold $180,000 in a savings account and $150,000 in a brokerage account at the same bank. How much is FDIC insured?
+  = The $180,000 deposit (under $250,000). The brokerage holdings are investments, not deposits, so FDIC does not cover them (SIPC covers broker failure, not market losses).
+- Why does utilization matter even if you pay in full each month?
+  = Scores see the balance reported on the statement date; a high reported balance relative to your limit lowers the score even if you pay it off afterwards.
+## refs
+- IRS Publication 519: U.S. Tax Guide for Aliens | https://www.irs.gov/publications/p519 | IRS
+- What's in my FICO scores | https://www.myfico.com/credit-education/whats-in-your-credit-score | myFICO
+- AnnualCreditReport.com | https://www.annualcreditreport.com/ | official site
+- FDIC deposit insurance | https://www.fdic.gov/resources/deposit-insurance | FDIC
+## tasks
+- [read 60 @money] IRS Publication 519, chapter 1 (nonresident or resident alien) | https://www.irs.gov/publications/p519 | IRS
+  Read the substantial presence test and exempt-individual rules. Write, privately, which status applies to you this year and next, and what would change it. Do not put personal details in shared notes.
+- [task 30 @money] Pull your three credit reports | https://www.annualcreditreport.com/ | AnnualCreditReport.com
+  Check every account and address is yours; note anything wrong. If you have no credit history yet, write your plan to start one.
+- [read 20 @money] What's in my FICO scores | https://www.myfico.com/credit-education/whats-in-your-credit-score | myFICO
+- [read 20 @money] FDIC: understanding deposit insurance | https://www.fdic.gov/resources/deposit-insurance | FDIC
+- [task 30 @money] Account inventory
+  List every account you hold, its type, interest rate, fees, and whether it is insured (FDIC/NCUA/SIPC/none). Flag any idle cash earning under 1%.
+- [read 40 @markets] Bogle, chapters 7–9; five-line summary and one doubtful claim
+- [task 60 @quant] Stat 110 book, sections 2.3–2.5 (Bayes' rule, conditional probabilities, independence) | https://projects.iq.harvard.edu/stat110/home | Stat 110
+- [task 30 @quant] Five Bayes problems, including the diagnostic's disease-test question with different base rates (0.1%, 1%, 10%)
+  check: A table of P(disease | positive) for the three base rates, with the arithmetic.
+- [build 60 @code] Load your expenses into pandas | https://pandas.pydata.org/docs/user_guide/10min.html | pandas
+  1. Export your tracking to CSV (date, amount, category, type).
+  2. Load with pandas; compute totals by type and category; plot daily spending.
+  3. Write one test that the category totals sum to the overall total.
+- [task 10 @assess] Mental maths: three Zetamac runs; log scores
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 10 @review] Weekly review
+
+=== 4 | fin-m1 | Budget, emergency fund and test 1
+goal: Turn your spending data into a budget and size an emergency fund, then take the first four-week test.
+why: A budget is the control system for everything else; the emergency fund is what stops a bad month becoming debt.
+gate: A written monthly budget that balances, an emergency-fund target with a date, and test 1 self-marked.
+prereq: fin-w03-t1
+assessment: Test 1 (weeks 1–4)
+## explain
+**From tracking to a budget.** Two weeks of tracking show what you spend; a budget decides what you will spend. Simple frames: *50/30/20* (needs, wants, saving) as a starting heuristic; *zero-based* (every dollar of income assigned to a category, including saving, until nothing is unassigned). Choose one; what matters is that savings are planned first ("pay yourself first", automated on payday) rather than whatever is left.
+
+**Emergency fund.** Cash for unexpected costs or income loss, held somewhere safe and instantly available (an insured high-yield savings account or money-market fund). Size: three to six months of essential expenses; more if income is variable or your situation could change suddenly (for example if your right to work depends on employment status). Build it before investing beyond any employer match.
+
+**Order of operations** (a common sequence, adjust to your situation): minimum payments on all debts → a starter emergency fund (one month) → employer match → pay off high-interest debt → full emergency fund → retirement accounts → other goals and taxable investing.
+## questions
+- Monthly take-home is $4,000; essential spending is $2,300. What is a 4-month emergency fund target, and how long to build it saving $600/month from zero?
+  = \(4 \times 2{,}300 = \$9{,}200\); about \(9{,}200/600 \approx 15.3\), so 16 months (less with any interest).
+- Why automate saving on payday instead of saving what is left at month end?
+  = What is left is usually zero: spending expands to fill what is available. Automating makes saving the default and spending the residual.
+- Where should an emergency fund be held and why not in stocks?
+  = In insured, liquid accounts (high-yield savings, money-market funds). Stocks can fall 30–50% exactly when emergencies (job loss in a recession) happen.
+## refs
+- CFPB: budgeting and saving resources | https://www.consumerfinance.gov/consumer-tools/ | CFPB
+## tasks
+- [task 60 @money] Write your monthly budget
+  Using your tracked data, choose 50/30/20 or zero-based, assign every dollar, and automate the savings transfer for payday.
+  check: Income equals the sum of all categories including saving.
+- [task 30 @money] Emergency fund plan
+  Compute essential monthly expenses, choose a target (months), and a date you will reach it with your planned saving rate. Move it to an insured high-yield account if it is not already.
+- [read 40 @markets] Bogle, chapters 10–12; summary and doubtful claim
+- [task 60 @quant] Stat 110 book, sections 3.1–3.4 (random variables, PMFs, Bernoulli, binomial) | https://projects.iq.harvard.edu/stat110/home | Stat 110
+- [build 60 @code] Monthly budget vs actual report
+  Extend your pandas script: budget categories as a dict, actual spending by category for the month, variance, and a bar chart. Add a test.
+- [task 120 @assess] Test 1, closed-book
+  Answer the test questions below in writing before revealing any model answer; then self-mark.
+- [task 10 @assess] Mental maths: three Zetamac runs
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 15 @review] Weekly review and four-week reflection
+## assessment
+- What does $5,000 grow to in 10 years at 5% compounded annually? Use the Rule of 72 to check.
+  area: Finance
+  = \(5000 \times 1.05^{10} \approx \$8{,}144\). Rule of 72: doubling in about 14.4 years, so after 10 years somewhat less than double, consistent.
+- Savings at 4% with inflation at 2.5%: real return?
+  area: Finance
+  = \(1.04/1.025 - 1 \approx 1.46\%\).
+- Describe the substantial presence test.
+  area: US basics
+  = At least 31 days present this year and at least 183 weighted days over three years (this year's days + 1/3 of last year's + 1/6 of the year before), excluding days of exempt individuals.
+- List the FICO factors and their approximate weights.
+  area: US basics
+  = Payment history 35%, amounts owed 30%, length of history 15%, new credit 10%, credit mix 10%.
+- A test is 99% sensitive and 95% specific; prevalence is 2%. P(disease | positive)?
+  area: Math
+  = \(\frac{0.99 \times 0.02}{0.99\times0.02 + 0.05\times0.98} = \frac{0.0198}{0.0688} \approx 28.8\%\).
+- X ~ Binomial(10, 0.3). P(X = 3)?
+  area: Math
+  = \(\binom{10}{3}0.3^3 0.7^7 = 120 \times 0.027 \times 0.0823543 \approx 0.267\).
+- Why does a 1% annual fee matter over 30 years?
+  area: Finance
+  = It compounds: you keep \(0.99^{30} \approx 74\%\) of the no-fee balance, losing about a quarter.
+- Write a pandas expression for total spending by category.
+  area: Programming
+  = `df.groupby('category')['amount'].sum()`
+
+=== 5 | fin-m1 | Debt: APR, amortization and payoff order
+goal: Understand how loans and cards charge interest, derive the amortization formula, and choose a payoff order.
+why: High-interest debt is the most certain negative return you can have; understanding amortization is also the base of mortgages and bonds.
+gate: You can derive the loan payment formula, build an amortization schedule, and justify avalanche vs snowball for your own case.
+prereq: fin-w04-t1
+## explain
+**APR vs APY.** APR is the annual rate without compounding; APY includes it: \(\text{APY} = (1 + \text{APR}/m)^m - 1\) for \(m\) compounding periods. Cards quote APR but compound daily, so the effective cost is higher.
+
+**Credit cards.** If you pay the statement balance in full by the due date, purchases usually incur no interest (the grace period). Carrying any balance usually removes the grace period on new purchases too, so interest accrues on everything. Minimum payments are designed to keep you paying for years.
+
+**Amortizing loans.** A fixed payment each period covers that period's interest first, then reduces principal; early payments are mostly interest. Extra payments go straight to principal and shorten the loan.
+
+**Payoff order.** *Avalanche*: pay minimums on all, put extra on the highest rate first: mathematically cheapest. *Snowball*: smallest balance first: quicker wins, which some people need to keep going. The cost difference is often small when rates are close and large when one debt is far more expensive.
+
+**Student loans and others** each have their own rules (subsidized interest, income-driven plans, refinancing trade-offs); read the specific terms of any you hold.
+## math
+Payment for principal \(P\), periodic rate \(i\), \(n\) payments (derive it from the present value of an annuity, Week 6):
+$$A = P\,\frac{i(1+i)^n}{(1+i)^n - 1}.$$
+Example: \(P = \$20{,}000\), 6% APR monthly (\(i = 0.005\)), 60 months: \(A = 20000 \times \frac{0.005 \times 1.005^{60}}{1.005^{60}-1} \approx \$386.66\); total interest ≈ \(60 \times 386.66 - 20000 \approx \$3{,}200\).
+## questions
+- A card has 24% APR compounded daily. What is the APY?
+  = \((1 + 0.24/365)^{365} - 1 \approx 27.1\%\).
+- In month 1 of the $20,000 loan above, how much of the $386.66 payment is interest?
+  = \(20000 \times 0.005 = \$100\) interest; \$286.66 reduces principal.
+- You have $3,000 at 22% and $9,000 at 7%, and $500/month extra. Which gets the extra under avalanche, and why?
+  = The 22% debt: each extra dollar there saves 22 cents a year versus 7 cents on the other.
+## refs
+- CFPB: credit cards | https://www.consumerfinance.gov/consumer-tools/credit-cards/ | CFPB
+## tasks
+- [read 30 @money] CFPB credit card basics; then read your own card agreement's APR, grace period and fees | https://www.consumerfinance.gov/consumer-tools/credit-cards/ | CFPB
+- [task 45 @money] Derive the payment formula by hand
+  Starting from "the present value of all payments equals the principal", derive \(A\) and check it against the example.
+- [task 30 @money] Your debt list and payoff plan
+  List each debt (balance, rate, minimum). If you have none, model a hypothetical $5,000 card at 24% and $15,000 loan at 6%. Compute avalanche and snowball timelines.
+- [read 30 @markets] Investor.gov: introduction to investing (the "saving and investing" pages) | https://www.investor.gov/introduction-investing | SEC
+- [task 60 @quant] Stat 110 book, sections 3.5–3.8 (hypergeometric, discrete uniform, CDFs, functions of random variables) | https://projects.iq.harvard.edu/stat110/home | Stat 110
+- [task 30 @quant] Six exercises from chapter 3
+- [build 75 @code] Amortization schedule with tests
+  1. `schedule(principal, apr, months, extra=0)` returning a DataFrame (payment, interest, principal, balance).
+  2. Test: final balance 0 within a cent; payment matches the closed form; extra payments shorten the term.
+  3. Compare avalanche vs snowball on your debt list.
+  check: Tests pass; a table comparing total interest and payoff months for both strategies.
+- [task 10 @assess] Mental maths: three Zetamac runs
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 10 @review] Weekly review
+
+=== 6 | fin-m1 | Time value of money: PV, FV, annuities and NPV
+goal: Compute present and future values of single sums, annuities and perpetuities by hand, and use NPV and IRR to compare choices.
+why: Every valuation (bonds, stocks, loans, retirement) is discounted cash flow; Stage 1's gate requires doing these by hand.
+gate: Five PV/FV/annuity problems correct by hand, and NPV/IRR functions tested against numpy-financial.
+prereq: fin-w05-t1
+## explain
+Money now is worth more than money later because it can earn a return (and because of inflation and risk). Discounting converts future cash flows to today's value at a rate \(r\) that reflects what you could earn elsewhere with similar risk.
+
+**Single sums.** \(FV = PV(1+r)^n\); \(PV = FV/(1+r)^n\).
+
+**Annuities** (equal payments for \(n\) periods): present value \(PV = C\frac{1 - (1+r)^{-n}}{r}\); future value \(FV = C\frac{(1+r)^n - 1}{r}\). An annuity due (payments at the start of each period) is worth \((1+r)\) times more.
+
+**Perpetuities**: \(PV = C/r\); growing perpetuity \(PV = C/(r-g)\) for \(g < r\) (the basis of the Gordon growth model for stocks).
+
+**NPV and IRR.** NPV = sum of discounted cash flows minus the initial outlay; accept projects with positive NPV at your discount rate. IRR is the rate that makes NPV zero; it can mislead when cash flows change sign more than once (multiple IRRs) or when comparing projects of different sizes.
+
+**Rule of 72.** Doubling time ≈ 72 / rate in percent; accurate near 8% (because \(\ln 2 \approx 0.693\) and \(\ln(1+r) \approx r - r^2/2\)).
+## math
+Derivation of the annuity PV: \(PV = \sum_{t=1}^{n} \frac{C}{(1+r)^t} = \frac{C}{1+r}\cdot\frac{1-(1+r)^{-n}}{1-(1+r)^{-1}} = C\frac{1-(1+r)^{-n}}{r}\) (geometric series).
+
+Exact doubling time: \(n = \ln 2 / \ln(1+r)\). At 8%: \(0.693/0.0770 \approx 9.0\) years; Rule of 72 gives 9.0.
+## questions
+- What is the PV of $1,000 a year for 10 years at 5%?
+  = \(1000 \times \frac{1 - 1.05^{-10}}{0.05} \approx \$7{,}722\).
+- A perpetuity pays $50 a year, growing 2% a year, discounted at 7%. PV?
+  = \(50/(0.07-0.02) = \$1{,}000\).
+- Project: −$1,000 now, +$600 in years 1 and 2. NPV at 10%? Accept?
+  = \(-1000 + 600/1.1 + 600/1.21 \approx -1000 + 545.5 + 495.9 = 41.3\): positive, accept at 10%.
+- Why can IRR mislead when comparing a $1,000 project with a $1,000,000 project?
+  = IRR is a rate, not a size; the small project may have a higher IRR but create far less value (NPV) than the large one.
+## refs
+- numpy-financial | https://numpy.org/numpy-financial/ | NumPy
+## tasks
+- [task 90 @money] Twenty TVM problems by hand
+  Five each: single sums, annuities (ordinary and due), perpetuities (level and growing), NPV/IRR. Check with a calculator only after answering.
+  check: At least 17 of 20 correct; redo any wrong ones the next day.
+- [task 20 @money] Your own decision as NPV
+  Express one real choice (a course, a laptop, a commute option) as cash flows and compute NPV at two discount rates.
+- [task 60 @quant] Stat 110 book, chapter 4 sections 4.1–4.3 (expectation, linearity, geometric and negative binomial) | https://projects.iq.harvard.edu/stat110/home | Stat 110
+- [task 30 @quant] Five expectation exercises, including one using indicator variables
+- [build 60 @code] TVM library with tests
+  Implement `fv`, `pv`, `annuity_pv`, `annuity_fv`, `npv`, `irr` (bisection) and test against `numpy_financial`.
+  check: All functions agree with numpy-financial to 1e-9 on random inputs.
+- [task 10 @assess] Mental maths: three Zetamac runs
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 10 @review] Weekly review
+
+=== 7 | fin-m1 | Inflation and interest rates
+goal: Understand how inflation is measured, how central bank rates reach your accounts, and the Fisher relation.
+why: Inflation sets the bar every saving and investing decision must clear; rates drive savings yields, loan costs and bond prices.
+gate: You can explain CPI, the Fisher equation, and how a Fed rate change affects your savings, card APR and existing bonds.
+prereq: fin-w06-t1
+## explain
+**Measuring inflation.** The Consumer Price Index (CPI) tracks the price of a basket of goods and services; the Fed's preferred gauge is the PCE price index. Your personal inflation differs with your basket (rent-heavy budgets felt housing inflation more).
+
+**Fisher equation.** Nominal rate ≈ real rate + expected inflation; exactly \(1+n = (1+r)(1+\pi)\). Lenders demand compensation for expected inflation; unexpected inflation transfers wealth from lenders to borrowers with fixed-rate debt.
+
+**How rates reach you.** The Federal Reserve sets a target range for the federal funds rate (overnight lending between banks) and steers it with interest on reserve balances and other tools. Banks' prime rate moves with it; variable-rate products (credit cards, HELOCs) follow prime within a billing cycle or two; savings account yields follow with a lag and only partially; fixed-rate mortgages follow long-term Treasury yields, not the fed funds rate directly.
+
+**Inflation-protected assets.** Treasury Inflation-Protected Securities (TIPS) adjust principal with CPI; Series I savings bonds pay a fixed rate plus an inflation rate (purchase limits apply; check TreasuryDirect for current rules).
+## math
+Real rate exactly: \(r = \frac{1+n}{1+\pi} - 1\). With \(n = 5\%\), \(\pi = 3\%\): \(r = 1.05/1.03 - 1 \approx 1.94\%\) (approximation: 2%).
+
+Purchasing power of $1 after \(T\) years of inflation \(\pi\): \((1+\pi)^{-T}\). At 3% for 24 years: \(1.03^{-24} \approx 0.49\): prices roughly double.
+## questions
+- The Fed raises its target by 0.5 percentage points. What happens, roughly, to your card APR and your savings rate?
+  = The card APR (prime plus a margin) rises about 0.5 points within a cycle or two; the savings yield rises later and often by less, depending on the bank.
+- A 10-year fixed loan at 5% is taken when inflation is expected at 2%. Inflation turns out 4%. Who gains?
+  = The borrower: the real cost was expected to be about 3% but is about 1%.
+- Why do 30-year mortgage rates not move one-for-one with the fed funds rate?
+  = They are priced off long-term yields, which reflect expected future short rates over decades, inflation expectations and risk premia, not just today's overnight rate.
+## refs
+- FRED: Consumer Price Index for All Urban Consumers (CPIAUCSL) | https://fred.stlouisfed.org/series/CPIAUCSL | St. Louis Fed
+- Federal Reserve: monetary policy | https://www.federalreserve.gov/monetarypolicy.htm | Federal Reserve
+- TreasuryDirect: I bonds | https://www.treasurydirect.gov/savings-bonds/i-bonds/ | US Treasury
+## tasks
+- [read 40 @money] Federal Reserve: monetary policy overview pages | https://www.federalreserve.gov/monetarypolicy.htm | Federal Reserve
+- [read 20 @money] TreasuryDirect: how I bonds earn interest | https://www.treasurydirect.gov/savings-bonds/i-bonds/ | US Treasury
+- [task 30 @markets] Your personal inflation
+  Using your two weeks of category spending and CPI category changes, estimate your own inflation rate versus headline CPI.
+- [task 60 @quant] Stat 110 book, sections 4.4–4.6 (indicator random variables, LOTUS, variance) | https://projects.iq.harvard.edu/stat110/home | Stat 110
+- [task 30 @quant] Five variance exercises
+- [build 75 @code] Real returns from CPI data
+  1. Download CPIAUCSL from FRED as CSV (manual download is fine).
+  2. Compute annual inflation; plot it.
+  3. Given a nominal savings rate series (constant 4% is fine), compute real returns by year and the purchasing power of $10,000 since 2000.
+  check: A chart and a function with a test against hand-computed values.
+- [task 10 @assess] Mental maths: three Zetamac runs
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 10 @review] Weekly review
+
+=== 8 | fin-m1 | Insurance and risk management, and test 2
+goal: Read health, renters, auto, disability and life insurance in terms of expected value and tail risk, then take test 2.
+why: Insurance is how a household handles the risks it cannot absorb; understanding deductibles and out-of-pocket maximums prevents expensive surprises.
+gate: You can read your health plan's premium, deductible, coinsurance and out-of-pocket maximum and compute your worst-case annual cost; test 2 self-marked.
+prereq: fin-w07-t1
+assessment: Test 2 (weeks 5–8)
+## explain
+**Why insurance has negative expected value and still makes sense.** Premiums exceed expected payouts (insurers have costs and profit), so on average you lose money. You buy insurance for losses that would be catastrophic for you (large, rare), not for small ones you could absorb: insure the tail, self-insure the rest (higher deductibles, an emergency fund).
+
+**Health insurance terms.** *Premium*: paid monthly regardless. *Deductible*: what you pay before the plan pays (except some preventive care). *Copay / coinsurance*: your share after the deductible. *Out-of-pocket maximum*: the most you pay in a year for covered in-network care; the key number for worst-case planning. *Network*: in-network vs out-of-network prices. High-deductible plans can be paired with an HSA (Week 9).
+
+**Other cover.** *Renters*: belongings and liability, cheap. *Auto*: liability is legally required; collision/comprehensive optional on older cars. *Disability*: replaces income if you cannot work; often through employers; the most underrated cover for young earners. *Term life*: needed when others depend on your income.
+## math
+Worst-case annual health cost = 12 × premium + out-of-pocket maximum. Expected cost = 12 × premium + \(E[\text{your share of claims}]\). Compare plans on both.
+## questions
+- Plan A: $50/month premium, $3,000 out-of-pocket max. Plan B: $150/month, $1,000 max. Worst-case cost of each?
+  = A: \(600 + 3000 = \$3{,}600\). B: \(1800 + 1000 = \$2{,}800\). B has the lower worst case; A is cheaper in a healthy year.
+- Why choose a higher deductible on renters or auto insurance if you have an emergency fund?
+  = You self-insure small losses you can absorb, paying lower premiums; the insurer still covers large losses.
+- Why is disability insurance important for a young earner without dependents?
+  = Their largest asset is future earnings; a long disability would destroy it, and it is far more likely than early death.
+## refs
+- HealthCare.gov glossary | https://www.healthcare.gov/glossary/ | HealthCare.gov
+## tasks
+- [read 30 @money] HealthCare.gov glossary: premium, deductible, coinsurance, out-of-pocket maximum, network | https://www.healthcare.gov/glossary/ | HealthCare.gov
+- [task 40 @money] Your coverage audit
+  For each policy you hold (health, renters, auto, disability, life), write the premium, deductible, limits and worst case. Note any gap (for example no renters insurance).
+- [task 60 @quant] Stat 110 book, chapter 4 remainder (Poisson) and 5.1 (continuous random variables) | https://projects.iq.harvard.edu/stat110/home | Stat 110
+- [build 60 @code] Insurance expected-value simulator
+  Simulate a year of random claims (a mixture: frequent small, rare large) and compare total cost under two plans; report mean, median and 95th percentile cost.
+  check: A table per plan with the three statistics.
+- [task 150 @assess] Test 2, closed-book
+- [task 10 @assess] Mental maths: three Zetamac runs
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 15 @review] Weekly review and four-week reflection
+## assessment
+- Derive the monthly payment on a $10,000 loan at 12% APR over 24 months.
+  area: Finance
+  = \(i = 0.01\): \(A = 10000 \times \frac{0.01 \times 1.01^{24}}{1.01^{24}-1} \approx \$470.73\).
+- APY of 18% APR compounded monthly?
+  area: Finance
+  = \((1 + 0.18/12)^{12} - 1 \approx 19.56\%\).
+- PV of $200/month for 5 years at 6% APR (monthly)?
+  area: Finance
+  = \(200 \times \frac{1 - 1.005^{-60}}{0.005} \approx \$10{,}345\).
+- Nominal 6%, inflation 4%: exact real rate?
+  area: Finance
+  = \(1.06/1.04 - 1 \approx 1.92\%\).
+- Explain avalanche vs snowball.
+  area: Finance
+  = Avalanche pays extra toward the highest-rate debt first (cheapest); snowball toward the smallest balance first (motivation). Both pay minimums on all.
+- E[X] for X ~ Geometric(p) counting failures before the first success?
+  area: Math
+  = \((1-p)/p\).
+- Var(X) for X ~ Binomial(n, p)?
+  area: Math
+  = \(np(1-p)\).
+- X ~ Poisson(3). P(X = 0)?
+  area: Math
+  = \(e^{-3} \approx 0.0498\).
+- Worst-case annual cost: premium $120/month, deductible $2,000, out-of-pocket maximum $5,000?
+  area: Insurance
+  = \(1440 + 5000 = \$6{,}440\) (the deductible is part of the out-of-pocket maximum).
+- In pandas, how do you compute the cumulative product of (1 + monthly returns)?
+  area: Programming
+  = `(1 + df['ret']).cumprod()`
+
+=== 9 | fin-m1 | Retirement accounts: 401(k), IRAs and HSAs
+goal: Understand tax-advantaged accounts, employer matches and vesting, and how residency affects which to use.
+why: Tax-advantaged compounding over decades is the largest lever most earners have; the match is an immediate 50–100% return.
+gate: You can explain traditional vs Roth, compute the value of an employer match, and say which accounts are available to you and why.
+prereq: fin-w08-t1
+## explain
+**401(k)** (employer plan): contributions from your paycheck. *Traditional*: pre-tax now, taxed on withdrawal. *Roth 401(k)*: after-tax now, tax-free qualified withdrawals. **Employer match** (for example 100% of the first 4% of salary): contribute at least enough to get it all; it is free compensation. **Vesting**: matched money may only become yours after a period; leaving early forfeits unvested amounts. Contribution limits are set yearly by the IRS (check the current figure).
+
+**IRAs** (individual): Traditional IRA (deduction may be limited if you have a workplace plan and higher income) and Roth IRA (income limits). You need taxable compensation to contribute. Nonresident aliens with US earned income can generally contribute; the tax treatment of withdrawals after you leave the US involves treaties and withholding, so plan with Publication 519 and a professional if you might move abroad.
+
+**Traditional vs Roth.** If your tax rate at withdrawal will be lower than now, traditional wins; if higher, Roth wins; with equal rates and the same after-tax contribution, they are equivalent. Early-career earners in low brackets often favour Roth.
+
+**HSA** (only with a qualifying high-deductible health plan): deductible contributions, tax-free growth, tax-free withdrawals for medical costs: triple tax advantage.
+
+**Early withdrawal** from retirement accounts generally triggers taxes plus a 10% penalty, with exceptions; these are long-term accounts.
+## math
+Equivalence of traditional and Roth at equal tax rate \(t\): a pre-tax amount \(X\) grows to \(X(1+r)^n\) and is taxed: \(X(1+r)^n(1-t)\). The Roth contribution after tax is \(X(1-t)\), growing tax-free to \(X(1-t)(1+r)^n\). Same result.
+
+Match value: with a 100% match up to 4% on a $90,000 salary, contributing 4% ($3,600) brings $3,600 more: an immediate 100% return before growth.
+## questions
+- Your employer matches 50% of contributions up to 6% of salary. You earn $80,000. What is the maximum match and what must you contribute?
+  = Contribute 6% ($4,800) to receive the maximum match of $2,400.
+- When does a Roth beat a traditional account?
+  = When your marginal tax rate at withdrawal will be higher than your rate today (or when you value tax diversification and flexibility).
+- What is vesting and why does it matter if you might change jobs?
+  = The schedule by which employer contributions become yours; leaving before you are vested forfeits some or all matched money.
+## refs
+- IRS: 401(k) contribution limits | https://www.irs.gov/retirement-plans/plan-participant-employee/retirement-topics-401k-and-profit-sharing-plan-contribution-limits | IRS
+- IRS: Individual retirement arrangements (IRAs) | https://www.irs.gov/retirement-plans/individual-retirement-arrangements-iras | IRS
+- Bogleheads wiki: prioritizing investments | https://www.bogleheads.org/wiki/Prioritizing_investments | Bogleheads
+## tasks
+- [read 45 @money] IRS pages on 401(k) limits and IRAs; Bogleheads "prioritizing investments" | https://www.bogleheads.org/wiki/Prioritizing_investments | Bogleheads
+- [task 40 @money] Your plan options
+  If you have (or expect) an employer plan, find the match formula, vesting schedule and fund menu with expense ratios. Note which IRA types you can contribute to this year, with the reason.
+- [task 60 @quant] Stat 110 book, sections 5.2–5.4 (uniform, universality of the uniform, normal) | https://projects.iq.harvard.edu/stat110/home | Stat 110
+- [task 30 @quant] Five continuous-distribution exercises
+- [build 75 @code] Traditional vs Roth simulator
+  Inputs: salary path, contribution, returns, tax rate now and later. Output: after-tax value at retirement for both. Include a test of the equal-rate equivalence.
+  check: Equivalence test passes; a chart over tax-rate-later from 10% to 35%.
+- [read 30 @markets] Bogleheads wiki: three-fund portfolio | https://www.bogleheads.org/wiki/Three-fund_portfolio | Bogleheads
+- [task 10 @assess] Mental maths: three Zetamac runs
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 10 @review] Weekly review
+
+=== 10 | fin-m1 | Taxes: brackets, capital gains and what applies to you
+goal: Understand how income tax is calculated (marginal vs effective), state and local taxes, and how investment income is taxed.
+why: Taxes are often the biggest expense after housing; misunderstanding brackets leads to bad decisions about raises and investing.
+gate: A tested bracket calculator, and a written summary of which federal, state and local taxes apply to you and how investment income is taxed for your status.
+prereq: fin-w09-t1
+## explain
+**Brackets are marginal.** Income is taxed in slices: each bracket's rate applies only to income within that slice. Moving into a higher bracket never reduces take-home pay; only the next dollars are taxed more. *Effective rate* = total tax / income. Brackets and the standard deduction change every year (IRS publishes them); nonresident aliens generally cannot take the standard deduction (treaty exceptions exist) and use different rules (Publication 519).
+
+**Payroll taxes** (FICA: Social Security and Medicare) are separate from income tax; some nonresident students are exempt for employment permitted by their visa (see Week 3 and Publication 519).
+
+**State and local.** Ohio has a state income tax, and many Ohio cities, including Columbus, levy a municipal income tax on wages. Check your pay stub.
+
+**Investment income** (for resident aliens and citizens): interest and non-qualified dividends taxed as ordinary income; qualified dividends and long-term capital gains (assets held more than a year) at lower rates; short-term gains as ordinary income. Losses offset gains; the **wash-sale rule** disallows a loss if you buy a substantially identical security within 30 days before or after the sale. Nonresident aliens are taxed differently on investment income (for example US-source dividends withheld at a flat or treaty rate), another reason to know your status.
+
+**Tax-efficient habits.** Hold investments long enough for long-term rates; use tax-advantaged accounts first; avoid funds with high turnover in taxable accounts.
+## code
+```python
+def tax(income, brackets):
+    """brackets: list of (upper_limit_or_None, rate) in increasing order."""
+    owed, lower = 0.0, 0.0
+    for upper, rate in brackets:
+        top = income if upper is None else min(income, upper)
+        if top > lower:
+            owed += (top - lower) * rate
+        if upper is None or income <= upper:
+            break
+        lower = upper
+    return owed
+```
+## questions
+- Brackets: 10% to $10,000, 20% to $40,000, 30% above. Tax on $50,000 taxable income? Effective rate?
+  = \(1000 + 6000 + 3000 = \$10{,}000\); effective 20%.
+- A raise moves you into a higher bracket. Can your take-home pay fall?
+  = Not from income tax brackets: only the dollars above the threshold are taxed at the higher rate. (Benefit phase-outs are a separate issue.)
+- You sell a fund at a $2,000 loss and buy the same fund back 10 days later. Can you deduct the loss now?
+  = No: it is a wash sale; the loss is disallowed now and added to the basis of the repurchased shares.
+## refs
+- IRS: federal income tax rates and brackets | https://www.irs.gov/filing/federal-income-tax-rates-and-brackets | IRS
+- IRS Publication 519 (tax for aliens) | https://www.irs.gov/publications/p519 | IRS
+## tasks
+- [read 45 @money] IRS brackets page and Publication 519's chapters on figuring tax and income sources | https://www.irs.gov/publications/p519 | IRS
+- [task 30 @money] Your tax map
+  From a pay stub and last year's return (if any): which taxes apply (federal, FICA, state, city), your marginal and effective rates, and how your investment income would be taxed.
+- [task 60 @quant] Stat 110 book, sections 5.5–5.6 (exponential, memorylessness) and 6.1–6.2 (moments) | https://projects.iq.harvard.edu/stat110/home | Stat 110
+- [build 60 @code] Bracket calculator with tests
+  Use the code above with brackets loaded from a JSON file (enter this year's from the IRS page); test boundaries and the marginal-vs-effective property.
+- [read 40 @markets] Bogle, chapters 13–15; summary and doubtful claim
+- [task 10 @assess] Mental maths: three Zetamac runs
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 10 @review] Weekly review
+
+=== 11 | fin-m1 | Your one-page financial plan
+goal: Write the Stage 1 gate document: a one-page financial plan built from the last ten weeks.
+why: The plan turns knowledge into decisions you can follow without re-deciding every month.
+gate: The plan exists, fits on one page, and every number in it comes from your own data.
+prereq: fin-w10-t1
+## explain
+**What goes on the page.**
+1. *Situation*: monthly take-home, essential spending, savings rate, net worth (totals or ranges only if you share it anywhere).
+2. *Goals* with dates: emergency fund target; debt payoff; retirement contributions; one or two medium-term goals.
+3. *Rules*: the order of operations (Week 4) adapted to you; automatic transfers and their amounts; the budget method.
+4. *Debt plan*: every debt with rate and payoff date; nothing above ~8% left without a plan.
+5. *Protection*: insurance in place and gaps to close.
+6. *Accounts*: which account holds what, and why (tax status, liquidity).
+7. *Review cadence*: monthly 20-minute check; quarterly deeper review.
+
+Keep it short enough to reread monthly. A plan you follow beats a perfect plan you do not.
+## questions
+- Why must every number in the plan come from your own data?
+  = Generic rules of thumb hide your actual constraints; your tracked spending and rates make the plan specific and testable.
+- What does "no debt above ~8% left unplanned" mean in practice?
+  = Every debt with an interest rate around 8% or higher has a payoff schedule with dates and amounts in the plan.
+## tasks
+- [task 150 @money] Write the one-page plan
+  Use your budget, emergency fund plan, debt plan, coverage audit, account inventory and tax map.
+  check: One page; seven sections; every number traceable to your notes.
+- [task 30 @money] Set up the automation the plan describes (transfers, autopay)
+- [task 60 @quant] Stat 110 book, sections 6.3–6.7 (moments and moment generating functions) | https://projects.iq.harvard.edu/stat110/home | Stat 110
+- [build 75 @code] Net-worth tracker v0
+  A CSV of dated account balances (assets and liabilities) → a pandas script that computes net worth over time and plots it; tests for the computation.
+- [read 30 @markets] Investor.gov: what are stocks, bonds, mutual funds and ETFs | https://www.investor.gov/introduction-investing/investing-basics/investment-products | SEC
+- [task 10 @assess] Mental maths: three Zetamac runs
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 10 @review] Weekly review
+
+=== 12 | fin-m1 | Stage 1 gate: calculus refresh and test 3
+goal: Close Stage 1: refresh calculus for what comes next, check the gate, and take test 3.
+why: Stage 2's portfolio maths and later derivatives need derivatives, integrals and series; the gate decides whether to move on or revisit.
+gate: Stage 1 gate passed: written plan, debts planned, PV/FV/annuities by hand; test 3 at least "Partly" on every question.
+prereq: fin-w11-t1
+assessment: Test 3 (weeks 9–12, with Stage 1 review)
+## explain
+**Calculus you will use.** Derivatives (rules, chain rule, optimization by setting derivatives to zero), integrals (as areas and as expectations of continuous random variables), Taylor series (\(e^x\), \(\ln(1+x) \approx x - x^2/2\), the basis of the Rule of 72), and \(e^x\) as the limit of compounding: \(\lim_{m\to\infty}(1 + r/m)^m = e^r\).
+
+**The Stage 1 gate.** From the roadmap: a written one-page plan; no debt above ~8% left unplanned; PV/FV/annuities by hand. If any part is missing, spend next week finishing it before Stage 2; the curriculum waits.
+## math
+Continuous compounding: \(\lim_{m\to\infty}\left(1+\frac{r}{m}\right)^{m} = e^{r}\). At 5%, annual compounding gives 5%, monthly 5.116%, continuous 5.127%.
+
+Taylor: \(\ln(1+r) = r - \frac{r^2}{2} + \frac{r^3}{3} - \dots\); doubling time \(\frac{\ln 2}{\ln(1+r)} \approx \frac{0.693}{r}\left(1 + \frac{r}{2}\right)\), which at \(r = 0.08\) gives about \(\frac{72}{100r}\).
+## tasks
+- [task 90 @quant] Calculus refresh: Khan Academy or your own notes on derivatives, integrals and Taylor series | https://www.khanacademy.org/math/calculus-1 | Khan Academy
+  Do 20 exercises mixed across the three topics.
+- [task 45 @money] Gate check
+  Tick the three Stage 1 gate items in the plan, or write what is missing and when you will finish it.
+- [task 150 @assess] Test 3, closed-book
+- [build 60 @code] Clean up your finance-lab repository: tests passing, a README listing each tool
+- [task 10 @assess] Mental maths: three Zetamac runs; compare with Week 1
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 20 @review] Twelve-week reflection: what worked, what did not, hours actually spent
+## assessment
+- What is your marginal rate on the next $1 if brackets are 10% to $10k, 12% to $40k, 22% to $90k, and your taxable income is $45,000? What is your effective rate?
+  area: Taxes
+  = Marginal 22%. Tax = \(1000 + 3600 + 1100 = \$5{,}700\); effective ≈ 12.7%.
+- With equal tax rates now and later, why are traditional and Roth contributions equivalent?
+  area: Retirement
+  = Multiplication commutes: \(X(1+r)^n(1-t) = X(1-t)(1+r)^n\).
+- What is a wash sale?
+  area: Taxes
+  = Selling at a loss and buying a substantially identical security within 30 days before or after; the loss is disallowed and added to the new shares' basis.
+- Derive \(\frac{d}{dx}\ln(1+x)\) and use it to explain the Rule of 72.
+  area: Math
+  = The derivative is \(1/(1+x)\); \(\ln(1+r) \approx r\) for small \(r\), so doubling time \(\ln 2 / \ln(1+r) \approx 0.693/r\); using 72 instead of 69.3 corrects for typical rates around 8%.
+- X ~ Exponential(λ). E[X], Var(X), and P(X > s + t | X > s)?
+  area: Math
+  = \(1/\lambda\), \(1/\lambda^2\), and \(e^{-\lambda t}\) (memoryless).
+- If Z ~ N(0,1), what is P(−1.96 < Z < 1.96)?
+  area: Math
+  = About 0.95.
+- What is the MGF of a Bernoulli(p) random variable?
+  area: Math
+  = \(M(t) = 1 - p + pe^t\).
+- Your employer matches 100% up to 3%. You contribute 2% of a $70,000 salary. How much match are you leaving on the table each year?
+  area: Retirement
+  = 1% of salary = $700 a year of free match.
+- Name the seven sections of your one-page plan.
+  area: Planning
+  = Situation, goals, rules, debt plan, protection, accounts, review cadence.
+- Write a function that returns net worth from a dict of asset and liability balances, with liabilities negative.
+  area: Programming
+  = `def net_worth(balances): return sum(balances.values())` (with liabilities stored as negative numbers), plus a test.

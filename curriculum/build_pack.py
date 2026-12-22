@@ -330,6 +330,9 @@ def build_dsa():
     add("tracks", tr)
     return byslug
 
+FIN_AREAS = {"assess": "Assessment", "money": "Personal finance", "markets": "Markets", "quant": "Math and quant",
+             "code": "Programming", "review": "Review"}
+
 # ====================================================================== unit text format (new tracks)
 HDR = re.compile(r"^=== *(\d+) *\| *([a-z0-9-]+) *\| *(.+?)\s*$")
 TASKHDR = re.compile(r"^- \[(\w+) +(\d+)(?: +@([\w-]+))?\] +(.+)$")
@@ -502,9 +505,16 @@ def build_text_track(trackid, unit_label, prefix):
                 warn(f"{uid}: stray task line {ln[:60]!r}")
         for i, t in enumerate(tb, 1):
             parts = [x.strip() for x in t["head"].split("|")]
+            group = t["group"]
+            if trackid == "fin" and group in FIN_AREAS:
+                kw_tags = [group]; group = FIN_AREAS[group]
+            else:
+                kw_tags = []
             kw = {"id": f"{uid}-{slug(t['type'], 8)}{i}", "trackId": trackid, "unitId": uid, "topicId": tid,
-                  "title": parts[0], "type": t["type"], "minutes": t["minutes"], "group": t["group"], "origin": origin,
+                  "title": parts[0], "type": t["type"], "minutes": t["minutes"], "group": group, "origin": origin,
                   "required": True}
+            if kw_tags:
+                kw["tags"] = kw_tags
             if len(parts) > 1 and parts[1]:
                 kw["url"] = parts[1]
             if len(parts) > 2 and parts[2]:
@@ -521,7 +531,7 @@ def build_text_track(trackid, unit_label, prefix):
                 if x.startswith("req: "):
                     kw["required"] = x[5:].strip().lower() not in ("no", "false", "optional"); continue
                 if x.startswith("tags: "):
-                    kw["tags"] = [y.strip() for y in x[6:].split(",") if y.strip()]; continue
+                    kw["tags"] = kw.get("tags", []) + [y.strip() for y in x[6:].split(",") if y.strip()]; continue
                 if x.startswith("sub: "):
                     kw.setdefault("subtasks", []).append({"id": f"{kw['id']}-s{len(kw.get('subtasks', [])) + 1}", "title": x[5:].strip()}); continue
                 if x.startswith("meta: "):

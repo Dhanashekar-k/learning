@@ -1,0 +1,355 @@
+@module sd-m5 | Module 5: Derived data, streams and responsibility | DDIA 2e chapters 11–14. Batch and stream processing, change data capture, unbundled databases, and the ethics and law of data.
+@gate You have built a small log-based broker with consumer groups and offsets, can explain event time vs processing time with watermarks, and can choose a datastore for a scenario using the whole track's vocabulary.
+
+=== 33 | sd-m5 | Batch processing: from Unix pipes to dataflow engines
+goal: Explain batch processing as pure functions over immutable inputs, and how distributed joins work.
+why: Pipelines, feature generation, model training data and warehouse loads are batch jobs; the join strategies show up in every big-data design.
+prereq: sd-d32-t1
+related: hld-d22
+## objectives
+- Explain the Unix philosophy (immutable inputs, composable steps) and how it maps to MapReduce.
+- Explain distributed filesystems and object stores as batch inputs and outputs.
+- Explain sort-merge joins, broadcast hash joins and partitioned hash joins, and skew handling.
+- Explain why dataflow engines (Spark, Flink batch) replaced chained MapReduce jobs.
+## explain
+**The idea.** A batch job reads a bounded, immutable input and produces a new output from scratch; rerunning it yields the same output. That makes failures cheap (rerun the failed task) and experimentation safe (write to a new location; roll back by pointing readers back).
+
+**MapReduce** structured this at scale: *map* extracts key-value pairs from each input record; the framework **shuffles** (partitions by key, sorts, copies to reducers); *reduce* processes all values for a key. Inputs and outputs live in a distributed filesystem (HDFS) or, today, an object store (S3), with compute scheduled near the data or reading over fast networks.
+
+**Joins in batch.** *Sort-merge (reduce-side) join*: both datasets are keyed by the join key, shuffled together, and merged in the reducer; general but needs a full shuffle. *Broadcast hash join*: when one side is small, load it into memory on every mapper and stream the large side through. *Partitioned hash join*: when both sides are partitioned the same way, join partition by partition. **Skew**: a hot key (a celebrity) sends too much to one reducer; sample to find hot keys and spread them over several reducers, replicating the other side's matching records.
+
+**Dataflow engines.** Chaining MapReduce jobs wrote every intermediate result to the distributed filesystem. Spark, Flink and others model a whole workflow as a graph of operators, keep intermediates in memory or local disk, avoid unnecessary sorting, and recover from failure by recomputing lost partitions from lineage. DataFrame and SQL APIs let an optimizer choose join strategies.
+
+**Outputs.** Batch jobs build search indexes, ML features, recommendation tables and warehouse tables. Build them as new immutable files and swap atomically into serving systems, rather than writing record by record into a live database.
+## questions
+- Why is rerunning a failed batch task safe?
+  = Inputs are immutable and the task's output is written to a fresh location and only committed when complete, so a rerun produces the same result without duplicates.
+- You join 5 TB of page views with a 200 MB table of page metadata. Which join strategy?
+  = Broadcast hash join: ship the 200 MB table to every task in memory and stream the page views past it; no shuffle of the large side.
+- How do you handle a join key that holds 20% of all records?
+  = Detect it by sampling, split its records across several reducers (randomly), and replicate the other side's matching records to each of those reducers.
+- Why do dataflow engines outperform chained MapReduce?
+  = They avoid materializing every intermediate result to replicated storage, pipeline operators, skip unneeded sorts, and plan the whole job graph, while still recovering via recomputation.
+## mistakes
+- Writing batch output directly into the production database row by row.
+  ! A job that updates 50M rows in place overloads the live database and, if it fails halfway, leaves a mix of old and new values.
+## refs
+- DDIA 2e, Chapter 11: Batch Processing | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch11.html | O'Reilly
+- MapReduce: Simplified Data Processing on Large Clusters (Dean and Ghemawat, 2004) | https://static.googleusercontent.com/media/research.google.com/en//archive/mapreduce-osdi04.pdf | paper
+## tasks
+- [read 40] DDIA 2e, Chapter 11: batch processing (MapReduce, joins, dataflow engines) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch11.html | DDIA 2e
+- [lab 25] Three joins in DuckDB or pandas
+  1. Generate 10M "views" and 10k "pages" with a skewed page distribution (one page gets 20%).
+  2. Implement a hash join yourself in Python on a 1M sample, then compare with DuckDB's join.
+  3. Simulate a partitioned join over 8 "reducers" and measure the largest partition with and without salting the hot key.
+  check: Largest reducer partition size before and after salting.
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 34 | sd-m5 | Batch outputs, workflows and the lakehouse
+goal: Design how batch results reach users, how jobs are orchestrated, and what a lakehouse is.
+why: The serving side of batch work (indexes, features, aggregates) and its orchestration are where most pipeline incidents happen.
+prereq: sd-d33-t1
+## objectives
+- Explain building serving artifacts (indexes, key-value files) in batch and swapping them in atomically.
+- Explain workflow schedulers (Airflow-style DAGs), backfills and idempotent tasks.
+- Explain open table formats (Iceberg, Delta, Hudi) on object storage and what they add to plain files.
+## explain
+**Serving batch output.** Build a complete artifact (a search index segment, a read-only key-value file, a Parquet table) in the job's output location; validate it; then switch readers to it atomically (a pointer update). Old versions remain available for instant rollback. This keeps the batch system from hammering the serving database and keeps serving reads consistent.
+
+**Orchestration.** Real pipelines are DAGs of jobs with dependencies, schedules and retries. Schedulers (Airflow, Dagster, Prefect) run tasks when inputs are ready. Design rules: each task idempotent and keyed by its logical date or partition, so reruns and **backfills** (recomputing history after a bug fix) are safe; explicit data quality checks between steps; lineage so you know which downstream outputs a bad input affected.
+
+**The lakehouse.** Data lakes put raw files on cheap object storage; warehouses gave transactions, schemas and fast SQL. Open table formats add a metadata layer over Parquet files in object storage: atomic commits of new files (snapshot isolation for tables), schema evolution, time travel to old snapshots, and partition pruning. Several engines (Spark, Trino, DuckDB, Flink) can read the same tables. This is the 2nd edition's "storage separate from compute" theme applied to analytics.
+## questions
+- Why build a new index and swap, instead of updating the live index in place?
+  = The live system stays fast and consistent during the build, a failed or bad build is never served, and rollback is a pointer change to the previous version.
+- A bug inflated revenue numbers for the last 30 days. What makes the fix safe in a well-designed pipeline?
+  = Idempotent, partitioned tasks: rerun (backfill) the 30 daily partitions after fixing the code; each rerun overwrites its partition atomically, and lineage shows which downstream tables to rebuild.
+- What does an open table format add over a directory of Parquet files?
+  = Atomic multi-file commits, consistent snapshots for readers, schema evolution, time travel, and metadata for efficient pruning.
+## refs
+- DDIA 2e, Chapter 11: Batch Processing (outputs, workflows, the lakehouse) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch11.html | O'Reilly
+- Apache Iceberg documentation | https://iceberg.apache.org/docs/latest/ | Apache
+## tasks
+- [read 35] DDIA 2e, Chapter 11: the output of batch workflows and related sections | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch11.html | DDIA 2e
+- [exercise 30] Design a daily feature pipeline
+  For a recommendation model, design the DAG that produces daily user features from event logs: tasks, partition keys, idempotency, data checks, how serving reads the output, and how a 7-day backfill runs without touching today's serving data.
+  check: A DAG with five or more tasks and a written backfill procedure.
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 35 | sd-m5 | Streams I: message brokers and logs
+goal: Contrast traditional message brokers with partitioned logs, and build a tiny log-based broker.
+why: Kafka-style logs are the backbone of event-driven architectures; their semantics (ordering per partition, offsets, retention) decide correctness.
+prereq: sd-d34-t1
+related: hld-d12, hld-d23
+## objectives
+- Compare queue-style brokers (AMQP/JMS, deletes after ack) with log-based brokers (Kafka, retains, offsets).
+- Explain partitions, consumer groups, offsets and ordering guarantees.
+- Explain what happens when consumers are slow (disk buffering, retention) and how replay works.
+## explain
+**Messaging systems** differ on two questions: what happens if producers outpace consumers (drop, buffer, or apply backpressure), and what happens if nodes crash (are messages lost).
+
+**Queue-style brokers** (RabbitMQ, ActiveMQ, SQS): messages are assigned to consumers; acknowledged messages are deleted. Load balancing across consumers is easy, but redelivery after a crash can reorder messages, and once consumed a message cannot be replayed.
+
+**Log-based brokers** (Kafka, Pulsar, Kinesis): a topic is split into partitions, each an append-only log on disk, replicated. Producers append; each consumer tracks an **offset** per partition. A **consumer group** divides partitions among its members, so each partition is read by one member: parallelism equals the partition count, and ordering is guaranteed only within a partition (choose the partition key so that messages needing order share it, for example the order id). Messages are retained by time or size, not deleted on read, so a new consumer can start from the beginning, a consumer can rewind to reprocess after a bug, and slow consumers fall behind without affecting others (until retention deletes what they have not read). Throughput is high because writes and reads are sequential.
+
+**Choosing.** Per-message work with no ordering needs and expensive processing: queue-style is fine. Ordered, replayable event streams with high throughput, multiple independent consumers, and derived-data pipelines: logs.
+## code
+```python
+from collections import defaultdict
+
+class Topic:
+    def __init__(self, partitions):
+        self.logs = [[] for _ in range(partitions)]
+    def produce(self, key, value):
+        p = hash(key) % len(self.logs)
+        self.logs[p].append((key, value))
+        return p, len(self.logs[p]) - 1          # partition, offset
+
+class ConsumerGroup:
+    def __init__(self, topic, members):
+        self.topic, self.offsets = topic, defaultdict(int)
+        self.assign = {p: members[p % len(members)] for p in range(len(topic.logs))}
+    def poll(self, member, max_n=10):
+        out = []
+        for p, m in self.assign.items():
+            if m != member:
+                continue
+            log, off = self.topic.logs[p], self.offsets[p]
+            batch = log[off:off + max_n]
+            out += [(p, off + i, rec) for i, rec in enumerate(batch)]
+        return out
+    def commit(self, p, offset):
+        self.offsets[p] = offset + 1
+```
+## questions
+- A topic has 6 partitions and a consumer group has 10 members. How many members do work?
+  = Six; each partition is assigned to one member of the group, so four members sit idle. To scale further, add partitions.
+- Events for the same order must be processed in order. What partition key?
+  = The order id, so all events for one order land in the same partition, which preserves their order.
+- A bug corrupted a derived table built from a topic. How does a log-based broker help?
+  = Fix the consumer, reset its offsets to before the bug (or start a new consumer group from the beginning, within retention), and rebuild the table by replaying.
+- Why does a slow consumer not slow down producers in Kafka-style systems?
+  = Messages are buffered on disk in the log; the consumer simply lags behind with its own offset, up to the retention limit.
+## mistakes
+- Committing the offset before processing the message.
+  ! The consumer crashes after committing and before processing; on restart it resumes after that message, which is lost.
+- Choosing too few partitions at creation.
+  ! A topic with 3 partitions caps every consumer group at 3 parallel workers; increasing partitions later changes key-to-partition mapping and breaks per-key ordering during the transition.
+## refs
+- DDIA 2e, Chapter 12: Stream Processing (transmitting event streams) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch12.html | O'Reilly
+- The Log: What every software engineer should know about real-time data's unifying abstraction (Kreps, 2013) | https://engineering.linkedin.com/distributed-systems/log-what-every-software-engineer-should-know-about-real-time-datas-unifying | LinkedIn Engineering
+## tasks
+- [read 35] DDIA 2e, Chapter 12: transmitting event streams, partitioned logs | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch12.html | DDIA 2e
+- [lab 30] Extend the tiny broker
+  1. Persist each partition to a file and offsets to a separate file.
+  2. Add rebalancing when a member joins or leaves.
+  3. Show at-least-once delivery: crash a consumer after processing and before committing; on restart the message is processed again; make the handler idempotent with a processed-id set.
+  check: A test demonstrating the duplicate and the idempotent handler absorbing it.
+- [read 15] The Log (Kreps): parts one and two | https://engineering.linkedin.com/distributed-systems/log-what-every-software-engineer-should-know-about-real-time-datas-unifying | Jay Kreps
+  req: no
+
+=== 36 | sd-m5 | Streams II: CDC, event time, windows, joins and exactly-once
+goal: Keep derived systems in sync with change data capture, and reason about time and correctness in stream processing.
+why: CDC, windowing and exactly-once claims appear in every real-time design; most bugs come from confusing event time with processing time.
+prereq: sd-d35-t1
+related: hld-d22
+## objectives
+- Explain change data capture and why it beats dual writes.
+- Distinguish event time from processing time; explain windows (tumbling, hopping, sliding, session) and watermarks.
+- Explain stream-stream, stream-table and table-table joins.
+- Explain what "exactly once" really means: idempotence or atomic commit of output and offsets.
+## explain
+**Dual writes are unsafe.** An application that writes to the database and then to the search index can fail between them, or two concurrent writers can interleave so the database and index end up with different final values. **Change data capture (CDC)** reads the database's replication log (Debezium for PostgreSQL/MySQL) and publishes every committed change, in commit order, to a log; derived systems (search, cache, warehouse) consume it. The database remains the system of record and derived systems converge.
+
+**Event sourcing vs CDC.** Both treat a log of changes as primary; event sourcing logs application-level events by design, CDC extracts row-level changes from an existing database.
+
+**Time.** *Event time* is when the event happened (in the event); *processing time* is when the processor sees it. They differ because of network delays, queueing and offline devices. Aggregations by processing time give wrong answers after any backlog (a restart that replays an hour of events in a minute creates a fake spike). Use event time, which raises the question of when a window is complete: a **watermark** asserts "no more events older than T are expected", and late events after it are dropped, sent to a side output, or used to update a published result.
+
+**Windows.** *Tumbling*: fixed, non-overlapping (each minute). *Hopping*: fixed size with overlap (5-minute windows every minute). *Sliding*: all events within a duration of each other. *Session*: grouped by inactivity gaps per user.
+
+**Joins.** *Stream-stream*: match events within a time window (a search and a click on its result within an hour); requires buffered state. *Stream-table* (enrichment): look up the current value of a table kept locally, updated from a CDC stream. *Table-table*: maintain a materialized view of a join as both tables change.
+
+**Exactly once.** Processing may happen more than once after failures; the goal is that the *effect* is as if once. Approaches: idempotent writes (dedupe by event id), or atomically committing output, state and input offsets together (Kafka transactions, Flink checkpoints with transactional sinks).
+## questions
+- Why can dual writes leave the database and search index permanently different, even without crashes?
+  = Two concurrent writers can apply their writes in opposite orders to the two systems (A then B in the database, B then A in the index), so each system's final value differs.
+- A consumer was down for an hour and is catching up. Why are processing-time windows now wrong?
+  = An hour of events is processed in minutes, so per-minute counts by processing time show a huge spike and an hour of zeros; event-time windows assign each event to when it happened.
+- What does a watermark trade off?
+  = Latency against completeness: a later watermark waits for more stragglers before emitting results; an earlier one emits sooner but treats more events as late.
+- How does a stream processor achieve "exactly-once" effects when writing to an external database?
+  = Either make the write idempotent (upsert keyed by event id or deterministic key), or commit output and input offsets in one atomic transaction so a replay cannot apply the output twice.
+## mistakes
+- Treating "exactly once" as "each event is processed only once".
+  ! After a crash, a Flink job reprocesses events since the last checkpoint; a sink that appends rows without transactions or idempotency writes duplicates.
+- Building real-time dashboards on processing time.
+  ! Mobile clients upload events when they reconnect; processing-time counts show traffic at reconnect times, not usage times.
+## refs
+- DDIA 2e, Chapter 12: Stream Processing (databases and streams, processing streams) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch12.html | O'Reilly
+- Streaming 101: the world beyond batch (Akidau, 2015) | https://www.oreilly.com/radar/the-world-beyond-batch-streaming-101/ | O'Reilly Radar
+## tasks
+- [read 40] DDIA 2e, Chapter 12: databases and streams, processing streams, fault tolerance | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch12.html | DDIA 2e
+- [lab 25] Event-time windows with a watermark
+  1. Generate click events with event times over 10 minutes, delivered in shuffled order with delays up to 30 s and a few up to 3 minutes.
+  2. Compute per-minute counts by processing time and by event time with a watermark of "max event time seen − 60 s".
+  3. Count events dropped as late; compare both results with the true per-minute counts.
+  check: Event-time counts match the truth except for the late events you counted.
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 37 | sd-m5 | A philosophy of streaming systems: unbundling the database
+goal: See a whole organization's data systems as derived data flowing from logs, and reason about end-to-end correctness.
+why: This is the book's synthesis, and the frame senior engineers use to judge architectures.
+prereq: sd-d36-t1
+## objectives
+- Explain "unbundling the database": indexes, caches and views as derived data maintained from logs.
+- Explain the end-to-end argument for idempotence and integrity.
+- Distinguish timeliness from integrity, and why integrity matters more.
+- Explain auditing and verifiable data systems.
+## explain
+**Combining specialized tools.** No single database does everything (OLTP, full-text search, analytics, caching, ML features). Rather than distributed transactions across them, let one system of record emit an ordered log of changes and let every other system derive its state from that log. Ordering via the log gives determinism; asynchronous derivation gives loose coupling and fault isolation; replaying gives easy evolution (build a new index from scratch, run old and new side by side, switch).
+
+**Unbundling the database** frames a database's internal pieces (secondary indexes, materialized views, replication logs, triggers) as things you can build across systems with logs and stream processors: "the database inside out".
+
+**The end-to-end argument.** Guarantees in lower layers (TCP deduplication, database transactions) do not guarantee end-to-end correctness: a user's double click sends two HTTP requests that TCP rightly treats as distinct. Only an end-to-end mechanism, such as a client-generated request id carried through every layer and deduplicated at the point of effect, ensures an operation happens once.
+
+**Timeliness vs integrity.** *Timeliness*: users see an up-to-date state (violations are temporary inconsistency, fixed by waiting). *Integrity*: no corruption, no lost or contradictory data (violations are permanent until repaired). In many businesses integrity matters far more; asynchronous, log-based systems can preserve integrity (through idempotence and deterministic derivation) while relaxing timeliness, and apologize-and-compensate for rare constraint violations (overbooking) instead of coordinating every operation.
+
+**Trust, but verify.** Hardware and software do corrupt data. Audit: periodically check derived data against the source, verify backups by restoring them, and use checksums and cryptographic logs where tampering matters.
+## questions
+- Why derive the search index from a change log instead of writing to it from the application?
+  = The log gives one order of changes for all consumers, so derived systems converge to the same state; failures in the index do not affect the system of record; and the index can be rebuilt by replaying.
+- Give an example of the end-to-end argument.
+  = A payment form double-submitted: TCP and database transactions see two valid requests. Only a client-generated idempotency key checked at the payment ledger prevents a double charge.
+- Which matters more for a bank: timeliness or integrity? Why?
+  = Integrity: a balance shown a few seconds late is acceptable; money created or lost is not. Delayed consistency with correct final state is fine; corruption is not.
+- What does "apologize and compensate" replace?
+  = Synchronous coordination to prevent rare constraint violations (overselling the last item); the system allows the rare violation and fixes it afterwards (refund, voucher), trading a little integrity of the business process for much better availability and latency.
+## refs
+- DDIA 2e, Chapter 13: A Philosophy of Streaming Systems | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch13.html | O'Reilly
+- Turning the database inside out (Kleppmann, 2015) | https://martin.kleppmann.com/2015/03/04/turning-the-database-inside-out.html | Martin Kleppmann
+## tasks
+- [read 45] DDIA 2e, Chapter 13 (whole chapter) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch13.html | DDIA 2e
+- [exercise 20] Redraw an architecture as derived data
+  Take a system with a database, cache, search index and warehouse that uses dual writes. Redraw it with one system of record and a change log, and write how each derived system is rebuilt from scratch.
+  check: Every derived store has a named source log and a rebuild procedure.
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 38 | sd-m5 | Doing the right thing: privacy, regulation and deletion
+goal: Treat privacy, consent and deletion as design requirements, and know the techniques for deleting data in log-based systems.
+why: Regulations (GDPR, CCPA) apply to most products, and "how do you delete a user's data from immutable logs and backups?" is a real design question.
+prereq: sd-d37-t1
+related: hld-d21
+## objectives
+- Discuss predictive analytics harms: bias, feedback loops, accountability.
+- Explain data minimization and purpose limitation.
+- Design deletion in systems with immutable logs and backups (crypto-shredding, compaction, retention).
+## explain
+**Data is about people.** Predictive systems decide loans, jobs and insurance. They can encode historical bias ("machine learning is like money laundering for bias"), create feedback loops (a person denied credit has a worse credit history), and make decisions no one can explain or appeal. Engineers share responsibility for those effects.
+
+**Surveillance and consent.** Many products collect far more than they need. Users rarely understand or meaningfully consent to what is collected. Principles that also appear in law: collect only what you need for a stated purpose (*data minimization*, *purpose limitation*), keep it only as long as needed, and be transparent.
+
+**Regulation.** The EU's GDPR gives rights of access, correction and erasure, and requires a legal basis for processing; California's CCPA/CPRA and other laws are similar in spirit. As an engineer, the practical consequences: know where personal data lives (lineage), be able to export and delete it across all derived systems, and record purposes and retention.
+
+**Deletion in immutable systems.** Logs, event stores and backups are designed never to change. Techniques: *crypto-shredding* (encrypt each user's data with a per-user key; delete the key to make all copies unreadable, including in backups); *log compaction* by key with tombstones (Kafka compacted topics remove older values); short retention for raw data; keeping personal data out of event payloads by referencing an id in a deletable store.
+## questions
+- A user asks to be deleted. Their data is in Postgres, a Kafka topic retained for 30 days, a search index, the warehouse, and nightly backups kept 90 days. Outline a plan.
+  = Delete in the system of record and emit a deletion event via CDC so search, warehouse and caches delete their copies; rely on 30-day retention or compaction for the topic; for backups, either crypto-shred (per-user keys) or document that restores re-apply deletions before use and that backups expire in 90 days; record completion.
+- What is crypto-shredding and its main operational risk?
+  = Encrypting each subject's data with their own key and deleting the key to erase all copies. Risk: key management becomes critical; losing the key store loses everyone's data, and keys must not leak into logs.
+- Why is data minimization also a security measure?
+  = Data you never collected cannot be breached, leaked or subpoenaed.
+## refs
+- DDIA 2e, Chapter 14: Doing the Right Thing | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch14.html | O'Reilly
+- Regulation (EU) 2016/679 (GDPR), official text | https://eur-lex.europa.eu/eli/reg/2016/679/oj | EUR-Lex
+## tasks
+- [read 40] DDIA 2e, Chapter 14 (whole chapter) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch14.html | DDIA 2e
+- [exercise 25] A deletion design
+  For the event-sourced cart from Day 7, add per-user encryption keys, implement "forget user" by key deletion, and show replay still works for other users while the forgotten user's events are unreadable.
+  check: A test that replays the store after one user is forgotten.
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 39 | sd-m5 | Synthesis: choosing data systems
+goal: Use the whole track to choose and justify data systems for realistic requirements.
+why: The final skill is turning requirements into choices with stated trade-offs, which is exactly what design interviews and design reviews ask.
+prereq: sd-d38-t1
+related: hld-d01, hld-d39
+## objectives
+- Compare common systems along the track's axes: data model, storage engine, replication, sharding, transactions, consistency.
+- Choose stores for five scenarios and defend each choice against an alternative.
+## explain
+Use this comparison grid; verify specifics in each system's current documentation, because defaults and features change:
+
+| System | Model | Engine | Replication | Sharding | Transactions / consistency |
+|---|---|---|---|---|---|
+| PostgreSQL | relational (+JSON) | B-tree heap + WAL | single-leader, sync or async | none built in (extensions, or Citus) | serializable (SSI) available; read committed default |
+| Cassandra | wide-column | LSM | leaderless, tunable quorums | consistent hashing with vnodes | lightweight transactions (Paxos) per partition; otherwise eventual |
+| DynamoDB | key-value/document | managed | multi-AZ; global tables multi-region | hash partitions, adaptive | transactions within a region; strongly consistent reads optional |
+| Spanner / CockroachDB | relational | LSM-based (Cockroach) / proprietary | consensus per range | range splitting | serializable, strongly consistent; clocks with bounded uncertainty |
+| Kafka | log | append-only segments | leader per partition, ISR | partitions by key | transactions for atomic produce + offsets |
+| Redis | in-memory structures | in-memory + optional persistence | async replicas | cluster hash slots | single-threaded atomic commands; MULTI without rollback |
+| Elasticsearch | documents + inverted index | Lucene segments (log-structured) | primary-replica | fixed shards per index | near-real-time, no multi-document transactions |
+
+**How to choose.** Start from access patterns and invariants: what must never be wrong (integrity), what may be stale and for how long, read/write ratio and volume, query shapes (point, range, search, aggregation), and operational capacity. Choose the system of record first; then derived systems fed by change logs.
+## questions
+- A ledger for a payments startup: system of record?
+  = A relational database with serializable transactions (PostgreSQL), double-entry tables with constraints, idempotency keys; derived analytics in a warehouse via CDC.
+- 2M writes/s of IoT sensor readings, queried by sensor and time range, losing a few readings is acceptable.
+  = A wide-column/LSM store (Cassandra or a time-series database) with partition key (sensor_id, day) and clustering by timestamp; tunable consistency such as w = 1 or quorum depending on value; TTL for retention.
+- Product search with typo tolerance and facets over a catalogue whose system of record is PostgreSQL.
+  = Elasticsearch (or OpenSearch) as a derived index fed by CDC from PostgreSQL; accept near-real-time lag; rebuild by reindexing.
+- A global user-profile service needing strong consistency for username uniqueness across regions.
+  = A consensus-based distributed SQL database (Spanner or CockroachDB) or a single-region leader for the uniqueness table with global read replicas, accepting cross-region write latency.
+## refs
+- DDIA 2e (whole book) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ | O'Reilly
+## tasks
+- [exercise 45] Five scenarios, five decisions
+  For each of the four questions above plus one from your own work, write: requirements and invariants; system of record; derived systems; consistency choice; the strongest alternative and why you rejected it.
+  check: Five one-paragraph decisions, each naming an alternative and the reason.
+- [quiz 15] Answer "Check yourself" before reading the model answers
+- [review 15] Skim your notes from Days 1–38 and move anything still shaky to Revision
+
+=== 40 | sd-m5 | Final assessment: the whole track
+goal: Measure what you can do without notes across all five modules.
+why: A closed-book result tells you what is solid before you rely on it in the HLD track and interviews.
+prereq: sd-d39-t1
+## objectives
+- Pass the final assessment closed-book.
+- Write a one-page critique of a flawed architecture using the track's vocabulary.
+## explain
+**Part 1: questions.** Answer the twelve questions in "Check yourself" closed-book, then self-mark.
+
+**Part 2: critique.** Read this architecture and write a one-page critique: *An online marketplace stores orders in MongoDB with asynchronous replication across two regions and writes in both regions. Inventory counts are decremented by the application with read-modify-write. After saving an order, the service also writes it to Elasticsearch and publishes an event to RabbitMQ for shipping; consumers acknowledge before processing. Each service uses `time.time()` for timeouts and for last-write-wins conflict resolution. Payments are retried on timeout.* Name every problem you can find, the anomaly or failure it causes, and the fix. A strong answer finds at least eight.
+## questions
+- Explain how an LSM-tree serves a read for a key that does not exist.
+  = Check the memtable; for each SSTable from newest to oldest, consult its Bloom filter; almost all say "definitely not here" and are skipped; any "maybe" is checked via the sparse index and a block read.
+- What is the difference between backward and forward compatibility?
+  = Backward: new code reads old data. Forward: old code reads new data.
+- Give the read-your-writes anomaly and one fix.
+  = A user's own write is missing from a subsequent read served by a lagging replica. Read the user's own data from the leader, or track the write position and read from a caught-up replica.
+- When do quorums w + r > n still return stale data?
+  = Concurrent read and write, partially failed writes, sloppy quorums, restored stale replicas, clock-based conflict resolution.
+- Why is `hash mod N` bad for growing clusters, and what fixes it?
+  = Nearly all keys move when N changes. Consistent hashing with virtual nodes, rendezvous hashing, or many fixed shards assigned to nodes.
+- What anomaly does snapshot isolation not prevent?
+  = Write skew (and phantoms causing it).
+- What problem do fencing tokens solve?
+  = A former lock or lease holder that was paused acting after its lease expired; the storage rejects its stale token.
+- Define linearizability in one sentence.
+  = Every operation appears to take effect atomically at a single point between its start and end, consistent with real-time order, as if there were one copy.
+- Why does Raft need a majority?
+  = Any two majorities overlap, preventing two leaders in one term and guaranteeing committed entries survive into any future leader's log.
+- Why use change data capture instead of dual writes?
+  = Dual writes can fail partially or interleave differently across systems; CDC applies committed changes in one order to every derived system.
+- Event time vs processing time: which should a dashboard of hourly signups use, and why?
+  = Event time, so delayed or replayed events count in the hour they happened rather than when processed.
+- What is crypto-shredding?
+  = Encrypting each person's data with a per-person key and deleting the key to make every copy, including backups and logs, unreadable.
+## refs
+- DDIA 2e (whole book) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ | O'Reilly
+## tasks
+- [checkpoint 40] Final assessment part 1, closed-book
+  Answer all twelve questions before opening any model answer; self-mark strictly.
+- [exercise 40] Final assessment part 2: the architecture critique
+  Write the one-page critique described in "Explanation". Then compare: the issues include multi-leader conflicts on orders, lost updates on inventory, dual writes to Elasticsearch, acknowledge-before-process message loss, wall-clock timeouts, clock-based LWW, non-idempotent payment retries, and no idempotency keys end to end.
+  check: At least eight distinct issues, each with its failure and fix.
+- [review 10] Write the three topics you will revise first, as a note on this page

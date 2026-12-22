@@ -1,0 +1,15 @@
+{
+ "f1": "About **$2,012**: \\(1000 \\times 1.06^{12} \\approx 2012\\). Without a calculator, the Rule of 72 gives \\(72/6 = 12\\) years to double, so roughly $2,000.",
+ "f2": "**Poorer**, by about 1% of purchasing power a year. The real return is \\(1.03/1.04 - 1 \\approx -0.96\\%\\), close to the shortcut \\(3\\% - 4\\% = -1\\%\\).",
+ "f3": "Their **prices fall**. A bond pays fixed coupons; when new bonds offer higher yields, yours is worth less until its price drops enough that its yield matches the market. Longer-maturity bonds (higher duration) fall more.",
+ "f4": "**Pay the card.** Paying it off is a guaranteed, risk-free 36% a year (the interest you stop paying); no reasonable investment reliably beats that. If the $2,000 is your only cash, keep a small buffer for emergencies and pay the rest, then rebuild savings.",
+ "f5": "It holds the securities of an index in the index's proportions (for example the S&P 500 by market value). Before costs, active managers as a group own the market and earn its return on average; after their higher fees and trading costs, the average active dollar must trail the index. Few managers outperform persistently (S&P's SPIVA reports measure this).",
+ "f6": "**Stock**: a share of ownership in a company. **Bond**: a loan to a government or company that pays interest and returns principal at maturity. **ETF**: a fund holding a basket of assets whose shares trade on an exchange like a stock. **Option**: a contract giving the right, not the obligation, to buy (call) or sell (put) an asset at a fixed price before or on a date.",
+ "q1": "\\(P(\\text{sum}=7) = 6/36 = 1/6\\). The expected value of one fair die is \\((1+2+\\dots+6)/6 = 3.5\\).",
+ "q2": "About **8.8%**. Bayes: \\(P(D\\mid +) = \\frac{0.95 \\times 0.01}{0.95 \\times 0.01 + 0.10 \\times 0.99} = \\frac{0.0095}{0.1085} \\approx 0.088\\). The false positives from the 99% who are healthy swamp the true positives.",
+ "q3": "\\(\\frac{d}{dx}\\left(x^2 e^{2x}\\right) = 2x e^{2x} + 2x^2 e^{2x} = 2x e^{2x}(1+x)\\). \\(\\int_0^1 x^2\\,dx = 1/3\\).",
+ "q4": "A number \\(\\lambda\\) such that \\(Av = \\lambda v\\) for some nonzero vector \\(v\\): the matrix only stretches \\(v\\). For \\(\\begin{pmatrix}2&1\\\\1&2\\end{pmatrix}\\): \\(\\det(A-\\lambda I) = (2-\\lambda)^2 - 1 = 0\\), so \\(\\lambda = 1\\) and \\(\\lambda = 3\\) (eigenvectors \\((1,-1)\\) and \\((1,1)\\)).",
+ "q5": "\\(\\operatorname{Var}(X) = E[(X-\\mu)^2] = E[X^2] - \\mu^2\\). For independent \\(X, Y\\): \\(\\operatorname{Var}(X - Y) = \\operatorname{Var}(X) + \\operatorname{Var}(Y)\\) (variances add even when you subtract).",
+ "c1": "```python\ndef max_drawdown(prices):\n    peak, mdd = prices[0], 0.0\n    for p in prices:\n        peak = max(peak, p)\n        mdd = max(mdd, (peak - p) / peak)\n    return mdd\n```\nOne pass, O(n): track the running peak and the largest fall from it as a fraction of the peak.",
+ "c2": "```python\ndf['ret'] = df['close'].pct_change()\ndf['vol20'] = df['ret'].rolling(20).std()\n# annualized: df['vol20'] * 252 ** 0.5\n```"
+}

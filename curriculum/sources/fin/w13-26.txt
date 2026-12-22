@@ -1,0 +1,544 @@
+=== 13 | fin-m2 | Asset classes and their history
+goal: Know what each asset class is, how it has behaved historically, and how to compute return and volatility from data.
+why: Stage 2 starts from evidence: long-run returns, volatility and drawdowns by asset class, measured yourself.
+gate: A table of annualized return, volatility and worst drawdown for stocks, bonds, bills and gold, computed from data, with caveats written beside it.
+prereq: fin-w12-t1
+## explain
+**The main classes.** *Cash and bills*: short-term government debt; low return, very low risk. *Bonds*: loans to governments and companies; moderate return, interest-rate and credit risk (Week 15). *Stocks*: ownership claims on company profits; highest long-run return among the main classes, with deep drawdowns. *Real estate*: rental income plus appreciation; illiquid directly, liquid through REITs. *Commodities and gold*: no cash flows; returns come from price changes; diversify in some periods.
+
+**Measuring.** Arithmetic mean return overstates what you compound at; the geometric mean is what a buy-and-hold investor earned: \(\bar r_g \approx \bar r_a - \sigma^2/2\). Volatility is the standard deviation of returns. Drawdown is the fall from a previous peak.
+
+**Caveats.** One country's history (the US had an unusually good century) is a single sample; survivorship bias; returns depend heavily on starting valuations. Use history to understand ranges and risks, not to forecast.
+## math
+Geometric mean from returns \(r_1..r_T\): \(\bar r_g = \left(\prod_t (1+r_t)\right)^{1/T} - 1\). Volatility drag: \(\bar r_g \approx \bar r_a - \tfrac{1}{2}\sigma^2\). With \(\bar r_a = 10\%\) and \(\sigma = 20\%\): \(\bar r_g \approx 8\%\).
+## questions
+- An asset returns +50% then −50%. Arithmetic mean? What happened to $100?
+  = Arithmetic mean 0%; \(100 \times 1.5 \times 0.5 = \$75\): a 25% loss. Geometric mean ≈ −13.4% per year.
+- Why can't 100 years of US stock returns tell you next decade's return?
+  = One path, unusually successful country (survivorship), regime changes, and strong dependence on starting valuation; the range of 10-year outcomes is very wide.
+## refs
+- Damodaran: historical returns on stocks, bonds and bills | https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/histretSP.html | NYU Stern
+## tasks
+- [task 60 @markets] Download Damodaran's historical returns and compute the table | https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/histretSP.html | NYU Stern
+  Annualized arithmetic and geometric returns, volatility and worst drawdown for S&P 500, 3-month T-bill, 10-year Treasury, corporate bonds, real estate and gold, for the full period and since 2000.
+- [task 30 @markets] Write the caveats beside your table
+- [task 60 @quant] Stat 110 book, sections 7.1–7.3 (joint distributions, covariance and correlation) | https://projects.iq.harvard.edu/stat110/home | Stat 110
+- [task 30 @quant] Five joint-distribution exercises
+- [build 75 @code] Returns toolkit
+  Functions for arithmetic and geometric mean, volatility, max drawdown (reuse your diagnostic answer), and rolling 10-year returns; tests on synthetic series with known answers.
+- [read 30 @money] Your net-worth tracker: add an asset-class column to each account and plot your current allocation
+- [task 10 @assess] Mental maths: three Zetamac runs
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 10 @review] Weekly review
+
+=== 14 | fin-m2 | Stocks and how exchanges work
+goal: Understand what a share is, how companies return cash, and how orders become trades on an exchange.
+why: Knowing the mechanics (order types, spreads, market makers) protects you as an investor and is the entry point to market microstructure in the quant track.
+gate: A working limit order book matching engine with tests, and a written explanation of market vs limit orders and the bid-ask spread.
+prereq: fin-w13-t1
+related: dsa-d18
+## explain
+**Shares.** A share is a claim on a company's residual profits and assets, with voting rights. Companies return cash through dividends and buybacks; prices reflect expectations of all future cash flows, discounted (Week 6's growing perpetuity is the simplest model).
+
+**Valuation shortcuts.** P/E (price per share / earnings per share), earnings yield (its inverse), dividend yield. Useful for comparisons, misleading alone (cyclical earnings, accounting differences).
+
+**Exchanges.** Buyers post bids, sellers post asks; the **limit order book** holds them sorted by price then time. A *limit order* trades only at your price or better and may rest in the book; a *market order* trades immediately against the best available prices and can walk the book (slippage). The **bid-ask spread** is a cost of trading. **Market makers** quote both sides and earn the spread for providing liquidity. In the US, the national best bid and offer (NBBO) consolidates quotes across venues.
+
+**For your own investing.** Use limit orders for anything illiquid; avoid trading at the open and close for thinly traded funds; frequent trading mostly transfers money to spreads and taxes.
+## code
+```python
+import heapq, itertools
+class Book:
+    def __init__(self):
+        self.bids, self.asks, self.seq = [], [], itertools.count()
+    def limit(self, side, price, qty):
+        trades = []
+        if side == 'buy':
+            while qty and self.asks and self.asks[0][0] <= price:
+                p, s, q = heapq.heappop(self.asks)
+                fill = min(qty, q); trades.append((p, fill)); qty -= fill
+                if q > fill: heapq.heappush(self.asks, (p, s, q - fill))
+            if qty: heapq.heappush(self.bids, (-price, next(self.seq), qty))
+        else:
+            while qty and self.bids and -self.bids[0][0] >= price:
+                np_, s, q = heapq.heappop(self.bids)
+                fill = min(qty, q); trades.append((-np_, fill)); qty -= fill
+                if q > fill: heapq.heappush(self.bids, (np_, s, q - fill))
+            if qty: heapq.heappush(self.asks, (price, next(self.seq), qty))
+        return trades
+```
+## questions
+- The book shows asks of 100 shares at $10.00 and 300 at $10.05. You send a market order to buy 250. Average price?
+  = 100 at 10.00 and 150 at 10.05: \((1000 + 1507.5)/250 = \$10.03\).
+- Why are heaps (priority queues) natural for an order book?
+  = Matching always needs the best price (highest bid, lowest ask) with time priority among equal prices; a heap gives that in O(log n) per insert and pop. (DSA Day 18 covers heaps.)
+- Why do buybacks raise the value of remaining shares, all else equal?
+  = The same profits are divided among fewer shares, raising earnings and future cash flows per share (if the price paid is fair).
+## refs
+- Investor.gov: types of orders | https://www.investor.gov/introduction-investing/investing-basics/how-stock-markets-work/types-orders | SEC
+## tasks
+- [read 30 @markets] Investor.gov: how stock markets work and types of orders | https://www.investor.gov/introduction-investing/investing-basics/how-stock-markets-work/types-orders | SEC
+- [build 90 @code] Matching engine
+  Extend the code above: cancels, order ids, price-time priority tests, and a market order type. Replay 10,000 random orders and check invariants (book never crossed after matching).
+  check: Tests pass; the "never crossed" invariant holds after every order.
+- [task 60 @quant] Stat 110 book, sections 7.4–7.5 (multinomial, multivariate normal) | https://projects.iq.harvard.edu/stat110/home | Stat 110
+- [task 45 @markets] Read one company's annual report summary (10-K, Item 7: management's discussion) and compute its P/E and dividend yield from the numbers
+- [task 10 @assess] Mental maths: three Zetamac runs
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 10 @review] Weekly review
+
+=== 15 | fin-m2 | Bonds: price, yield, duration and the yield curve
+goal: Price bonds from cash flows, compute duration, and read the yield curve.
+why: Bonds are half of most portfolios and the cleanest application of discounting; duration is the key risk number.
+gate: A bond pricer with yield-to-maturity and duration, tested against closed forms, and a written explanation of the price-yield relationship.
+prereq: fin-w14-t1
+## explain
+**Pricing.** A bond pays coupons \(C\) each period and face value \(F\) at maturity; its price is the present value of those cash flows at the market yield \(y\). Price and yield move inversely: if yields rise, existing bonds' fixed cash flows are discounted more and prices fall.
+
+**Yield to maturity (YTM)** is the single discount rate that makes the PV equal the price (an IRR). A bond priced above face (premium) has YTM below its coupon rate, and vice versa.
+
+**Duration.** Macaulay duration is the PV-weighted average time of cash flows. Modified duration \(D_{mod} = D_{mac}/(1+y)\) gives the percentage price change for a small yield change: \(\Delta P/P \approx -D_{mod}\,\Delta y\). Longer maturity and lower coupons mean higher duration and more interest-rate risk. Convexity corrects the linear approximation for large moves.
+
+**Credit risk.** Corporate bonds pay a spread over Treasuries for default risk; ratings summarize it; spreads widen in recessions.
+
+**Yield curve.** Yields by maturity. Usually upward sloping; an inverted curve (short rates above long) has preceded many US recessions, though not as a precise timer.
+## math
+$$P = \sum_{t=1}^{n} \frac{C}{(1+y)^t} + \frac{F}{(1+y)^n}, \qquad D_{mac} = \frac{1}{P}\sum_{t=1}^{n} \frac{t\,CF_t}{(1+y)^t}.$$
+Example: 10-year bond, 4% annual coupon, face 100, yield 5%: \(P = 4\times\frac{1-1.05^{-10}}{0.05} + 100\times1.05^{-10} \approx 30.89 + 61.39 = 92.28\).
+## questions
+- A bond's modified duration is 7. Yields rise by 0.5 percentage points. Approximate price change?
+  = \(-7 \times 0.005 = -3.5\%\).
+- Why does a zero-coupon bond have duration equal to its maturity?
+  = All its cash flow arrives at maturity, so the PV-weighted average time is the maturity.
+- A bond trades above face value. Is its YTM above or below its coupon rate?
+  = Below: buyers pay a premium, so their return to maturity is less than the coupon.
+## refs
+- U.S. Treasury: interest rate statistics (daily yield curve) | https://home.treasury.gov/resource-center/data-chart-center/interest-rates | US Treasury
+- Investor.gov: bonds | https://www.investor.gov/introduction-investing/investing-basics/investment-products/bonds-or-fixed-income-products | SEC
+## tasks
+- [read 30 @markets] Investor.gov: bonds; and look at today's Treasury yield curve | https://home.treasury.gov/resource-center/data-chart-center/interest-rates | US Treasury
+- [task 45 @markets] Price five bonds by hand (one zero, one premium, one discount, two maturities) and compute modified duration for two
+- [build 90 @code] Bond pricer
+  `price(face, coupon, years, ytm, freq)`, `ytm(price, ...)` by bisection, `duration` and `convexity`; tests: price at par when coupon = yield; zero-coupon duration equals maturity; duration approximation within tolerance for 1bp moves.
+- [task 60 @quant] Stat 110 book, chapter 8 sections 8.1–8.2 (change of variables, convolutions) | https://projects.iq.harvard.edu/stat110/home | Stat 110
+- [task 10 @assess] Mental maths: three Zetamac runs
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 10 @review] Weekly review
+
+=== 16 | fin-m2 | Funds: index funds, ETFs, fees and active management; test 4
+goal: Understand fund structures and costs, and the evidence on active vs passive investing; take test 4.
+why: Choosing low-cost, diversified funds is the highest-value decision most individual investors make.
+gate: Fee-drag simulation done; written comparison of three real funds (index, active, target-date) by expense ratio, holdings and turnover; test 4 self-marked.
+prereq: fin-w15-t1
+assessment: Test 4 (weeks 13–16)
+## explain
+**Mutual funds vs ETFs.** Both pool investors' money in a portfolio. Mutual funds trade once a day at net asset value; ETFs trade on exchanges throughout the day. ETFs are usually more tax-efficient in taxable accounts because of the in-kind creation and redemption mechanism with authorized participants, which also keeps their prices close to NAV.
+
+**Index funds** hold an index's securities in proportion; low turnover and very low expense ratios. **Active funds** try to beat a benchmark; higher fees and turnover.
+
+**The evidence.** The arithmetic of active management: before costs, the average actively managed dollar earns the market return (since all investors together hold the market); after higher costs, it must trail. S&P's SPIVA scorecards show most active funds underperform their benchmarks over 10–20 years, and past winners rarely persist.
+
+**What to look at.** Expense ratio, what the fund holds (index, number of holdings), turnover, tracking error, fund size and provider, and for target-date funds the glide path.
+## questions
+- Why must the average active dollar underperform after costs?
+  = Active and passive investors together hold the market; passive earns the market return minus tiny costs, so active as a group also earns the market return before costs and less after their higher costs.
+- What does an expense ratio of 0.04% cost per year on $50,000? 1.0%?
+  = $20 versus $500 a year, compounding over time.
+- Why are ETFs often more tax-efficient than mutual funds?
+  = In-kind redemptions let the fund remove low-basis shares without selling them, so fewer capital gains are distributed to holders.
+## refs
+- SPIVA scorecards | https://www.spglobal.com/spdji/en/research-insights/spiva/ | S&P Dow Jones Indices
+- Investor.gov: mutual funds and ETFs | https://www.investor.gov/introduction-investing/investing-basics/investment-products/mutual-funds-and-exchange-traded-funds-etfs | SEC
+## tasks
+- [read 40 @markets] Latest SPIVA U.S. scorecard: the summary tables | https://www.spglobal.com/spdji/en/research-insights/spiva/ | S&P DJI
+- [task 45 @markets] Compare three real funds
+  One broad index fund, one active fund in the same category, one target-date fund: expense ratio, holdings, turnover, 10-year return vs benchmark (from the providers' fact sheets).
+- [build 45 @code] Fee drag over 40 years for expense ratios 0.03%, 0.2%, 0.5%, 1.0% with monthly contributions; chart and table
+- [task 60 @quant] Stat 110 book, sections 8.3–8.5 (beta and gamma) | https://projects.iq.harvard.edu/stat110/home | Stat 110
+- [task 150 @assess] Test 4, closed-book
+- [task 10 @assess] Mental maths: three Zetamac runs
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 15 @review] Weekly review and four-week reflection
+## assessment
+- +20%, −20%, +20%, −20%. Arithmetic mean, geometric mean, and the final value of $100?
+  area: Markets
+  = Arithmetic 0%. Final \(100 \times 1.2^2 \times 0.8^2 = 92.16\); geometric \(0.9216^{1/4} - 1 \approx -2.0\%\) a year.
+- Asks: 200 at $50.00, 300 at $50.02. Market buy of 400: average price?
+  area: Markets
+  = \((200\times50 + 200\times50.02)/400 = \$50.01\).
+- A 5-year zero-coupon bond, face $1,000, yield 4%. Price and Macaulay duration?
+  area: Bonds
+  = \(1000/1.04^5 \approx \$821.93\); duration 5 years.
+- Modified duration 12; yields fall 1 point. Approximate price change?
+  area: Bonds
+  = About +12% (convexity makes the actual gain slightly larger).
+- Explain the arithmetic of active management in two sentences.
+  area: Funds
+  = Before costs, active investors as a group hold the market and earn its return. After their higher costs, the average active dollar must earn less than passive.
+- Cov(X, Y) = 6, Var(X) = 9, Var(Y) = 16. Correlation?
+  area: Math
+  = \(6/(3\times4) = 0.5\).
+- If X ~ N(1, 4) and Y ~ N(2, 9) independent, distribution of X + Y?
+  area: Math
+  = \(N(3, 13)\).
+- What does a max-drawdown function return for prices [100, 120, 90, 130, 65]?
+  area: Programming
+  = 0.5: the fall from 130 to 65.
+
+=== 17 | fin-m2 | Diversification: the mathematics of portfolio risk
+goal: Compute portfolio variance from weights and a covariance matrix, and see why diversification reduces risk.
+why: The core idea of modern portfolio theory, and your first use of linear algebra in finance.
+gate: Portfolio variance computed by hand for two assets and with \(w^\top \Sigma w\) in NumPy, with the diversification curve plotted.
+prereq: fin-w16-t1
+## explain
+**Two assets.** Portfolio variance depends on each asset's variance and on how they move together. With correlation below 1, the portfolio's volatility is less than the weighted average of the two volatilities: diversification is the only free lunch in finance.
+
+**Many assets.** Write weights as a vector \(w\) and the covariance matrix as \(\Sigma\); variance is \(w^\top \Sigma w\). With \(N\) equally weighted assets of equal variance \(\sigma^2\) and equal pairwise correlation \(\rho\), variance tends to \(\rho\sigma^2\) as \(N\) grows: the idiosyncratic part diversifies away, the systematic (market) part does not.
+
+**Linear algebra starts here.** This week you begin MIT 18.06 (Strang): systems of equations, matrices as transformations, elimination.
+## math
+$$\sigma_p^2 = w_1^2\sigma_1^2 + w_2^2\sigma_2^2 + 2w_1w_2\rho\sigma_1\sigma_2, \qquad \sigma_p^2 = w^\top \Sigma w.$$
+Equal weights over \(N\) assets: \(\sigma_p^2 = \frac{\sigma^2}{N} + \left(1-\frac{1}{N}\right)\rho\sigma^2 \to \rho\sigma^2\).
+## questions
+- Two assets with 20% volatility each, correlation 0.3, 50/50 weights. Portfolio volatility?
+  = \(\sigma_p^2 = 0.25(0.04) + 0.25(0.04) + 2(0.25)(0.3)(0.04) = 0.026\); \(\sigma_p \approx 16.1\%\).
+- With 20% volatility and correlation 0.3 among many stocks, what is the floor on an equal-weight portfolio's volatility?
+  = \(\sqrt{0.3}\times20\% \approx 11\%\).
+## refs
+- MIT 18.06 Linear Algebra (Strang, Spring 2010) | https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/ | MIT OCW
+## tasks
+- [task 90 @quant] MIT 18.06 lectures 1–3 (geometry of linear equations, elimination, multiplication and inverses) and their problem sets | https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/ | MIT OCW
+- [task 30 @markets] Two-asset portfolio by hand for correlations −0.5, 0, 0.5, 1
+- [build 75 @code] Portfolio risk in NumPy
+  Estimate a covariance matrix from 10 ETFs' monthly returns (download a few years of prices), compute \(w^\top\Sigma w\) for equal weights, and plot volatility vs number of assets held (random subsets).
+  check: The curve flattens toward a floor; a test checks \(w^\top\Sigma w\) against the two-asset formula.
+- [task 45 @money] Update your net-worth tracker with this month's balances and review your plan
+- [task 10 @assess] Mental maths: three Zetamac runs
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 10 @review] Weekly review
+
+=== 18 | fin-m2 | Asset allocation and rebalancing
+goal: Choose a stock/bond mix from your risk capacity and tolerance, and understand rebalancing.
+why: Allocation explains most of a diversified portfolio's risk and return; the decision is personal and should be written down.
+gate: A chosen allocation with written reasons, and a rebalancing backtest with honest caveats.
+prereq: fin-w17-t1
+## explain
+**Risk capacity vs tolerance.** *Capacity*: how much loss your finances can absorb (time horizon, income stability, emergency fund, other assets). *Tolerance*: how much loss you can live through without selling. Allocation should satisfy the lower of the two.
+
+**Typical approaches.** A broad stock index plus a bond index in a fixed ratio; three-fund portfolios (US stocks, international stocks, bonds); target-date funds that shift from stocks to bonds as a date approaches (the glide path). Young earners with stable income and long horizons often hold mostly stocks; people whose income or immigration situation is uncertain may want a larger cash buffer before investing aggressively.
+
+**Rebalancing.** Over time, winners grow beyond their target weight; rebalancing sells some winners and buys laggards to restore targets, keeping risk where you chose. Calendar (yearly) or threshold (when off by 5 points) both work; in taxable accounts, rebalance with new contributions to avoid realizing gains.
+## questions
+- What is the difference between risk tolerance and risk capacity?
+  = Tolerance is psychological (losses you can endure without panicking); capacity is financial (losses you can afford given horizon, income and reserves).
+- Why does rebalancing usually lower risk rather than raise returns?
+  = It keeps the portfolio at its target mix instead of drifting toward the riskier, better-performing asset; any "rebalancing bonus" is modest and not guaranteed.
+## refs
+- Bogleheads wiki: asset allocation | https://www.bogleheads.org/wiki/Asset_allocation | Bogleheads
+## tasks
+- [read 40 @money] Bogleheads: asset allocation, and the risk tolerance pages linked from it | https://www.bogleheads.org/wiki/Asset_allocation | Bogleheads
+- [task 45 @money] Write your allocation and its reasons (capacity, tolerance, horizon, cash buffer)
+- [build 75 @code] Rebalancing backtest on Damodaran annual data
+  Compare 60/40 rebalanced yearly, 60/40 never rebalanced, and 100% stocks: final value, volatility, worst drawdown. Write three caveats.
+- [task 90 @quant] MIT 18.06 lectures 4–6 (LU factorization; transposes, permutations, spaces; column space and nullspace) | https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/ | MIT OCW
+- [task 10 @assess] Mental maths: three Zetamac runs
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 10 @review] Weekly review
+
+=== 19 | fin-m2 | Central banks, macro indicators and markets
+goal: Explain how the Fed's tools affect rates, asset prices and the economy, and read the main macro indicators.
+why: Rates and macro news move every asset; you need to interpret them without trading on them.
+gate: A one-page note explaining the transmission of a rate change to bonds, stocks, the dollar and your own loans and savings.
+prereq: fin-w18-t1
+## explain
+**The Fed's mandate** is maximum employment and stable prices (around 2% inflation, measured by PCE). Tools: the policy rate (via interest on reserve balances and overnight repo operations), balance-sheet policy (quantitative easing buys long-term bonds to push their yields down; quantitative tightening reverses it), and forward guidance.
+
+**Transmission.** Higher policy rates raise short-term rates immediately; long-term yields move with expected future rates; borrowing costs rise; asset prices typically fall (future cash flows discounted at higher rates); the dollar often strengthens; demand and eventually inflation cool, with long and variable lags.
+
+**Indicators.** CPI and PCE inflation, the unemployment rate and payrolls, GDP growth, the yield curve, credit spreads. Markets react to surprises relative to expectations, not to the level itself.
+
+**For your money.** Rate changes matter for your savings yield, variable-rate debt and the timing of big fixed-rate loans; trying to time markets on macro news rarely works.
+## questions
+- Why do stocks often fall when rates rise unexpectedly?
+  = Future cash flows are discounted at higher rates, lowering present values; higher borrowing costs may also reduce expected profits.
+- What does QE do to long-term yields and why?
+  = It lowers them: the central bank buys long-term bonds, raising their prices and reducing the term premium.
+## refs
+- Federal Reserve: monetary policy | https://www.federalreserve.gov/monetarypolicy.htm | Federal Reserve
+- FRED economic data | https://fred.stlouisfed.org/ | St. Louis Fed
+## tasks
+- [read 45 @markets] The latest FOMC statement and the Fed's explanation of its policy tools | https://www.federalreserve.gov/monetarypolicy.htm | Federal Reserve
+- [task 45 @markets] Write the transmission note (bonds, stocks, the dollar, your loans and savings)
+- [build 60 @code] Macro dashboard from FRED CSVs
+  Plot the fed funds rate, CPI inflation, unemployment and the 10-year minus 2-year Treasury spread over 30 years; mark recessions.
+- [task 90 @quant] MIT 18.06 lectures 7–9 (solving Ax = 0 and Ax = b; independence, basis, dimension) | https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/ | MIT OCW
+- [task 10 @assess] Mental maths: three Zetamac runs
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 10 @review] Weekly review
+
+=== 20 | fin-m2 | Behavioural finance and scams; test 5
+goal: Recognize the biases that cost investors money and the patterns of investment fraud; take test 5.
+why: Behaviour, not knowledge, usually decides outcomes; fraud targets new investors and immigrants in particular.
+gate: A written list of your own three biggest behavioural risks with a rule against each, and the scam checklist; test 5 self-marked.
+prereq: fin-w19-t1
+assessment: Test 5 (weeks 17–20)
+## explain
+**Biases.** *Loss aversion*: losses hurt about twice as much as equal gains please, leading to panic selling. *Overconfidence*: trading too much. *Recency*: extrapolating recent returns. *Herding and FOMO*. *Mental accounting*: treating money differently by its source. *Disposition effect*: selling winners too early and holding losers too long. Counter them with written rules decided in calm times (your allocation, rebalancing rule, an investment policy statement in Week 23).
+
+**Market timing.** Missing a handful of the best days in a decade cuts returns sharply, and the best days often follow the worst; staying invested by rule beats trying to time.
+
+**Scams.** Red flags: guaranteed high returns, pressure to act fast, unregistered sellers, complex secret strategies, payment in crypto or gift cards, "recovery" services that promise to get lost money back, impersonation of government agencies or employers. Verify people and firms on FINRA BrokerCheck and SEC resources; nobody legitimate needs your passwords or remote access.
+## questions
+- Why does a written rule help against loss aversion?
+  = It moves the decision to a calm moment; in a crash, following "rebalance at 5 points off target" replaces an emotional sell decision.
+- Name four red flags of investment fraud.
+  = Guaranteed high returns; urgency; unregistered seller; payment by crypto, wire or gift cards; secretive or overly complex strategies; requests for remote access or credentials.
+## refs
+- Investor.gov: protect your investments (fraud) | https://www.investor.gov/protect-your-investments/fraud | SEC
+- FINRA BrokerCheck | https://brokercheck.finra.org/ | FINRA
+## tasks
+- [read 40 @money] Investor.gov fraud pages: types of fraud and red flags | https://www.investor.gov/protect-your-investments/fraud | SEC
+- [task 30 @money] Your behavioural rules and scam checklist
+- [task 60 @code] SQL starts: SQLBolt lessons 1–6 | https://sqlbolt.com/ | SQLBolt
+- [task 90 @quant] MIT 18.06 lectures 10–11 (four fundamental subspaces; matrix spaces) | https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/ | MIT OCW
+- [task 150 @assess] Test 5, closed-book
+- [task 10 @assess] Mental maths: three Zetamac runs
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 15 @review] Weekly review and four-week reflection
+## assessment
+- Two assets, volatilities 10% and 30%, correlation 0, weights 70/30. Portfolio volatility?
+  area: Portfolio
+  = \(\sqrt{0.49\times0.01 + 0.09\times0.09} = \sqrt{0.0049+0.0081} = \sqrt{0.013} \approx 11.4\%\).
+- Explain systematic vs idiosyncratic risk.
+  area: Portfolio
+  = Systematic risk affects the whole market and cannot be diversified away; idiosyncratic risk is specific to one company and shrinks as you hold more independent assets.
+- Why rebalance with contributions in a taxable account?
+  area: Allocation
+  = Directing new money to the underweight asset restores targets without selling winners, avoiding realized capital gains taxes.
+- How does an unexpected rate hike usually affect long bonds, stocks and the dollar?
+  area: Macro
+  = Long bond prices fall, stocks often fall, the dollar often strengthens.
+- Name three behavioural biases and one countermeasure.
+  area: Behaviour
+  = Loss aversion, overconfidence, recency; countermeasure: written rules (allocation and rebalancing policy) decided in advance.
+- What is the rank of a 3×3 matrix whose third row is the sum of the first two (and the first two are independent)?
+  area: Math
+  = 2.
+- What is the null space of \(\begin{pmatrix}1&2\\2&4\end{pmatrix}\)?
+  area: Math
+  = All multiples of \((2, -1)\).
+- Write SQL for total spending by category from `expenses(date, amount, category)`.
+  area: SQL
+  = `SELECT category, SUM(amount) FROM expenses GROUP BY category;`
+
+=== 21 | fin-m2 | Housing: rent vs buy, mortgages and REITs
+goal: Compare renting and buying with full costs, and understand mortgages using your amortization tools.
+why: Housing is the largest purchase most people make; "rent is throwing money away" is a costly myth when applied blindly.
+gate: A rent-vs-buy model with all costs and opportunity cost, with a sensitivity table.
+prereq: fin-w20-t1
+## explain
+**Owning costs** beyond the mortgage payment: property tax, insurance, maintenance (often 1–2% of value a year), HOA fees, closing costs when buying and selling (several percent each way), and the opportunity cost of the down payment (what it would earn invested). **Renting costs**: rent and renters insurance; the down payment stays invested.
+
+**Price-to-rent ratio** (price / annual rent) is a quick screen; high ratios favour renting. Time horizon matters most: transaction costs make short stays expensive for owners. Mobility matters too: if your location or job is uncertain, renting preserves flexibility.
+
+**Mortgages.** Fixed-rate (payment constant; your Week 5 amortization), adjustable-rate (rate resets with an index), points (prepaid interest to lower the rate), private mortgage insurance with small down payments. Equity builds slowly at first because early payments are mostly interest.
+
+**REITs** let you own real estate through the stock market, with liquidity and diversification, and dividends taxed mostly as ordinary income.
+## questions
+- Why can renting and investing the difference beat buying?
+  = Owners pay unrecoverable costs (interest, taxes, maintenance, transaction costs) that can exceed rent, while the renter's invested down payment compounds; the outcome depends on prices, rents, rates, returns and horizon.
+- Why are the first years of a 30-year mortgage mostly interest?
+  = Interest is charged on the outstanding balance, which is largest at the start; only the remainder of each fixed payment reduces principal.
+## refs
+- CFPB: owning a home | https://www.consumerfinance.gov/owning-a-home/ | CFPB
+## tasks
+- [read 40 @money] CFPB: owning a home (loan types, closing costs) | https://www.consumerfinance.gov/owning-a-home/ | CFPB
+- [build 90 @code] Rent-vs-buy model
+  Inputs: price, down payment, rate, term, taxes, insurance, maintenance, HOA, closing costs, rent, rent growth, home appreciation, investment return, horizon. Output: net worth difference by year, and a sensitivity table over appreciation and investment return.
+  check: A table showing the break-even horizon under three scenarios.
+- [task 60 @code] SQLBolt lessons 7–12 (joins, aggregates) | https://sqlbolt.com/ | SQLBolt
+- [task 90 @quant] MIT 18.06 lectures 14–15 (orthogonality; projections onto subspaces) | https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/ | MIT OCW
+- [task 10 @assess] Mental maths: three Zetamac runs
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 10 @review] Weekly review
+
+=== 22 | fin-m2 | Long-horizon planning: withdrawal rates and Monte Carlo
+goal: Simulate long-horizon outcomes with uncertainty instead of single averages, and understand sequence-of-returns risk.
+why: Averages hide the range of outcomes; Monte Carlo and bootstrapping are core quant tools and essential for retirement planning.
+gate: A Monte Carlo retirement simulator with bootstrapped historical returns and a success-rate table across withdrawal rates.
+prereq: fin-w21-t1
+## explain
+**Sequence-of-returns risk.** Two retirees with the same average return can end very differently if one suffers losses early while withdrawing: selling assets at low prices locks in losses. Averages cannot show this; simulations can.
+
+**Withdrawal rates.** Research in the 1990s (Bengen; the "Trinity study") found that withdrawing about 4% of the starting balance, adjusted for inflation, survived 30 years in most historical US periods with a stock-heavy portfolio. Caveats: US-centric history, fees, longer horizons, and today's valuations; treat it as a starting point for planning, not a guarantee.
+
+**Monte Carlo.** Simulate thousands of possible paths of returns (from a distribution or by **bootstrapping**, sampling historical years with replacement, optionally in blocks to preserve correlation over time) and report the distribution of outcomes: success rate, percentiles of ending wealth.
+
+**Least squares** (this week's 18.06 lectures) is the regression you will use for estimating relationships in data; projection is the geometric idea behind it.
+## questions
+- Why bootstrap in blocks of years rather than single years?
+  = Returns have some time dependence (mean reversion, inflation regimes); sampling blocks preserves short-run structure that single-year sampling destroys.
+- Two retirees average 6% over 30 years. Why might one run out of money?
+  = Bad returns early while withdrawing deplete the balance, so later good returns compound on a smaller base (sequence risk).
+## refs
+- Bogleheads wiki: safe withdrawal rates | https://www.bogleheads.org/wiki/Safe_withdrawal_rates | Bogleheads
+## tasks
+- [read 30 @money] Bogleheads: safe withdrawal rates | https://www.bogleheads.org/wiki/Safe_withdrawal_rates | Bogleheads
+- [build 100 @code] Monte Carlo simulator
+  Bootstrap annual real returns for a 60/40 portfolio from Damodaran data (block size 5); simulate 10,000 30-year retirements at withdrawal rates 3–6%; report success rates and wealth percentiles; test that a 0% withdrawal never fails.
+  check: A success-rate table and a fan chart of wealth percentiles.
+- [task 90 @quant] MIT 18.06 lecture 16 (projection matrices and least squares) and its problem set | https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/ | MIT OCW
+- [task 45 @code] SQLBolt lessons 13–18 (inserting, updating, creating tables) | https://sqlbolt.com/ | SQLBolt
+- [task 10 @assess] Mental maths: three Zetamac runs
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 10 @review] Weekly review
+
+=== 23 | fin-m2 | Your investment policy statement
+goal: Write the Stage 2 gate document: your own investment policy statement (IPS).
+why: An IPS is the rulebook that protects you from your future self in a crash or a bubble.
+gate: An IPS of one to two pages that someone else could follow on your behalf.
+prereq: fin-w22-t1
+## explain
+**Contents of a personal IPS.**
+1. *Objectives*: what the money is for, with time horizons.
+2. *Constraints*: liquidity needs, tax situation and residency considerations, legal or employment restrictions, ethical preferences.
+3. *Asset allocation*: target weights and allowed ranges.
+4. *Implementation*: specific funds (low-cost index funds), which accounts hold which assets (asset location), contribution schedule.
+5. *Rebalancing rule*: calendar or threshold, and the method (contributions first).
+6. *What you will not do*: individual stock picking beyond a small "play" allocation, market timing, leverage, products you cannot explain.
+7. *Review*: when you revisit the IPS (yearly, or after major life events), and that market moves alone are not a reason to change it.
+
+**SQL window functions** this week prepare for the net-worth tracker project: running totals and month-over-month changes.
+## questions
+- Why write what you will not do?
+  = Most damage comes from impulsive actions (chasing hot assets, panic selling, leverage); naming them in advance gives you a rule to point to.
+- What is asset location?
+  = Choosing which account type holds which asset to reduce taxes (for example bonds in tax-advantaged accounts, broad stock index funds in taxable).
+## refs
+- Bogleheads wiki: investment policy statement | https://www.bogleheads.org/wiki/Investment_policy_statement | Bogleheads
+- PostgreSQL tutorial: window functions | https://www.postgresql.org/docs/current/tutorial-window.html | PostgreSQL
+## tasks
+- [read 30 @money] Bogleheads: investment policy statement, with the examples linked there | https://www.bogleheads.org/wiki/Investment_policy_statement | Bogleheads
+- [task 150 @money] Write your IPS
+  check: Seven sections; a stranger could implement it without asking you questions.
+- [task 60 @code] Window functions: running totals, LAG for month-over-month change, ranking | https://www.postgresql.org/docs/current/tutorial-window.html | PostgreSQL
+- [task 90 @quant] MIT 18.06 lectures 17–19 (orthogonal matrices and Gram-Schmidt; determinants) | https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/ | MIT OCW
+- [task 10 @assess] Mental maths: three Zetamac runs
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 10 @review] Weekly review
+
+=== 24 | fin-m2 | Project: net-worth tracker
+goal: Build the Stage 2 gate project: a tested net-worth tracker on SQLite with charts.
+why: A real, tested tool you use monthly, and a portfolio project that shows SQL, pandas and testing together.
+gate: The tracker runs on your real data monthly, with tests and a README.
+prereq: fin-w23-t1
+## explain
+**Scope.** A SQLite database with tables `accounts(id, name, type, asset_class, tax_status)`, `balances(account_id, date, amount)`, `transactions` (optional), and `targets(asset_class, weight)`. A Python CLI: add monthly balances; report net worth over time; current allocation vs IPS targets with drift; savings rate (from income and spending inputs); and a chart export.
+
+**Quality bar.** Tests for every calculation (net worth by date, allocation weights sum to 1, drift), SQL with window functions for month-over-month change, input validation, and a README explaining setup. Keep personal data out of the repository (the database file is git-ignored).
+## tasks
+- [build 240 @code] Build the tracker
+  1. Schema and migrations script.
+  2. CLI commands: add-balances, report, allocation, export-chart.
+  3. Tests with a fixture database.
+  4. README with screenshots of charts made from fake data.
+  check: Tests pass; your real data produces this month's report; the repository contains no personal figures.
+- [task 90 @quant] MIT 18.06 lectures 21–22 (eigenvalues and eigenvectors; diagonalization) | https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/ | MIT OCW
+- [task 10 @assess] Mental maths: three Zetamac runs
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 10 @review] Weekly review
+
+=== 25 | fin-m2 | How each asset loses money; limit theorems
+goal: Write the risk memo the Stage 2 gate asks for, and learn the law of large numbers and the central limit theorem.
+why: You should never own something whose ways of losing money you cannot describe; the limit theorems explain why diversification and averaging work.
+gate: A risk memo covering each asset class you hold or plan to hold, with a historical example of each loss mechanism.
+prereq: fin-w24-t1
+## explain
+**Loss mechanisms.** *Cash*: inflation erodes it; bank failure beyond insurance limits. *Treasuries*: rising rates (price falls before maturity), unexpected inflation (real loss). *Corporate bonds*: default and spread widening. *Stocks*: earnings declines, valuation compression, company failure; long drawdowns (US stocks took years to recover after 1929, 2000 and 2008). *Real estate*: price declines, illiquidity, leverage. *International*: currency moves, political risk. *Crypto and speculative assets*: no cash flows, extreme volatility, fraud and custody risk.
+
+**Limit theorems.** The law of large numbers: the average of many independent draws converges to the expected value; diversification and insurance rely on it. The central limit theorem: sums of many independent variables are approximately normal, which is why normal approximations are common, and why fat-tailed financial returns are a warning to use them carefully.
+## math
+CLT: for i.i.d. \(X_i\) with mean \(\mu\) and variance \(\sigma^2\), \(\frac{\bar X_n - \mu}{\sigma/\sqrt{n}} \to N(0,1)\) in distribution. The standard error of an average falls like \(1/\sqrt{n}\).
+## questions
+- Why does a 10-year Treasury held to maturity still carry risk?
+  = Inflation can exceed its yield (real loss); and if you need to sell before maturity, rising rates mean selling at a loss.
+- Why should fat tails make you careful with normal-distribution risk estimates?
+  = Real return distributions have more extreme moves than the normal predicts, so normal-based estimates understate the probability of large losses.
+## tasks
+- [task 120 @markets] Write the risk memo
+  For each asset class: how it loses money, a historical episode with the size and duration of the loss, and what in your IPS protects you.
+- [task 90 @quant] Stat 110 book, chapter 10 (inequalities, law of large numbers, central limit theorem) | https://projects.iq.harvard.edu/stat110/home | Stat 110
+- [build 60 @code] Simulate the CLT
+  Sample means of exponential and of Student-t (3 degrees of freedom) variables for n = 1, 5, 30, 200; plot histograms and compare tail frequencies with the normal approximation.
+- [task 10 @assess] Mental maths: three Zetamac runs
+- [task 60 @quant] Practice set
+  Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
+- [review 10 @review] Weekly review
+
+=== 26 | fin-m2 | Six-month review and the next stage
+goal: Take the final test across all areas, check the Stage 2 gate, and choose the path after six months.
+why: Closing the six months with evidence tells you whether to continue to Stage 3 (analysis and economics) and at what pace.
+gate: Stage 2 gate passed (IPS, net-worth tracker, risk memo); final test self-marked; a written plan for the next stage.
+prereq: fin-w25-t1
+assessment: Final test (weeks 1–26)
+## explain
+**Gate check.** Stage 2's gate: your own investment policy statement; a net-worth tracker project; you can say how each asset loses money. Tick each, or schedule the missing piece.
+
+**Next stage.** The roadmap's Stage 3 is analysis and economics: financial statements and DCF of real companies, macro indicators in more depth, behavioural finance, and on the quant side statistical inference, regression, optimization, and portfolio theory with CAPM coded. Decide your weekly hours honestly from the hours you actually logged over these six months, and remember the roadmap's straight answer: the full quant path is multi-year at this pace.
+
+**Retrospective.** Compare Week 1 and Week 26: diagnostic vs final test, Zetamac scores, net worth trend (privately), habits that stuck.
+## tasks
+- [task 180 @assess] Final test, closed-book
+- [task 45 @money] Gate check and plan update (one-page plan and IPS reviewed)
+- [task 45 @review] Retrospective note: Week 1 vs Week 26, hours logged, habits, what to change
+- [task 60 @review] Plan Stage 3: weekly hours, first four topics, and whether to add a course or master's research
+- [task 10 @assess] Mental maths: three Zetamac runs; chart all 26 weeks of scores
+## assessment
+- What does $10,000 at 7% become in 30 years, and how long does it take to double?
+  area: Finance
+  = \(10000 \times 1.07^{30} \approx \$76{,}123\); doubling in about \(72/7 \approx 10.3\) years.
+- Payment on a $300,000, 30-year mortgage at 6% APR (monthly)?
+  area: Finance
+  = \(i = 0.005\), \(n = 360\): \(A = 300000\frac{0.005 \times 1.005^{360}}{1.005^{360}-1} \approx \$1{,}798.65\).
+- Explain marginal vs effective tax rates.
+  area: Taxes
+  = Marginal: the rate on the next dollar of income (the top bracket reached). Effective: total tax divided by income.
+- What does FDIC insurance cover, and what does it not?
+  area: US basics
+  = Deposits up to $250,000 per depositor, per bank, per ownership category; not investments such as stocks, bonds or funds.
+- Price of a 2-year bond, 5% annual coupon, face $100, yield 6%?
+  area: Bonds
+  = \(5/1.06 + 105/1.06^2 \approx 4.717 + 93.450 = \$98.17\).
+- Why do most active funds trail index funds over long periods?
+  area: Funds
+  = Before costs, active investors collectively earn the market return; after higher fees and trading costs, the average active dollar must trail, and few managers outperform persistently.
+- Portfolio variance formula for weights \(w\) and covariance \(\Sigma\)?
+  area: Portfolio
+  = \(w^\top \Sigma w\).
+- What is sequence-of-returns risk?
+  area: Planning
+  = The risk that poor returns early in a withdrawal period deplete a portfolio, even if average returns over the whole period are adequate.
+- State the central limit theorem informally.
+  area: Math
+  = The average of many independent, identically distributed variables with finite variance is approximately normal, with spread shrinking like \(1/\sqrt{n}\).
+- Eigenvalues of \(\begin{pmatrix}4&1\\2&3\end{pmatrix}\)?
+  area: Math
+  = \((4-\lambda)(3-\lambda) - 2 = \lambda^2 - 7\lambda + 10 = 0\): \(\lambda = 2, 5\).
+- Write SQL for month-over-month change in net worth from `nw(month, total)`.
+  area: SQL
+  = `SELECT month, total, total - LAG(total) OVER (ORDER BY month) AS change FROM nw;`
+- Name three red flags of investment fraud.
+  area: Behaviour
+  = Guaranteed high returns; pressure to act fast; unregistered sellers or payment by crypto, wire or gift cards.

@@ -1,0 +1,397 @@
+@module sd-m2 | Module 2: Data models, storage engines and encoding | DDIA 2e chapters 3–5. How data is shaped, laid out on disk, indexed, and encoded so that old and new code can read it.
+@gate You have built a working log-structured key-value store with compaction, can explain LSM vs B-tree amplification trade-offs, and can say which schema changes are backward and forward compatible.
+
+=== 6 | sd-m2 | Relational and document models
+goal: Choose between relational and document models by the shape of the relationships, not by fashion.
+why: The data model constrains every query you will ever write. Interviewers ask "SQL or NoSQL?" to see whether you reason from access patterns.
+prereq: sd-d05-t1
+related: hld-d04
+## objectives
+- Explain the object-relational impedance mismatch and normalization.
+- Say when a document model fits (self-contained trees, load whole document) and when it hurts (many-to-many, joins).
+- Explain schema-on-read vs schema-on-write and the trade-off.
+## explain
+**Relational model.** Data in tables of rows; relationships by foreign keys; queries declare *what* they want and the optimizer decides *how*. Normalization stores each fact once (a city name in one row of `cities`, referenced by id), which keeps updates consistent but needs joins to read.
+
+**Document model.** Data as nested JSON-like documents. A résumé, an order with its line items, a product with its attributes: trees that are written and read together fit naturally, with locality (one read fetches the whole tree) and no join. The weakness is relationships that cross documents. Many-to-one (many users in one city) and many-to-many (students and courses) require either duplicating data (denormalization, then keeping copies in sync) or joins in application code.
+
+**The impedance mismatch.** Application objects are graphs; tables are flat. ORMs paper over it and leak (N+1 queries). Documents reduce the mismatch for tree-shaped data.
+
+**Schema-on-write vs schema-on-read.** Relational databases enforce a schema when you write; document stores often accept anything and the reading code interprets it. Schema-on-read is flexible when items are heterogeneous or the shape changes often; schema-on-write catches errors early and documents the shape. Both still have a schema; the question is who enforces it and when.
+
+**Convergence.** Modern relational databases support JSON columns and indexes into them; document databases added joins and transactions. Choose by the dominant access pattern: load-a-tree-by-id favours documents; many joins and ad-hoc queries favour relational. The 2nd edition also covers DataFrames and arrays used in analytics and ML, which are column-shaped rather than row-shaped.
+## questions
+- An e-commerce order has a customer, a shipping address and 1–50 line items, each referencing a product. Which parts would you embed in a document and which would you reference?
+  = Embed the line items (quantity, price at purchase time) and the shipping address snapshot: they belong to the order and are read with it. Reference the customer and the product by id: they are shared by many orders and change independently. Copying the price into the line item is deliberate: it records the historical fact.
+- Why does denormalization make writes harder?
+  = The same fact is stored in several places, so an update must change all copies, ideally atomically. If one copy is missed, reads disagree.
+- Give one case where schema-on-read is the better choice.
+  = Ingesting events from many external sources whose formats differ and change without notice; or user-defined custom fields. Enforcing one rigid schema at write time would reject valid data.
+- What is the N+1 query problem?
+  = Fetching a list (1 query) and then issuing one query per item to load a related object (N queries), usually through an ORM's lazy loading. Fix with a join or a batched "IN" query.
+## mistakes
+- Choosing a document database for data that is mostly many-to-many.
+  ! A social graph of users, groups and memberships stored as documents ends up with membership lists duplicated in both user and group documents, which drift apart.
+- Believing document stores are "schemaless".
+  ! A field renamed from `fullName` to `name` breaks every reader that assumed the old field; the schema was implicit, not absent.
+## refs
+- DDIA 2e, Chapter 3: Data Models and Query Languages | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch03.html | O'Reilly
+## tasks
+- [read 40] DDIA 2e, Chapter 3: relational vs document models | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch03.html | DDIA 2e
+- [exercise 25] Model the same data both ways
+  1. Take a LinkedIn-style profile (positions, education, skills, connections).
+  2. Write a relational schema (tables, keys) and a document schema (JSON shape).
+  3. For each of five queries (show a profile; find everyone who worked at company X; endorse a skill; list mutual connections; rename a company) say which model makes it easy.
+  check: Both schemas written and each query assigned with a reason.
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 7 | sd-m2 | Graph models, query languages and event sourcing
+goal: Recognize when relationships are the data, and when the history of changes is the data.
+why: Graph and event-sourced designs come up in recommendation, fraud, social and audit-heavy systems, including the GraphRAG work you have done.
+prereq: sd-d06-t1
+related: hld-d21
+## objectives
+- Describe property graphs and triple stores and the kind of query they make easy (variable-length traversal).
+- Contrast declarative and imperative query languages.
+- Explain event sourcing and CQRS, and their costs.
+## explain
+**Graph models.** When anything can relate to anything (people, places, events, products), model vertices and edges directly. A property graph (Neo4j and similar) gives vertices and edges labels and key-value properties; a triple store represents everything as (subject, predicate, object). Their strength is traversal of unknown depth: "people born in the US who now live in Europe" needs following `within` edges up a hierarchy of places, which in SQL needs recursive common table expressions and is awkward.
+
+**Declarative vs imperative.** Declarative languages (SQL, Cypher, SPARQL, Datalog) say what result you want; the engine chooses the algorithm, can parallelize, and can change its internals without breaking you. Imperative code fixes the algorithm. This is why query optimizers matter and why the same SQL gets faster across database versions.
+
+**Event sourcing.** Instead of storing current state and overwriting it, store the immutable sequence of events that happened (`ItemAdded`, `ItemRemoved`, `OrderPlaced`) and derive current state by replaying them. Benefits: full audit history, easy to build new views later by replaying, natural fit with streams (Module 5). Costs: events must be designed carefully because they are permanent; replay can be slow (so snapshots); deleting personal data needs special handling (Day 38).
+
+**CQRS** (command query responsibility segregation) separates the write model (accepts commands, appends events) from one or more read models (materialized views optimized for queries). It pairs naturally with event sourcing and makes the read side "derived data".
+## questions
+- Why is "find all friends of friends up to 4 hops who like jazz" easier in a graph database than in SQL?
+  = Variable-length traversal is a primitive in graph query languages (`-[:FRIEND*1..4]->`). In SQL you need recursive CTEs or several self-joins, which are harder to write and often harder for the optimizer.
+- A bank wants every balance change auditable for seven years. Why does event sourcing fit?
+  = The ledger of immutable events is the audit trail; current balances are derived views. Nothing is overwritten, so history cannot be silently lost.
+- What is the main operational cost of event sourcing?
+  = Events are permanent contracts: schema evolution of events, replay time (needs snapshots), and handling deletion requests (for example crypto-shredding) are all harder than updating rows.
+- In CQRS, which side is the system of record?
+  = The write side: the event log or command store. Read models are derived and can be rebuilt from it.
+## mistakes
+- Using event sourcing for simple CRUD with no audit or replay need.
+  ! A settings page stored as an event stream: every read replays history and every bug fix needs an event migration, for no benefit.
+- Storing derived values inside events.
+  ! An `OrderPlaced` event that stores a computed tax amount bakes in a bug in the tax calculation forever; store the inputs and derive.
+## refs
+- DDIA 2e, Chapter 3: Data Models and Query Languages (graphs, event sourcing) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch03.html | O'Reilly
+## tasks
+- [read 35] DDIA 2e, Chapter 3: graph-like data models, query languages, event sourcing and CQRS | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch03.html | DDIA 2e
+- [lab 30] An event-sourced shopping cart in 40 lines
+  1. Define events `ItemAdded(sku, qty)`, `ItemRemoved(sku, qty)`, `CartCheckedOut()`.
+  2. Write `apply(state, event)` and `replay(events)`; state is a dict of sku to quantity plus a checked-out flag.
+  3. Add a snapshot every 100 events and show replay from the latest snapshot gives the same state.
+  4. Write a test that a removal below zero is rejected when the command is handled, not when the event is replayed.
+  check: Replay with and without snapshots produces identical state on 10,000 random events.
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 8 | sd-m2 | Storage engines I: logs, SSTables and LSM-trees
+goal: Build a log-structured key-value store and understand why it makes writes cheap.
+why: LSM-trees power Cassandra, RocksDB, LevelDB, Bigtable and many more. You will reason about their behaviour in every write-heavy design.
+prereq: sd-d07-t1
+related: hld-d07
+## objectives
+- Explain an append-only log with an in-memory hash index (Bitcask) and its limits.
+- Explain SSTables, the memtable, flushing, merging (compaction) and tombstones.
+- Explain why Bloom filters make reads of missing keys cheap.
+## explain
+**The simplest database** appends `key,value` lines to a file and scans backwards to read. Writes are fast (sequential append); reads are O(n). Add an in-memory **hash index** from key to byte offset: reads become one seek. This is Bitcask's design. Limits: all keys must fit in memory, and range queries are impossible because hash order is random.
+
+**Segments and compaction.** The log is split into segment files; old segments are immutable. A background process **compacts** them: keeps only the latest value per key and drops overwritten ones, writing new segments. Deletes are recorded as **tombstones** so compaction knows to remove the key.
+
+**SSTables.** If each segment is sorted by key (a Sorted String Table), merging segments is a merge-sort, the index can be sparse (one key per few KB block), and range scans work. How do you write sorted data when writes arrive in random order? Buffer them in a balanced tree in memory (the **memtable**); when it reaches a few MB, flush it to disk as a new SSTable. Reads check the memtable, then the newest SSTable, then older ones. A **write-ahead log** protects the memtable against crashes.
+
+**LSM-tree** (log-structured merge-tree) is this whole design: memtable + immutable SSTables + background merging. Two compaction styles: *size-tiered* (merge similar-size tables; good write throughput, more space) and *leveled* (non-overlapping key ranges per level; better reads and space, more write amplification).
+
+**Bloom filters.** A read for a key that does not exist would check every SSTable. A Bloom filter per SSTable answers "definitely not here" or "maybe here" using a bit array and k hash functions, so most misses skip the file entirely.
+## math
+Bloom filter with \(m\) bits, \(k\) hash functions and \(n\) keys has false-positive probability
+$$p \approx \left(1 - e^{-kn/m}\right)^k,$$
+minimized at \(k = \frac{m}{n}\ln 2\), giving \(p \approx 0.6185^{m/n}\). About 10 bits per key gives \(p \approx 1\%\).
+## code
+```python
+import os, json
+
+class TinyLSM:
+    """memtable + sorted segment files; newest segment wins. Not crash-safe (no WAL) on purpose."""
+    def __init__(self, path, limit=1000):
+        self.path, self.limit, self.mem = path, limit, {}
+        os.makedirs(path, exist_ok=True)
+        self.segments = sorted(f for f in os.listdir(path) if f.endswith('.sst'))
+
+    def put(self, k, v):
+        self.mem[k] = v
+        if len(self.mem) >= self.limit:
+            self.flush()
+
+    def delete(self, k):
+        self.put(k, None)          # tombstone
+
+    def flush(self):
+        name = f"{len(self.segments):06d}.sst"
+        with open(os.path.join(self.path, name), 'w') as f:
+            for k in sorted(self.mem):
+                f.write(json.dumps([k, self.mem[k]]) + "\n")
+        self.segments.append(name)
+        self.mem = {}
+
+    def get(self, k):
+        if k in self.mem:
+            return self.mem[k]
+        for name in reversed(self.segments):      # newest first
+            with open(os.path.join(self.path, name)) as f:
+                for line in f:                     # linear scan: add a sparse index in the lab
+                    key, val = json.loads(line)
+                    if key == k:
+                        return val
+                    if key > k:
+                        break
+        return None
+```
+## questions
+- Why are LSM writes fast even on spinning disks?
+  = They turn random writes into sequential ones: the memtable absorbs writes in memory and flushes whole sorted files; compaction also reads and writes sequentially.
+- What happens to a deleted key before and after compaction?
+  = Before: a tombstone sits in a newer segment and shadows older values, so reads return "not found". After compaction merges all segments containing the key, both the tombstone and old values can be dropped (once no older segment could still hold the key).
+- Why can the index of an SSTable be sparse?
+  = Keys are sorted, so knowing the offset of one key every few KB lets you seek to the nearest preceding indexed key and scan a small block.
+- With 10 bits per key and the optimal number of hash functions, about what fraction of lookups for absent keys still read the file?
+  = About 1% (\(0.6185^{10} \approx 0.008\)).
+- What does the write-ahead log protect, and when can it be deleted?
+  = The memtable's contents, which are only in memory; after the memtable has been flushed to an SSTable, its log is no longer needed.
+## mistakes
+- Forgetting tombstones and deleting the key from the memtable only.
+  ! The memtable no longer has the key, so the read falls through to an older SSTable and returns the old value: the delete is undone.
+- Assuming LSM reads are always slow.
+  ! With Bloom filters, block cache and leveled compaction, point reads usually touch one or two files; the cost shows up mainly for range scans across many levels and during heavy compaction.
+## refs
+- DDIA 2e, Chapter 4: Storage and Retrieval | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch04.html | O'Reilly
+- The Log-Structured Merge-Tree (O'Neil et al., 1996) | https://www.cs.umb.edu/~poneil/lsmtree.pdf | paper
+- Bloom filter | https://en.wikipedia.org/wiki/Bloom_filter | Wikipedia
+## tasks
+- [read 30] DDIA 2e, Chapter 4: log-structured storage, SSTables, LSM-trees, Bloom filters | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch04.html | DDIA 2e
+- [lab 40] Extend TinyLSM
+  1. Copy the class from "Code" into `tinylsm.py` with tests in `test_tinylsm.py`.
+  2. Add a sparse index: every 64th key with its byte offset, kept in memory per segment; seek and scan from it.
+  3. Add `compact()`: merge all segments newest-wins, drop tombstones, write one new segment, delete the old files.
+  4. Add a Bloom filter per segment (use `hashlib` with k seeds) and count how many files a miss opens before and after.
+  check: Tests pass for put/get/delete across flushes and after compaction, and a miss opens about 1% of segments with the filter.
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 9 | sd-m2 | Storage engines II: B-trees, and choosing between them
+goal: Explain B-trees, write-ahead logging, and the read/write/space amplification trade-off against LSM-trees.
+why: "LSM or B-tree?" is really "is this read-heavy or write-heavy, and what is the cost of each byte written?" You need the numbers to answer.
+prereq: sd-d08-t1
+## objectives
+- Describe B-tree pages, branching factor, page splits and why depth stays small.
+- Explain the write-ahead log and why in-place page updates need it.
+- Compare LSM and B-tree on write amplification, read amplification, space amplification and predictability.
+## explain
+**B-trees** break the database into fixed-size pages (often 4–16 KB) and keep keys sorted inside pages. Interior pages hold keys and child-page references; a lookup walks from the root down. With a branching factor of a few hundred, four levels address terabytes. Updates modify a page *in place*; inserting into a full page **splits** it and updates the parent.
+
+**Crash safety.** In-place updates are dangerous: a crash during a split can leave a corrupted tree. So B-tree engines first append the change to a **write-ahead log** (WAL, also called redo log), fsync it, then modify pages; recovery replays the log. Concurrency needs latches on pages. Some engines (LMDB) use copy-on-write pages instead of a WAL.
+
+**Amplification.** *Write amplification*: bytes written to disk per byte of user data. A B-tree writes the WAL plus a whole page even for a tiny change; an LSM writes the WAL plus the data again at each compaction level. *Read amplification*: pages or files touched per read; B-trees are predictable (tree depth), LSMs may check several files. *Space amplification*: B-tree pages are partly empty after splits (fragmentation); LSMs hold obsolete versions until compaction.
+
+**Rules of thumb, not laws.** LSMs usually sustain higher write throughput and compress better; B-trees give more predictable reads and are attractive for strong transactional semantics because each key lives in one place. Background compaction in an LSM can interfere with foreground latency (tail spikes) if it falls behind. Benchmark with your workload.
+## math
+A B-tree with branching factor \(b\) and \(N\) keys has depth about \(\lceil \log_b N \rceil\). With \(b = 500\) and \(N = 10^{11}\): \(\log_{500} 10^{11} = \frac{11}{\log_{10} 500} \approx \frac{11}{2.7} \approx 4.1\), so about 5 levels, and the top 2–3 levels fit in memory.
+## questions
+- Why does a B-tree need a write-ahead log?
+  = It overwrites pages in place; a crash mid-update (for example during a page split that touches several pages) could leave the tree inconsistent. The WAL records the intended change first, so recovery can redo or complete it.
+- A workload writes 50k small rows/s and reads them rarely, by time range. LSM or B-tree? Why?
+  = LSM: high write throughput through sequential writes and memtable buffering, good compression, and range scans by time work with sorted SSTables.
+- What causes write amplification in a leveled LSM?
+  = Each piece of data is rewritten every time compaction merges it into the next level; with a size ratio of 10 between levels, a byte may be rewritten roughly 10 times per level it passes through.
+- When can an LSM's tail latency spike?
+  = When compaction falls behind the write rate: the number of files grows, reads check more files, and compaction I/O competes with foreground requests; some engines then throttle writes.
+## mistakes
+- Saying "B-trees are slow for writes" without the workload.
+  ! For an update-heavy workload with small working set in memory, a B-tree engine with group commit can match or beat an LSM, with steadier latency.
+- Ignoring fsync semantics in a benchmark.
+  ! A benchmark with fsync disabled shows 10× throughput that disappears in production where durability is required.
+## refs
+- DDIA 2e, Chapter 4: Storage and Retrieval (B-trees, comparing B-trees and LSM-trees) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch04.html | O'Reilly
+## tasks
+- [read 30] DDIA 2e, Chapter 4: B-trees and the comparison with LSM-trees | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch04.html | DDIA 2e
+- [lab 30] Measure write amplification
+  1. Add a counter of bytes written to disk in your TinyLSM (flushes plus compactions).
+  2. Insert 200,000 random keys with 100-byte values, compacting whenever there are 8 segments.
+  3. Report write amplification = disk bytes written / user bytes written. Repeat with compaction at 4 and 16 segments.
+  check: Three amplification numbers and one sentence on the trade-off with read cost.
+- [quiz 15] Answer "Check yourself" in writing
+
+=== 10 | sd-m2 | Indexes, and column storage for analytics
+goal: Explain secondary, clustered and covering indexes, and why analytics uses column-oriented storage.
+why: Picking the right index is the most common performance fix; knowing why warehouses are columnar explains the OLTP/OLAP split from Day 1.
+prereq: sd-d09-t1
+## objectives
+- Distinguish primary, secondary, clustered and covering indexes.
+- Explain multi-column (concatenated) indexes and the leftmost-prefix rule.
+- Explain column storage, compression (bitmap, run-length), and vectorized execution.
+## explain
+**Secondary indexes** map a non-key column to the rows that contain each value (values need not be unique, so either a list of row ids or a unique key made by appending the row id). A **clustered** index stores the row itself in the index order (InnoDB's primary key); a **heap file** stores rows separately and indexes point to them. A **covering** index includes extra columns so some queries are answered from the index alone. Every index speeds reads and slows writes, and costs space.
+
+**Multi-column indexes.** An index on `(last_name, first_name)` is sorted by last name, then first name, so it serves queries on `last_name` alone or both, but not on `first_name` alone (the leftmost-prefix rule). Multidimensional queries (latitude and longitude ranges) need different structures: R-trees, or space-filling curves such as geohash (used in the HLD track on Day 18).
+
+**Column storage.** An analytics query reads a few columns of billions of rows. Row storage would read every column of every row. Column storage keeps each column's values together in its own file, in the same row order, so a query reads only the columns it needs. Columns compress very well: a column with few distinct values becomes a bitmap per value, then run-length encoded. Queries on compressed bitmaps can use bitwise AND/OR directly.
+
+**Vectorized execution** processes a batch of column values in tight loops that fit CPU caches and use SIMD, rather than one row at a time through an interpreter. Sorting the table by a commonly filtered column further improves compression and lets queries skip whole blocks (zone maps with min/max per block).
+
+**Writes to column stores** are expensive in place, so they buffer in a row-oriented in-memory store and merge periodically, which is the LSM idea again.
+## questions
+- A query filters `WHERE country = 'IN' AND signup_date > '2026-01-01'` on a 500M-row table. What index would you try, and in which column order?
+  = A composite index on `(country, signup_date)`: equality column first, range column second, so the index narrows to one country and then scans a date range. Check selectivity; if most rows are one country, consider the date first or a partial index.
+- Why does `WHERE first_name = 'Ana'` not use an index on `(last_name, first_name)`?
+  = The index is sorted by last name first; rows with first name Ana are scattered across all last names, so the index offers no contiguous range to scan (except via a full index scan).
+- Why do column stores compress better than row stores?
+  = Values in one column share a type and often repeat (few distinct values, sorted runs), so dictionary, bitmap and run-length encodings shrink them greatly; rows mix types and values.
+- What is a covering index and what does it cost?
+  = An index that contains all columns a query needs, so the table is never read. It costs extra space and slower writes because more data is duplicated into the index.
+## mistakes
+- Adding an index for every slow query without checking write cost.
+  ! A table with 12 indexes ingesting 20k rows/s: each insert updates 12 structures and write latency triples.
+- Running analytical scans on a row store and concluding the hardware is too small.
+  ! A 2-column aggregation over a 100-column table reads 50× more data than a columnar warehouse would.
+## refs
+- DDIA 2e, Chapter 4: Storage and Retrieval (secondary indexes, column-oriented storage) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch04.html | O'Reilly
+- Use The Index, Luke (concatenated indexes) | https://use-the-index-luke.com/sql/where-clause/the-equals-operator/concatenated-keys | Markus Winand
+## tasks
+- [read 30] DDIA 2e, Chapter 4: other indexing structures and column-oriented storage | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch04.html | DDIA 2e
+- [lab 30] Row vs column on your laptop
+  1. With DuckDB (`pip install duckdb`), generate a 20M-row table with 30 columns.
+  2. Time `SELECT country, avg(amount) FROM t GROUP BY country` from a CSV file versus from a Parquet file.
+  3. In SQLite, create the same table with an index on `(country, signup_date)` and run `EXPLAIN QUERY PLAN` for three queries: both columns, `country` only, `signup_date` only.
+  check: Two timings with the ratio, and three query plans showing which use the index.
+- [read 10] Use The Index, Luke: concatenated keys | https://use-the-index-luke.com/sql/where-clause/the-equals-operator/concatenated-keys | Markus Winand
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 11 | sd-m2 | Encoding and schema evolution
+goal: Choose encodings that let old and new code read each other's data during rolling upgrades.
+why: Rolling deployments and long-lived data mean two versions of your code always coexist. Compatibility mistakes cause outages and data loss.
+prereq: sd-d10-t1
+related: hld-d04
+## objectives
+- Define backward and forward compatibility precisely.
+- Explain how Protocol Buffers and Avro encode data and handle field addition and removal.
+- List which schema changes are safe and which are not.
+## explain
+**Two directions.** *Backward compatibility*: new code can read data written by old code. *Forward compatibility*: old code can read data written by new code. During a rolling upgrade, both happen at once: some servers run the new version, some the old, and they share a database and messages.
+
+**Textual formats** (JSON, XML, CSV) are readable but ambiguous (numbers vs strings, large integers losing precision in JavaScript, no binary strings) and verbose. JSON Schema adds validation but compatibility rules are up to you.
+
+**Protocol Buffers** (and Thrift) use a schema with numbered fields. The encoding stores field *numbers*, not names. Rules: never reuse or change a field number; new fields must be optional (or have defaults) so old data without them still parses (backward); old code skips unknown field numbers (forward). Renaming a field is fine because names are not encoded.
+
+**Avro** stores no field numbers or names in the data at all; the reader needs the writer's schema to decode. The reader resolves the *writer's schema* against its own *reader's schema* by field name: fields only in the writer are ignored, fields only in the reader get their default. So you may add or remove only fields that have defaults. Avro suits dumping whole databases and data pipelines because schemas can be generated from tables, and files carry the writer's schema in a header.
+
+**The trap of decode-modify-encode.** Old code that reads a record containing a new field it does not know, modifies something, and writes it back must preserve the unknown field, or the new field is silently erased.
+## questions
+- You add a required field `currency` to a Protobuf message. What breaks during a rolling upgrade?
+  = New code reading records written by old code finds no `currency` and fails (or gets a misleading default), breaking backward compatibility. New fields must be optional or have defaults; enforce "required" in application validation instead.
+- Can you rename a field in Protobuf? In Avro?
+  = Protobuf: yes, names are not in the encoding, only numbers. Avro: resolution is by name, so you need an alias in the reader's schema; otherwise the renamed field looks like a removal plus an addition.
+- Old service version A reads a user record with new field `pronouns`, changes the email, writes it back. What must A do so `pronouns` survives?
+  = Preserve unknown fields when decoding and re-encode them (Protobuf does this by default in most runtimes); with a mapping to plain objects that drops unknowns, the field is erased.
+- Why does Avro suit exporting a database to a data lake?
+  = The writer's schema is generated from the table definitions and stored once in the file header; no per-field tags are needed, the data is compact, and readers resolve against their own schema when tables change.
+## mistakes
+- Reusing a deleted Protobuf field number for a new field.
+  ! Old data with field 5 = `int age` is decoded by new code as field 5 = `string nickname`, producing garbage or errors.
+- Treating JSON as schema-free across services.
+  ! A producer changes `price` from a number to a string "12.50"; consumers in another language silently compute zero.
+## refs
+- DDIA 2e, Chapter 5: Encoding and Evolution | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch05.html | O'Reilly
+- Protocol Buffers language guide (proto3), updating a message type | https://protobuf.dev/programming-guides/proto3/ | Google
+- Apache Avro specification: schema resolution | https://avro.apache.org/docs/ | Apache
+## tasks
+- [read 35] DDIA 2e, Chapter 5: formats for encoding data (JSON, Protobuf, Avro, schemas) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch05.html | DDIA 2e
+- [lab 30] Break and fix compatibility
+  1. With the `protobuf` package, define `User v1 {id=1, name=2}` and `User v2 {id=1, name=2, email=3}`.
+  2. Show v1 bytes parse in v2 (backward) and v2 bytes parse in v1 (forward), and that v1 re-serializing a v2 message keeps field 3.
+  3. Rename `name` to `full_name` in v2 and show it still interoperates; then reuse number 3 for a different type and show the failure.
+  check: Four short tests, one of them demonstrating the reuse failure.
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 12 | sd-m2 | Dataflow: databases, services, workflows and messages
+goal: Explain the four ways data flows between processes and the compatibility and failure questions each raises.
+why: Every arrow in an architecture diagram is one of these; each has different guarantees about delivery, ordering and evolution.
+prereq: sd-d11-t1
+related: hld-d04, hld-d12
+## objectives
+- Compare dataflow through databases, services (REST/RPC), durable workflows and asynchronous messages.
+- Explain why RPC is not like a local function call.
+- Explain at-least-once delivery and why handlers must be idempotent.
+## explain
+**Through databases.** One process writes, another reads later, possibly a newer or older version. Data outlives code ("data outlives code"), so old rows must stay readable for years; migrations rewrite data only when necessary.
+
+**Through services.** REST over HTTP or RPC frameworks (gRPC). A network call differs from a local call: it can time out without telling you whether it ran; retries can execute it twice; latency varies widely; arguments must be encoded; the two sides may be different languages and versions. Design APIs with idempotency keys for unsafe operations (HLD Day 4), timeouts, and versioning. Service discovery and load balancing decide which instance answers.
+
+**Durable execution and workflows.** Engines such as Temporal record each step of a multi-step process so that after a crash it resumes rather than restarts, and steps with side effects (charge a card) are not repeated. They need deterministic workflow code because replay must reproduce decisions.
+
+**Through asynchronous messages.** A sender puts a message on a broker; the broker delivers it later to one or more consumers. Benefits: buffering when consumers are slow or down, redelivery on crash, decoupling of sender and recipients, fan-out to many consumers. Most brokers guarantee **at-least-once** delivery, so consumers must make handling **idempotent** (store processed message ids, or make the effect naturally idempotent such as "set status = shipped"). Ordering is usually guaranteed only per partition or queue.
+
+**The actor model** applies messaging inside a program; distributed actor frameworks extend it across nodes, with the same compatibility questions as messages.
+## questions
+- A payment service call times out. Did the payment happen?
+  = Unknown: the request may have been lost, processed with the response lost, or still in flight. Retrying safely requires an idempotency key so the server can return the original result instead of charging twice.
+- Why must message handlers usually be idempotent?
+  = Brokers redeliver after consumer crashes or missed acknowledgements, so the same message can arrive more than once; handling it twice must not double the effect.
+- Give an example of an operation that is naturally idempotent and one that is not.
+  = Idempotent: "set order 42 status to SHIPPED", "PUT the document with this content". Not: "increment balance by 10", "append a row", "send an email".
+- What does a durable workflow engine give you over a cron job that calls services in sequence?
+  = It persists progress after each step, resumes after crashes without repeating completed side effects, handles retries and timeouts per step, and records history for debugging.
+## mistakes
+- Retrying a non-idempotent call on timeout.
+  ! The client retries "transfer $100" after a timeout; both attempts succeed and the customer is charged twice.
+- Assuming a queue preserves global order.
+  ! Messages for one order are spread across partitions by a random key; `OrderCancelled` is processed before `OrderCreated`.
+## refs
+- DDIA 2e, Chapter 5: Encoding and Evolution (modes of dataflow) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch05.html | O'Reilly
+## tasks
+- [read 35] DDIA 2e, Chapter 5: modes of dataflow | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch05.html | DDIA 2e
+- [exercise 25] Label every arrow
+  For an architecture you know (or the GraphRAG pipeline), label each arrow as database, service call, workflow step or message; for each, write what happens on a timeout or crash and whether the receiver is idempotent.
+  check: Every arrow has a failure behaviour written down; at least one non-idempotent receiver is identified with a fix.
+- [quiz 15] Answer "Check yourself" in writing
+
+=== 13 | sd-m2 | Checkpoint 2 and storage-engine lab
+goal: Consolidate Module 2 with a closed-book checkpoint and a finished, tested storage engine.
+why: Building it once makes the trade-offs concrete for the rest of the track.
+prereq: sd-d12-t1
+## objectives
+- Pass the Module 2 checkpoint closed-book.
+- Finish TinyLSM with a write-ahead log and crash-recovery test.
+## explain
+**Checkpoint 2** covers Days 6–12. Answer each question in writing before opening any model answer; self-mark strictly.
+
+**Lab: crash safety.** Add a write-ahead log to TinyLSM: append every `put` and `delete` to `wal.log` and fsync (or flush, for the lab) before updating the memtable; on start-up, replay `wal.log` into the memtable; after a successful flush, truncate it. Then test crash recovery by killing the process at random points (use a subprocess and `os.kill`) and checking that every acknowledged write is readable after restart.
+## questions
+- Explain how an LSM-tree handles a write, from client call to durable storage.
+  = Append to the write-ahead log (durable), insert into the memtable, acknowledge. When the memtable is full, write it as a sorted SSTable and discard its log. Background compaction later merges SSTables.
+- Name three amplification types and which engine usually has more of each.
+  = Write amplification (LSM often higher, from compaction; B-trees write whole pages), read amplification (LSM higher: several files), space amplification (LSM holds obsolete versions until compaction; B-trees have fragmentation). It depends on configuration and workload.
+- When does a document model beat a relational one?
+  = When data is tree-shaped, loaded and written as a whole by id, with few relationships across documents.
+- Which change is safe in Protobuf: adding optional field 7, removing optional field 3, changing field 2 from int32 to string?
+  = Adding optional 7 and removing optional 3 (never reuse 3) are safe; changing 2's type is not.
+- Define forward compatibility and say why rolling upgrades need it.
+  = Old code can read data written by new code. During a rolling upgrade, old instances still run and will read records and messages written by already-upgraded instances.
+- Why must message handlers be idempotent under at-least-once delivery?
+  = Messages can be delivered more than once after failures; idempotent handling makes duplicates harmless.
+- What does a Bloom filter answer, and what can it never say?
+  = "Definitely not present" or "possibly present". It can never say "definitely present".
+- Why does column storage make `SELECT avg(price) FROM sales` fast?
+  = It reads only the price column, which is compressed and contiguous, and can process it in vectorized batches.
+## refs
+- DDIA 2e, Chapter 4: Storage and Retrieval | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch04.html | O'Reilly
+## tasks
+- [checkpoint 35] Checkpoint 2, closed-book
+  Answer all eight questions in "Check yourself" before opening any model answer, then self-mark. Move study pages for anything missed to Revision.
+- [lab 40] Add a write-ahead log and test crash recovery
+  1. Implement the WAL as described in "Explanation".
+  2. Write a test that starts a writer subprocess, kills it after a random number of acknowledged writes, restarts, and checks all acknowledged keys.
+  3. Run the test 50 times.
+  check: 50 runs, zero lost acknowledged writes.

@@ -1,0 +1,266 @@
+@module hld-m5 | Module 5: Machine coding and final mocks | Classic machine-coding problems built end to end with tests, then a combined HLD + LLD mock and a final readout.
+@gate Two machine-coding problems finished inside 90 minutes with tests, and a final combined mock scored at least 3 on every rubric line.
+
+=== 32 | hld-m5 | Machine coding: parking lot
+goal: Build a parking lot with spot types, allocation strategies, tickets and fees.
+why: The most common LLD prompt; it exercises enums, strategy, value objects and concurrency.
+prereq: hld-d31-t1
+## objectives
+- Model levels, spots by type, vehicles, tickets and payments.
+- Make allocation a strategy and fees a policy.
+- Make park/unpark thread-safe.
+## explain
+**Spec.** Multiple levels; spot types (motorcycle, compact, large, EV with charger); vehicles fit spots of their size or larger; issue a ticket on entry; compute fee on exit by duration and vehicle type; display free spots per type per level; multiple entry gates concurrently.
+
+**Model.** `VehicleType` and `SpotType` enums with a fits relation; `Spot(id, level, type, occupied_by)`; `Ticket(id, plate, spot_id, entered_at)`; `ParkingLot` holds levels and an index of free spots per type (sets or heaps by distance to entrance).
+
+**Strategies.** `AllocationStrategy.choose(free_spots, vehicle)` (nearest to gate, lowest level first, smallest fitting type first). `FeePolicy.fee(ticket, exited_at)` (hourly by type, first 15 minutes free, daily cap).
+
+**Concurrency.** Two gates must not assign the same spot: hold a lock while choosing and marking a spot occupied (one lock per lot is fine at this scale; per-level locks if needed).
+
+**Extensions to show.** EV charging fee, reservations, observer for display boards.
+## code
+```python
+from enum import Enum
+from dataclasses import dataclass, field
+import threading, itertools
+
+class Size(Enum):
+    MOTO = 1; COMPACT = 2; LARGE = 3
+
+@dataclass
+class Spot:
+    id: str; level: int; size: Size; plate: str | None = None
+
+class NearestFirst:
+    def choose(self, spots, need: Size):
+        fits = [s for s in spots if s.plate is None and s.size.value >= need.value]
+        return min(fits, key=lambda s: (s.level, s.size.value), default=None)
+
+class Lot:
+    def __init__(self, spots, strategy):
+        self.spots, self.strategy, self.lock = spots, strategy, threading.Lock()
+        self.tickets, self.ids = {}, itertools.count(1)
+    def park(self, plate, size, now):
+        with self.lock:
+            s = self.strategy.choose(self.spots, size)
+            if not s: raise RuntimeError("full")
+            s.plate = plate
+            t = next(self.ids); self.tickets[t] = (s, now)
+            return t
+```
+## questions
+- Why make allocation a strategy?
+  = Allocation rules differ between lots and change over time; an interface lets you add or swap rules without changing `Lot`.
+- What must happen atomically in `park`?
+  = Choosing a free spot and marking it occupied; otherwise two gates can pick the same spot.
+## tasks
+- [code 75] Build it (90-minute timer, following the Day 30 routine)
+  Include fee policy, display of free counts, and a concurrency test with 16 threads parking until full.
+  check: Tests pass; no spot assigned twice; README lists strategies and their extension points.
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 33 | hld-m5 | Machine coding: elevator system
+goal: Model elevators as state machines and dispatch requests with a pluggable scheduling strategy.
+why: Tests state modelling, event-driven simulation and algorithm choice under ambiguity.
+prereq: hld-d32-t1
+## objectives
+- Model elevator state (idle, moving up/down, doors open) and requests (hall calls with direction, car calls).
+- Implement SCAN/LOOK-style servicing and a dispatcher strategy for multiple cars.
+- Simulate in discrete time steps and test.
+## explain
+**Spec.** N floors, M elevators; hall buttons (up/down) on each floor; floor buttons inside each car; capacity limit; minimize waiting time reasonably.
+
+**Model.** `Direction` enum; `Elevator(id, floor, direction, state, stops: set)`; `Dispatcher` assigns hall calls to cars; a `tick()` advances the simulation one step.
+
+**Servicing (LOOK).** A car keeps moving in its direction while there are stops ahead in that direction; then reverses if stops exist behind; otherwise idles. This avoids starvation and needless travel to the end floors (SCAN would go to the end).
+
+**Dispatch strategies.** Nearest idle car; nearest car already moving toward the floor in the same direction; least-loaded. Make it an interface; compare average wait in simulation.
+
+**Testing.** Deterministic scenarios (a single request; requests behind the car; simultaneous opposite requests) and a random load test measuring average and maximum wait.
+## questions
+- Why prefer LOOK over first-come-first-served?
+  = FCFS makes the car zigzag across the building; LOOK serves requests in the current direction first, cutting travel and wait time while still guaranteeing every request is eventually served.
+- How would you measure which dispatch strategy is better?
+  = Simulate identical random request streams and compare average and p95 wait times and total travel.
+## tasks
+- [code 75] Build it with a tick-based simulation, two dispatch strategies and a comparison of average wait
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 34 | hld-m5 | Machine coding: expense sharing (Splitwise)
+goal: Model groups, expenses with several split types, balances and debt simplification.
+why: Combines clean modelling with a real algorithm (minimizing transactions) and money arithmetic.
+prereq: hld-d33-t1
+## objectives
+- Support equal, exact-amount and percentage splits with validation.
+- Maintain balances and produce a simplified settlement.
+- Use integer cents to avoid floating-point errors.
+## explain
+**Spec.** Users, groups; add an expense paid by one user split among several (equal, exact, percent); show balances per user and who owes whom; simplify debts to fewer transfers; record settlements.
+
+**Model.** `Expense(id, payer, amount_cents, splits)`, `Split` subclasses or a `SplitStrategy` that converts input to per-user cents and validates (exact amounts sum to the total; percentages sum to 100; equal split distributes remainder cents deterministically). A ledger of net balances per user.
+
+**Simplification.** Compute each user's net balance (positive: is owed). Greedy: repeatedly match the largest creditor with the largest debtor, transfer the smaller of the two amounts, and update. This uses at most n − 1 transfers. Truly minimizing the number of transfers is NP-hard in general (it relates to partitioning into zero-sum subsets), so state that the greedy result is good but not always minimal.
+## code
+```python
+import heapq
+
+def simplify(balances: dict[str, int]):
+    cred = [(-v, u) for u, v in balances.items() if v > 0]
+    debt = [(v, u) for u, v in balances.items() if v < 0]
+    heapq.heapify(cred); heapq.heapify(debt)
+    out = []
+    while cred and debt:
+        c, cu = heapq.heappop(cred); d, du = heapq.heappop(debt)
+        amt = min(-c, -d)
+        out.append((du, cu, amt))
+        if -c > amt: heapq.heappush(cred, (c + amt, cu))
+        if -d > amt: heapq.heappush(debt, (d + amt, du))
+    return out
+```
+## questions
+- Why integer cents?
+  = Binary floating point cannot represent most decimal amounts exactly; sums drift (0.1 + 0.2 ≠ 0.3), and splits must add up exactly.
+- How do you split 100 cents three ways equally?
+  = 33, 33, 34: distribute the remainder one cent at a time in a deterministic order, so the parts sum to the total.
+- Is the greedy simplification always minimal in number of transfers?
+  = No; it is at most n − 1 transfers, but finding the true minimum is NP-hard in general.
+## tasks
+- [code 75] Build it with three split types, balances, simplification and tests (including rounding)
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 35 | hld-m5 | Machine coding: vending machine and ATM (state machines)
+goal: Implement devices as explicit state machines with safe transitions and refunds.
+why: The State pattern under pressure; graders check illegal transitions and money handling.
+prereq: hld-d34-t1
+## objectives
+- Design states, events and transitions as a table first, then code.
+- Handle cancellation, refunds, out-of-stock and change-making.
+## explain
+**Transition table first.** For the vending machine: states Idle, HasMoney, Dispensing, OutOfService; events insert_coin, select, cancel, dispense_done, refill. Write which events are legal in which state and the next state; everything else is rejected with a clear error. Then implement with the State pattern (Day 28) or a dictionary-driven state machine.
+
+**Money.** Track credit in cents; on cancel, return credit; on purchase, compute change with the available coin inventory (greedy works for canonical coin systems like 1/5/10/25 but not for arbitrary denominations, where you need a DP; refuse the sale if exact change is impossible).
+
+**ATM variant.** States: Idle → CardInserted → Authenticated → Transaction → Dispensing → Idle; per-session limits; the bank call is external and may fail or time out (a timeout must not dispense or debit twice: debit first with an idempotency key, then dispense, and reverse on dispense failure).
+## questions
+- Why is greedy change-making wrong for coins {1, 3, 4} and amount 6?
+  = Greedy gives 4 + 1 + 1 (three coins); optimal is 3 + 3 (two coins). Non-canonical systems need dynamic programming.
+- In the ATM, debit then dispense, or dispense then debit? Why?
+  = Debit first (idempotently), then dispense, and issue a reversal if dispensing fails; dispensing first risks giving cash with no debit if the bank call fails.
+## tasks
+- [code 70] Build the vending machine with a transition table, change-making with limited coin inventory, and tests for illegal transitions
+- [code 15] Sketch the ATM states and the debit/dispense failure handling as a short note
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 36 | hld-m5 | Machine coding: in-memory key-value store with TTL and transactions
+goal: Build a small database-like store: get/set/delete, TTL, nested transactions with rollback.
+why: Tests data-structure choice, undo logs and clean API design, and links directly to the System Design track.
+prereq: hld-d35-t1
+related: sd-d22, sd-d08
+## objectives
+- Implement BEGIN/COMMIT/ROLLBACK with nesting using undo logs or layered dictionaries.
+- Implement TTL with lazy expiry plus a heap for active expiry.
+- Add `count(value)` in O(1).
+## explain
+**API.** `set(k, v, ttl=None)`, `get(k)`, `delete(k)`, `count(v)`, `begin()`, `rollback()`, `commit()`.
+
+**Transactions.** Keep a stack of undo logs: on each write inside a transaction, record the previous value (or absence) of the key in the top log, once per key per level. `rollback` replays the top log in reverse and pops it; `commit` merges all logs (or clears them for a single committed state). Nested transactions roll back only the innermost. Alternative: a stack of overlay dictionaries where reads check top to bottom.
+
+**TTL.** Store `expires_at` per key; `get` treats expired keys as absent and deletes them (lazy). A min-heap of (expires_at, key) lets a background sweep remove expired keys without scanning everything; entries for keys overwritten later are skipped by checking the current expiry.
+
+**Counts.** Maintain `value → count`; update on every set and delete (including during rollback).
+## questions
+- How does rollback work with undo logs?
+  = Each transaction level records the prior value of each key it changes; rollback restores those values (deleting keys that did not exist) and pops the level.
+- Why combine lazy expiry with a heap sweep?
+  = Lazy expiry alone keeps expired keys in memory until read; the heap lets a periodic sweep find the soonest-expiring keys cheaply.
+## tasks
+- [code 75] Build it with tests for nested rollback, commit, TTL expiry and counts after rollback
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 37 | hld-m5 | Machine coding: movie ticket booking with seat locks
+goal: Build seat selection with temporary holds and confirmation, safe under concurrent users.
+why: The LLD counterpart of the HLD ticketing day: the same invariants inside one process.
+prereq: hld-d36-t1
+related: hld-d20
+## objectives
+- Model theatres, screens, shows, seats and bookings.
+- Implement holds with expiry and confirm/cancel, thread-safe.
+- Add a pricing strategy by seat category and show time.
+## explain
+**Model.** `Show(id, screen, start)`, `Seat(row, number, category)`, `ShowSeat(show_id, seat, status, hold_owner, hold_expires_at)`; `BookingService` with `hold(user, show, seats)`, `confirm(user, hold_id, payment)`, `release_expired(now)`.
+
+**Concurrency.** Per-show lock (simplest) or per-seat locks acquired in a sorted order to avoid deadlock; all-or-nothing holds for multi-seat selections (validate all seats free, then mark all).
+
+**Pricing.** `PricingStrategy.price(show, seat)`; implementations for weekday/weekend and category multipliers.
+## questions
+- Why acquire per-seat locks in sorted order?
+  = Two users selecting overlapping seats in different orders could each hold one lock and wait for the other (deadlock); a fixed order prevents the cycle.
+- What happens when a hold expires during payment?
+  = Confirmation checks the hold is still valid and owned; if not, it fails and the payment is refunded (or holds are extended while a payment is in flight).
+## tasks
+- [code 75] Build it with a concurrency test of 50 users competing for 20 seats and an expiry test
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 38 | hld-m5 | Machine coding: chess (rules through polymorphism)
+goal: Model a rule-heavy game cleanly: pieces, moves, validation and game state.
+why: Tests polymorphism, separation of rules from board state, and handling special cases without spaghetti.
+prereq: hld-d37-t1
+## objectives
+- Model board, pieces and moves; generate legal moves per piece type.
+- Detect check, checkmate and stalemate; handle castling, en passant and promotion as special moves.
+- Keep a move history to support undo.
+## explain
+**Model.** `Board` (8×8 array or dict of squares), `Piece` subclasses each with `pseudo_moves(board, square)`; `Move(from, to, piece, captured, special)`; `Game` with turn, history and status.
+
+**Legal moves.** Generate pseudo-legal moves per piece, then filter those that leave your own king in check (make the move, test attack, undo). Special moves: castling (king and rook unmoved, squares empty and not attacked), en passant (depends on the previous move), promotion (pawn reaching last rank).
+
+**Design points.** Keep rules out of `Board` (it only stores pieces); use the Command pattern for moves to support undo; the game status is derived (no legal moves + in check → checkmate; no legal moves, not in check → stalemate).
+## questions
+- Why filter pseudo-legal moves by "does my king end in check"?
+  = Piece movement rules alone ignore pins and checks; simulating the move and testing whether your king is attacked is the general way to enforce legality.
+- Where should en passant's "previous move" knowledge live?
+  = In the game's move history (or game state), not in the pawn, because it depends on the opponent's last move.
+## tasks
+- [code 75] Build legal-move generation for all pieces with check detection and tests (perft counts for depth 1–3 from the start position: 20, 400, 8,902)
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 39 | hld-m5 | Final mock: one HLD and one LLD
+goal: Run a full HLD mock (45 minutes) and a full LLD round (90 minutes) on unseen prompts.
+why: The real test of the track: both rounds back to back, alone, timed.
+prereq: hld-d38-t1
+related: sd-d39
+## objectives
+- HLD: "Design Google Docs-style collaborative editing for documents of up to 100 pages and 50 simultaneous editors."
+- LLD: "Build a library management system with members, copies, loans, reservations queue, fines policy and notifications when a reserved book returns."
+- Score both with the rubrics.
+## explain
+**HLD reference points** (read after your attempt): operational transformation or CRDT for concurrent edits (SD Day 16); a session server per document holding the in-memory state and ordering operations; WebSockets; periodic snapshots plus an operation log in storage; presence and cursors as ephemeral state; offline edits merged on reconnect; access control; version history from the log.
+
+**LLD reference points:** entities from Day 25; `FinePolicy` strategy; reservations as a per-book FIFO queue; observer to notify the next reserver when a copy returns; holds that expire if not picked up.
+## tasks
+- [checkpoint 45] HLD mock: collaborative editor, 45 minutes, no notes
+- [checkpoint 90] LLD round: library system, 90 minutes, running code with tests
+- [review 20] Score both with the rubrics in a note on this page
+
+=== 40 | hld-m5 | Final readout
+goal: Assess the whole track, write your design playbook, and decide what to practise next.
+why: A written playbook is what you reread before real interviews.
+prereq: hld-d39-t1
+## objectives
+- Compare rubric scores across the three mocks.
+- Write a one-page HLD playbook and a one-page LLD playbook in your own words.
+## questions
+- What are the six steps of the HLD method?
+  = Requirements, estimates, API, data model, high-level design, deep dives and trade-offs (with a closing summary of bottlenecks and scaling).
+- Name three questions you always ask in the requirements step.
+  = For example: read/write ratio and scale; latency and availability targets; consistency and staleness tolerance (also data size, durability, compliance).
+- Which patterns did you use most in machine coding, and where?
+  = A personal answer: list each pattern with the problem where you used it (for example Strategy for parking allocation and pricing, State for vending machine, Command for undo).
+- Name the three failure modes you now check in every design.
+  = A personal answer; strong ones include retries without idempotency, hot keys or partitions, and cache or dependency failure cascading to the database.
+## tasks
+- [review 40] Write your two playbooks as notes on this page
+  check: Two one-page notes in your own words, each with a checklist you would use in an interview.
+- [quiz 15] Answer "Check yourself" in writing
+- [review 15] Move the three weakest case studies to Revision with a review date you choose

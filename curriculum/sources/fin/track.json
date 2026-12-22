@@ -1,3 +1,12 @@
-{"name": "Finance & Quant", "short": "FIN", "color": "#b8452f", "icon": "FIN", "origin": "adapted",
+{
+ "name": "Finance & Quant",
+ "short": "FIN",
+ "color": "#b8452f",
+ "icon": "FIN",
+ "origin": "adapted",
  "description": "Six months (26 weeks) from the finance and quant journal: your own money first (Stages 0–1), then investing basics (Stage 2), with probability, linear algebra, SQL and Python running alongside toward quant work.",
- "nominal": {"weeklyHours": 8, "note": "The journal's pace: about 8 hours a week."}}
+ "nominal": {
+  "weeklyHours": 6.5,
+  "note": "About 6–7 hours of required work a week. The journal planned 8 hours (and your diagnostic said about 10 are available); the rest is for review, extra practice and reading ahead, at your choice."
+ }
+}

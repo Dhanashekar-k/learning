@@ -1,0 +1,282 @@
+@module sd-m1 | Module 1: Vocabulary and trade-offs | DDIA 2e chapters 1–2. The words every later design argument uses: workloads, latency percentiles, faults, load, scaling, evolvability.
+@gate You can compute p99 from raw latencies, explain tail-latency amplification with the formula, and estimate a service's QPS and storage from a one-line product description.
+
+=== 1 | sd-m1 | Trade-offs, not best practices
+goal: Read a system as a set of trade-offs: operational vs analytical work, cloud vs self-hosted, one node vs many.
+why: Every later chapter answers "it depends" with a specific dependency. Interviewers listen for whether you name the dependency or recite a stack.
+related: hld-d01
+## objectives
+- Tell an operational (OLTP) workload from an analytical (OLAP) one by its access pattern, not its product name.
+- Explain what a system of record is and what derived data is, with one example of each.
+- List three reasons to distribute a system and three costs of doing so.
+## explain
+A **data-intensive** application is one where the hard part is the data: how much there is, how fast it changes, and how complex it is. Compute-intensive systems are different problems (scheduling GPUs, numerical methods). This track is about the first kind.
+
+**Two workload shapes.** Operational systems serve users: look up one customer's orders, update one cart, insert one payment. Each request touches a handful of records found by key, latency matters, and many requests run at once. Analytical systems serve questions: total revenue by region last quarter, cohort retention. Each query scans millions of rows but reads only a few columns, latency of seconds is fine, and the users are analysts or pipelines. The two shapes want opposite storage layouts (row-oriented vs column-oriented, Day 10), so companies run them separately and copy data from one to the other (an ETL or ELT pipeline into a warehouse or lakehouse).
+
+**System of record vs derived data.** The system of record holds the authoritative copy: if it disagrees with anything else, it wins. Derived data is computed from it and can be rebuilt: caches, search indexes, materialized views, recommendation features, the warehouse. Naming which store is which tells you what must be backed up, what may be stale, and what happens when the two disagree. Module 5 builds on this distinction.
+
+**Cloud vs self-hosted.** Managed services trade money and control for less operational work. The 2nd edition stresses a shift: cloud-native systems separate *storage* (object stores like S3, durable and cheap) from *compute* (stateless nodes that can be added or removed). That changes old assumptions such as "a database node owns its disk".
+
+**Distributed vs single node.** Reasons to distribute: data or load exceeds one machine, fault tolerance (one machine will fail), latency for users far apart, and legal limits on where data lives. Costs: network faults, partial failure, clock problems, harder debugging, and consistency questions that a single node never had. A single modern server handles more than most people assume; "do we need to distribute at all?" is a legitimate first question.
+
+**The habit to build.** For any component in a design, be able to say: what workload shape it serves, whether it is a system of record or derived, and what you give up by the choice.
+## questions
+- A product team wants a dashboard of daily active users by country, refreshed hourly, computed directly on the production Postgres primary. What problem do you raise?
+  = The query is analytical (large scans and aggregations) running on an operational database. It competes with user requests for CPU, memory and I/O and can raise their tail latency. Run it on a replica or, better, a warehouse fed by the primary; hourly freshness makes that easy.
+- Name the system of record and two derived datasets in an online shop.
+  = System of record: the orders and inventory database. Derived: the product search index, the recommendations model's features, the warehouse tables, a cache of product pages. All of them can be rebuilt from the system of record.
+- Give one reason a system with modest data volume might still be distributed.
+  = Fault tolerance (keep serving when a machine dies), latency for users on several continents, or data-residency law requiring copies in specific regions.
+- Why does separating storage from compute matter for scaling?
+  = Compute nodes become stateless, so you can add or remove them quickly without copying data, and storage scales and stays durable independently in the object store. The cost is that every read may cross the network, so caching becomes important.
+## mistakes
+- Treating "use microservices and Kafka" as an answer rather than a choice with costs.
+  ! A 3-person team with 10k users adopts six services and a message broker; most incidents are now network and deployment problems that a single service with one database would not have had.
+- Assuming derived data is always consistent with the system of record.
+  ! A search index updated asynchronously shows a product that was deleted a minute ago.
+## refs
+- DDIA 2e, Chapter 1: Trade-Offs in Data Systems Architecture | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch01.html | O'Reilly
+- Fallacies of distributed computing | https://en.wikipedia.org/wiki/Fallacies_of_distributed_computing | Wikipedia
+## tasks
+- [read 40] DDIA 2e, Chapter 1 (whole chapter) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch01.html | DDIA 2e
+  Read for the vocabulary: operational vs analytical, systems of record vs derived data, cloud vs self-hosted, distributed vs single-node. Note any term you could not explain to a colleague.
+- [exercise 20] Classify five systems you have used
+  For five systems from your own work (for example your GraphRAG pipeline, Neo4j, an S3 bucket, a Postgres database, a dashboard), write one line each: workload shape, system of record or derived, and one thing it gives up.
+  check: Five lines, each naming a concrete cost, not "it's scalable".
+- [quiz 15] Answer "Check yourself" in writing, then compare with the model answers
+## checklist
+- I can explain OLTP vs OLAP by access pattern
+- I can name the system of record in a design I know
+
+=== 2 | sd-m1 | Nonfunctional requirements: latency is a distribution
+goal: Describe performance with percentiles and explain why the slowest requests dominate at scale.
+why: "Make it fast" is not a requirement. "p99 under 200 ms at 5k requests per second" is, and it decides the design.
+prereq: sd-d01-t1
+related: hld-d01, hld-d02
+## objectives
+- Compute p50, p95 and p99 from a list of measurements, and say why the mean misleads.
+- Derive tail-latency amplification for a request that fans out to n backends.
+- Distinguish latency from response time, and throughput from latency.
+- Write an SLO in the form the SRE book uses.
+## explain
+**Response time vs latency.** Response time is what the client sees: network there and back, queueing, and service time. Latency, strictly, is time spent waiting to be handled. People use the words loosely; be precise when it matters, because queueing delay is often the part that explodes under load.
+
+**Use percentiles.** Sort the response times; the median (p50) is the middle one, p99 the one 99% of requests beat. The mean hides the shape: a few 5-second requests barely move the mean but are the experience of real users, often your most valuable ones (they have the most data). Report p50, p95, p99, p999 together.
+
+**Queueing makes the tail.** A server that is 50% busy rarely makes you wait; one that is 90% busy often does. Waiting time grows sharply as utilization approaches 1, which is why the tail degrades long before average CPU looks alarming. Little's law ties the quantities together (see the maths).
+
+**Tail-latency amplification.** If serving one user request calls n backends in parallel and waits for all of them, the user request is slow whenever *any* backend is slow. Even when each backend is slow only 1% of the time, a 100-way fan-out is slow most of the time. This is why large systems use hedged requests (send a duplicate after a delay), timeouts with partial results, and tight control of backend tails.
+
+**SLIs, SLOs, SLAs.** An SLI is a measured quantity (fraction of requests under 300 ms). An SLO is the target for it over a window (99.9% of requests under 300 ms over 28 days). An SLA is a contract with consequences. Keep the SLO strict enough to matter and loose enough that the error budget (the allowed failures) can be spent on shipping changes.
+
+**Other nonfunctional requirements** in the chapter: reliability (next day), scalability (Day 4), maintainability (Day 5), and the 2nd edition's addition of thinking about cost and about compliance as requirements too.
+## math
+**Percentile.** For sorted samples \(x_{(1)} \le \dots \le x_{(N)}\), a simple estimator of the \(p\)-th percentile is \(x_{(\lceil pN \rceil)}\).
+
+**Tail amplification.** If each of \(n\) independent backends is slow with probability \(q\), the request that needs all of them is slow with probability
+$$P(\text{slow}) = 1 - (1-q)^n.$$
+With \(q = 0.01\): \(n=1 \Rightarrow 1\%\), \(n=10 \Rightarrow 9.6\%\), \(n=100 \Rightarrow 63.4\%\).
+
+**Little's law.** In a stable system, average number in the system \(L\) = arrival rate \(\lambda\) × average time in the system \(W\): \(L = \lambda W\). At 2,000 requests/s and 50 ms each, about 100 requests are in flight; that sets thread-pool and connection-pool sizes.
+
+**M/M/1 intuition.** For a single server with utilization \(\rho\), mean time in system is \(\frac{1}{\mu - \lambda} = \frac{1/\mu}{1-\rho}\): at \(\rho = 0.5\) it is 2× the service time, at \(\rho = 0.9\) it is 10×.
+## code
+```python
+import random, math
+random.seed(0)
+
+def percentile(xs, p):
+    s = sorted(xs)
+    return s[max(0, math.ceil(p * len(s)) - 1)]
+
+# one backend: 99% fast (~20 ms), 1% slow (~400 ms)
+def backend():
+    return random.gauss(20, 3) if random.random() > 0.01 else random.gauss(400, 50)
+
+def request(fanout):
+    return max(backend() for _ in range(fanout))   # wait for all
+
+for n in (1, 10, 100):
+    lat = [request(n) for _ in range(20_000)]
+    print(n, round(percentile(lat, .5)), round(percentile(lat, .99)), round(sum(lat) / len(lat)))
+```
+## questions
+- Your service's mean latency is 40 ms and p99 is 1.2 s. Which number do you put in the SLO and why?
+  = A percentile, usually p99 (and often p50 too). The mean hides that 1 in 100 requests takes over a second; users who hit it, and requests that fan out, experience the tail, not the mean.
+- A page calls 30 services in parallel; each has p99 = 100 ms. Roughly what fraction of page loads wait at least 100 ms on some backend?
+  = \(1 - 0.99^{30} \approx 26\%\). Over a quarter of page loads see at least one backend's p99 latency.
+- Using Little's law: 500 requests/s, each holding a database connection for 80 ms. How many connections are busy on average?
+  = \(L = \lambda W = 500 \times 0.08 = 40\). Size the pool with headroom above 40 for bursts and the tail.
+- Why can a server at 85% CPU have terrible p99 while the mean looks fine?
+  = Queueing delay grows like \(1/(1-\rho)\); near saturation, bursts queue up and the waiting requests form the tail. The mean is dominated by the many fast requests.
+- Write an SLO for a checkout API.
+  = For example: "99.9% of checkout requests over a rolling 28 days complete successfully in under 500 ms, measured at the load balancer." It names the SLI, threshold, target, window and measurement point.
+## mistakes
+- Averaging percentiles across servers or minutes.
+  ! Two servers with p99 of 100 ms and 900 ms do not have a combined p99 of 500 ms; combine the underlying histograms instead.
+- Measuring latency only on the server and ignoring client-side queueing.
+  ! The server reports 30 ms but the client's connection pool is exhausted, so users wait 2 s before the request is even sent.
+## refs
+- DDIA 2e, Chapter 2: Defining Nonfunctional Requirements | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch02.html | O'Reilly
+- Service Level Objectives (Google SRE book, chapter 4) | https://sre.google/sre-book/service-level-objectives/ | Google
+## tasks
+- [read 30] DDIA 2e, Chapter 2: the sections on describing performance, percentiles and response time | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch02.html | DDIA 2e
+- [lab 30] Measure tail amplification yourself
+  1. Run the code in "Code" and record p50, p99 and mean for fan-out 1, 10 and 100.
+  2. Compare the measured slow fraction with \(1-(1-q)^n\).
+  3. Add a hedged request: if a backend has not answered by 50 ms, send a second copy and take the faster. Measure p99 again.
+  check: A table of the three fan-outs before and after hedging, and one sentence on what hedging costs (extra load).
+- [read 10] SRE book: Service Level Objectives (skim the first half) | https://sre.google/sre-book/service-level-objectives/ | Google SRE
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 3 | sd-m1 | Reliability: faults are normal, failures are not
+goal: Separate faults from failures and estimate how redundancy changes availability.
+why: Designs are judged by what happens when parts break. You need the arithmetic and the categories.
+prereq: sd-d02-t1
+related: hld-d01
+## objectives
+- Define fault, failure and fault tolerance.
+- Compute the availability of components in series and in parallel.
+- Give an example each of a hardware, software and human fault and how systems tolerate it.
+## explain
+A **fault** is one component deviating from its spec (a disk dies, a process crashes, a config is wrong). A **failure** is the whole system not providing its service. Fault tolerance is preventing faults from becoming failures. You cannot prevent all faults, so you design for them; some teams inject them deliberately (chaos engineering) so the tolerance code is exercised before a real outage.
+
+**Hardware faults** are mostly independent and random: disks, power supplies, whole machines, a rack's switch. Redundancy handles them, and at cloud scale whole instances disappear routinely, so software must cope with losing a node, not just a disk.
+
+**Software faults** are correlated: the same bug hits every node at once (a leap-second bug, a poison message that crashes every consumer, a runaway retry storm). Redundancy alone does not help when all copies run the same code. Defences: careful assumptions, process isolation, crash-and-restart, measuring and alerting on invariants, staged rollouts.
+
+**Human faults** cause a large share of outages, mostly through configuration and deploys. Defences: well-designed interfaces, sandboxes, fast and easy rollback, gradual rollouts, good monitoring, and blameless postmortems that change systems instead of blaming people.
+
+**Availability arithmetic.** Components in series (all must work) multiply availabilities, so chains get worse. Components in parallel (any one suffices) multiply *unavailabilities*, so redundancy gets better fast, as long as failures are independent. Correlation (same rack, same region, same bug) is what breaks the parallel formula in practice.
+## math
+Series of \(n\) components each with availability \(a_i\): \(A = \prod_i a_i\). Five services at 99.9% in a chain: \(0.999^5 \approx 99.5\%\).
+
+Parallel replicas, any one sufficient, independent: \(A = 1 - \prod_i (1 - a_i)\). Two replicas at 99%: \(1 - 0.01^2 = 99.99\%\).
+
+Downtime budget: 99.9% allows about \(0.001 \times 365 \times 24 \approx 8.8\) hours a year; 99.99% about 53 minutes.
+
+Expected disk failures per day in a fleet: with \(N\) disks and mean time to failure \(M\) hours, roughly \(24N/M\). With 10,000 disks and an MTTF of 1,000,000 hours that is about 0.24 a day, one every four days.
+## questions
+- A request passes through a load balancer (99.99%), an API service (99.9%) and a database (99.95%). What is the end-to-end availability, ignoring retries?
+  = \(0.9999 \times 0.999 \times 0.9995 \approx 0.9984\), about 99.84%.
+- You add a second identical database replica with automatic failover. Why might real availability not reach the parallel formula's value?
+  = Failures are correlated (same software bug, same region outage, same bad config push), failover itself can fail or take time, and the two replicas may share dependencies (network, power).
+- Which fault class is a retry storm after a brief outage, and what limits it?
+  = A software fault (correlated across clients). Exponential backoff with jitter, retry budgets, and load shedding on the server.
+- Why are blameless postmortems a reliability technique rather than a culture nicety?
+  = People hide information when they fear blame; without accurate timelines you cannot find the systemic causes (missing guardrails, confusing tools) that will cause the next incident.
+## mistakes
+- Using the parallel availability formula for replicas in the same failure domain.
+  ! Two replicas in one rack: the top-of-rack switch fails and both are gone, so availability is the switch's, not \(1-(1-a)^2\).
+- Counting a fault-tolerant component as tolerant when its failover has never been tested.
+  ! The standby database exists, but its replication broke three weeks ago and nobody was alerted; failover promotes stale data.
+## refs
+- DDIA 2e, Chapter 2: Defining Nonfunctional Requirements (reliability and fault tolerance) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch02.html | O'Reilly
+- Postmortem culture (Google SRE book, chapter 15) | https://sre.google/sre-book/postmortem-culture/ | Google
+## tasks
+- [read 30] DDIA 2e, Chapter 2: reliability and fault tolerance sections | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch02.html | DDIA 2e
+- [exercise 25] Availability of a design you know
+  1. Draw the request path of one system you built (boxes and arrows).
+  2. Assign a plausible availability to each box and compute end-to-end availability.
+  3. Mark which boxes share a failure domain, and say which single change would raise availability most.
+  check: A number, the arithmetic, and one change justified by the arithmetic.
+- [read 10] SRE book: Postmortem culture (first sections) | https://sre.google/sre-book/postmortem-culture/ | Google SRE
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 4 | sd-m1 | Scalability: describe the load first
+goal: Describe load with the right parameters and estimate capacity before choosing an architecture.
+why: Scaling decisions follow from numbers. Estimating them in two minutes is a core interview and engineering skill.
+prereq: sd-d03-t1
+related: hld-d02, hld-d10
+## objectives
+- Pick the load parameters that matter for a given system (requests/s, read/write ratio, fan-out, data size, active users).
+- Estimate QPS, storage and bandwidth from a one-line product description.
+- Explain vertical scaling, horizontal scaling (shared-nothing) and why stateless services scale more easily than stateful ones.
+## explain
+**Scalability is not a property you have; it is a question you answer:** "if load grows in this particular way, what are our options?" So first describe load with the parameters that drive cost. For a social feed, the classic example is not posts per second but *fan-out*: how many followers each post must reach, and whether you do that work at write time or read time (the HLD track works this through on Day 10).
+
+**Describing performance under load.** Two framings: keep resources fixed and see how performance degrades as load rises; or keep performance fixed and see how many more resources you need. Linear scalability (twice the machines, twice the load at the same latency) is the goal and is rarely free.
+
+**Vertical vs horizontal.** Vertical scaling (a bigger machine) is simple and keeps everything on one node; its limits are cost growth and a hard ceiling. Horizontal scaling (shared-nothing: many machines each with its own CPU, memory and disk) has no hard ceiling but brings distribution problems. Stateless services (web servers that keep nothing between requests) scale horizontally almost trivially behind a load balancer; stateful ones (databases) need replication and sharding (Module 3).
+
+**Back-of-the-envelope numbers.** Memorize orders of magnitude, not exact values: main memory reference ~100 ns; read 1 MB sequentially from memory ~tens of µs; SSD random read ~100 µs; round trip within a datacenter ~0.5 ms; read 1 MB from SSD ~1 ms; disk seek ~10 ms; round trip across a continent ~70–150 ms. A day has ~86,400 s, so "per day" divided by \(10^5\) gives per second.
+## math
+**QPS from daily actives.** \(\text{QPS}_{avg} = \frac{\text{DAU} \times \text{requests per user per day}}{86\,400}\). Peak is often 2–5× average.
+
+Example: 50M DAU, 20 reads and 2 writes per user per day: reads \(\approx 50\times10^6 \times 20 / 86\,400 \approx 11.6\text{k}/s\), writes \(\approx 1.2\text{k}/s\); peak reads maybe 30–50k/s.
+
+**Storage.** \(\text{bytes/day} = \text{writes/day} \times \text{bytes per write}\). \(10^8\) writes/day × 1 KB = 100 GB/day ≈ 36 TB/year before replication (×3 replicas ≈ 110 TB).
+
+**Bandwidth.** \(\text{QPS} \times \text{response size}\): 30k/s × 50 KB = 1.5 GB/s outbound at peak.
+## questions
+- A photo app has 10M DAU; each user views 100 photos a day (average 300 KB) and uploads 0.5. Estimate peak view QPS (peak = 3× average) and outbound bandwidth.
+  = Average views: \(10^7 \times 100 / 86\,400 \approx 11.6\text{k}/s\); peak ≈ 35k/s. Bandwidth ≈ \(35\text{k} \times 300\text{ KB} \approx 10.5\text{ GB/s}\), which is why photos go through a CDN.
+- Why does a stateless web tier scale more easily than a database?
+  = Any request can go to any instance, so adding instances behind a load balancer adds capacity directly. A database holds state that must be copied (replication) or divided (sharding), and coordination between nodes limits gains.
+- Your service handles 2k requests/s on one large machine at 40% CPU. Name two reasons to stay vertical a while longer.
+  = It is far simpler to operate and reason about (no distributed consistency), and there is headroom: the bottleneck is not near. Also cheaper engineering time; you can plan the horizontal move before it is urgent.
+- What load parameter matters most for a chat app's message delivery, and why?
+  = Messages per second times recipients per message (group size, fan-out) and number of concurrent connections; fan-out determines delivery work, connections determine memory and server count.
+## mistakes
+- Estimating with exact numbers and losing the order of magnitude.
+  ! Spending a minute computing 86,400 precisely and then forgetting replication triples the storage.
+- Designing for average load only.
+  ! A ticket sale has 100× the average traffic in the first minute; the system sized for the average falls over.
+## refs
+- DDIA 2e, Chapter 2: Defining Nonfunctional Requirements (scalability) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch02.html | O'Reilly
+- Latency numbers every programmer should know | https://gist.github.com/jboner/2841832 | Jonas Bonér (after Jeff Dean)
+## tasks
+- [read 30] DDIA 2e, Chapter 2: scalability sections | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch02.html | DDIA 2e
+- [exercise 30] Five estimates in ten minutes each
+  1. Estimate peak QPS, daily storage and peak bandwidth for: a URL shortener (100M new links/month), a chat app (20M DAU, 40 messages/user/day), a video site (5M DAU, 30 min/day at 2 Mbps), a metrics system (100k hosts, 200 metrics every 10 s), and a ride app (1M active drivers sending GPS every 4 s).
+  2. Write your assumptions on one line before each calculation.
+  check: Each estimate has assumptions, an average, a peak and a storage-per-year figure with replication.
+- [quiz 15] Answer "Check yourself" in writing
+
+=== 5 | sd-m1 | Maintainability, and checkpoint 1
+goal: Explain operability, simplicity and evolvability, then test Module 1 closed-book.
+why: Most of a system's cost comes after launch. Interviewers probe whether you design for the people who run and change it.
+prereq: sd-d04-t1
+## objectives
+- Name what makes a system operable, simple and evolvable, with one concrete practice each.
+- Distinguish essential from accidental complexity.
+- Pass the Module 1 checkpoint (questions in "Check yourself", closed-book).
+## explain
+**Operability:** make life easy for operations. Good monitoring and visibility into runtime behaviour, automation support, no dependence on single machines, documentation of the operational model, sensible defaults with the ability to override, and predictable behaviour.
+
+**Simplicity:** manage complexity. Moseley and Marks distinguish *essential* complexity (inherent in the problem) from *accidental* complexity (from the implementation). Good abstractions remove accidental complexity: SQL hides storage layout, a high-level queue API hides retries. Bad abstractions leak at exactly the moment you need them.
+
+**Evolvability:** make change easy. Requirements change constantly. Simple systems with good tests, reversible deployments and data formats that tolerate old and new readers (Day 11) are cheaper to change. A recurring theme of the book: irreversible decisions deserve the most care.
+
+**Checkpoint 1.** Answer every question below without notes, in writing, before opening any model answer. Then self-mark: "Got it" only if your answer contains the key reasoning, not just the right word.
+## questions
+- Define fault vs failure and give an example where a fault does not cause a failure.
+  = A fault is a component deviating from spec; a failure is the system as a whole not providing service. A disk dies (fault) but RAID or a replica serves the data, so users see no failure.
+- Why is p99 often more important to a business than the mean?
+  = The slowest requests often belong to the most valuable users (most data, most activity), they dominate experience in fan-out requests, and the mean hides them.
+- Compute \(1-(0.995)^{40}\) approximately and say what it means for a 40-way fan-out where each backend is slow 0.5% of the time.
+  = About 18%: nearly one request in five waits on at least one slow backend.
+- What is Little's law, and how would you use it to size a thread pool?
+  = \(L = \lambda W\): requests in flight = arrival rate × time in system. Multiply the expected request rate by the per-request time to get average concurrency, then add headroom for bursts and tail latency.
+- Two independent replicas each 99.5% available, either suffices: availability? What breaks this in practice?
+  = \(1 - 0.005^2 = 99.9975\%\). Correlated failures (shared rack, region, software bug, bad config) and untested failover.
+- Estimate writes/s and storage/year for a service storing 2 KB per event at 300M events/day, with 3 replicas.
+  = \(3\times10^8/86\,400 \approx 3.5\text{k}\) writes/s; \(3\times10^8 \times 2\text{ KB} = 600\text{ GB/day} \approx 219\text{ TB/year}\), ×3 ≈ 660 TB with replication.
+- Give one example each of essential and accidental complexity in a payments system.
+  = Essential: currency conversion rules, refunds, legal record keeping. Accidental: three different retry libraries, a custom serialization format nobody else understands, duplicated business logic in two services.
+- Name two practices that make a system evolvable.
+  = Backward and forward compatible data formats with schemas; feature flags and gradual, reversible rollouts; strong automated tests; small, well-defined interfaces.
+## mistakes
+- Equating "simple" with "few lines of code".
+  ! A 50-line clever script that depends on undocumented behaviour of three services is complex; a longer, explicit version with tests is simpler to change.
+## refs
+- DDIA 2e, Chapter 2: Defining Nonfunctional Requirements (maintainability) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch02.html | O'Reilly
+- Out of the Tar Pit (Moseley and Marks, 2006) | https://curtclifton.net/papers/MoseleyMarks06a.pdf | paper
+## tasks
+- [read 20] DDIA 2e, Chapter 2: maintainability sections | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch02.html | DDIA 2e
+- [checkpoint 40] Checkpoint 1, closed-book
+  Answer the eight questions in "Check yourself" in writing without notes, then open each model answer and self-mark honestly. Anything marked "Missed it" or "Partly": move the matching study page to Revision.
+  check: All eight answered before any model answer was opened.
+- [read 15] Out of the Tar Pit: sections 1–4 (optional depth) | https://curtclifton.net/papers/MoseleyMarks06a.pdf | Moseley and Marks
+  req: no
