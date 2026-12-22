@@ -5,7 +5,7 @@ import { libraryText } from '../../core/pack';
 import {
   addNote, allTasks, answerOf, k, notes, notesFor, statusOf, taskState, topicState, unitProgress, fmtPct,
 } from '../../core/progress';
-import { attemptIndex, outcome, outLabel, reviewLists, gate, GATE_DAYS } from '../../core/dsa';
+import { attemptIndex, outcome, outLabel, reviewLists, gate, GATE_DAYS, FINAL_DAY } from '../../core/dsa';
 import type { LibraryEntry, NoteState, Task } from '../../core/types';
 import { Bar, Empty, Icon, Markdown, Origin, StatusChip, TrackChip, go, openTask, parseHash, useData, withQuery, plural } from '../lib';
 import { AnswerBox, NoteItem, TaskRow } from './task';
@@ -122,7 +122,7 @@ export function Exercises() {
         <div class="body flush">{!rl.due.length ? <Empty>Nothing suggested today. Problems you needed help on come back here a few days later, as the DSA 40 method describes.</Empty> :
           <table class="t"><tbody>{rl.due.map((x) => { const t = cur.task.get(x.taskId)!; return <tr class="click" onClick={() => openTask(t.id)}><td>{t.title}</td><td class="small muted">{x.why}</td><td class="small nowrap">{x.streak}/{x.need}</td></tr>; })}</tbody></table>}</div></section>
       <section class="panel"><header><h2>DSA checkpoints</h2><a class="small" href="#/analytics?track=dsa">Full readout</a></header>
-        <div class="body flush"><table class="t"><tbody>{GATE_DAYS.concat([40]).map((g) => { const G = gate(cur, ix, g); return <tr class="click" onClick={() => go(`/unit/dsa-d${String(g).padStart(2, '0')}`)}><td>Day {g}</td><td class="small">{G.n ? `${G.ok} of ${G.n} independent` : 'not taken'}</td><td style={{ width: '35%' }}>{G.n ? <Bar pct={G.rate || 0} /> : null}</td></tr>; })}</tbody></table></div></section>
+        <div class="body flush"><table class="t"><tbody>{GATE_DAYS.concat([FINAL_DAY]).map((g) => { const G = gate(cur, ix, g); return <tr class="click" onClick={() => go(`/unit/dsa-d${String(g).padStart(2, '0')}`)}><td>Day {g}</td><td class="small">{G.n ? `${G.ok} of ${G.n} independent` : 'not taken'}</td><td style={{ width: '35%' }}>{G.n ? <Bar pct={G.rate || 0} /> : null}</td></tr>; })}</tbody></table></div></section>
     </div>
     <div class="filters">
       <select value={track} onChange={(e) => withQuery('track', (e.target as HTMLSelectElement).value || null)} aria-label="Track"><option value="">All tracks</option>{cur.tracks.map((t) => <option value={t.id}>{t.name}</option>)}</select>

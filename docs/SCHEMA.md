@@ -42,6 +42,8 @@ curriculum, and compare each library `hash` to download only changed documents.
 
 - LLM tasks keep the ids of the 52-week plan, prefixed: `llm-<legacy id>`.
 - DSA tasks keep the DSA 40 tracker's ids: `dsa-p<LeetCode number>` for problems, `dsa-d<nn>-…` for day blocks.
+  DSA 50 inserted ten new days after Day 35, so the original Days 36–40 are now Days 46–50: their problems keep
+  `dsa-p<number>`, their day-level ids (`dsa-d46-…`) were renumbered (no progress existed there).
 - Finance Week 1 keeps the journal's ids (`fin-w01-a1`, …); diagnostic questions are `fin-w01-diag-<id>`
   with the journal's id (`g1`…`c2`) kept as `legacyId`.
 - New tracks derive ids from position: `{unit}-{type}{index}`, e.g. `sd-d08-read1`. When editing a
@@ -67,36 +69,44 @@ Every record is stored under a key `<kind>:<id>` and carries:
 | `time:<id>` | `targetId`, `trackId`, `minutes`, `date`, `note` |
 | `custom:x-<id>` | a task you added: `title`, `trackId`, `unitId`, `topicId`, `type`, `minutes`, `detail` |
 | `lib:<libId>` | `bookmarked`, `revision` |
+| `doubt:<id>` | a question you saved: `text`, `trackId`, `target` {type, id}, `status` (open, answered, resolved), `answer` (pasted back from Claude), `createdAt`, `askedAt` |
 | `act:<date>:<device>` | the activity log for one local date on one device: `events[]` {`t`, `k`, `id`, `tr`, `v`} |
-| `settings:main` | `theme`, `weeklyRefHours`, `sidebarCollapsed`, `trackStart{}`, `hiddenTracks[]` |
+| `settings:main` | `theme`, `sidebarCollapsed`, `trackStart{}` (optional start date per track, reference only), `askTarget` (web, desktop, copy), `askModel`, `hiddenTracks[]` |
 
 A task with no record is in **Backlog**. Opening a page writes nothing: viewing is never progress.
 
 ### Merging
 
 Records are whole values resolved **last writer wins** on `(u, d)`. When two devices edit the same
-note, answer or DSA attempt while apart, the newer edit wins the record and the other version is kept
+note, answer, question or DSA attempt while apart, the newer edit wins the record and the other version is kept
 as a separate note titled "Conflicted copy …", so nothing typed is lost. Statuses and toggles simply
 take the newer value. Activity records are per device, so two devices never overwrite each other's
 log.
 
 ## Analytics (exact definitions)
 
-- **Percent complete** of a unit, module, track or everything
-  = minutes of *required* tasks with status Completed ÷ minutes of all *required* tasks in it.
-  Each task belongs to exactly one unit, so the overall figure equals the minute-weighted sum of
-  the tracks; nothing is counted twice.
-- **Optional tasks** (marked "optional" in the material) and **your custom tasks** are counted
-  separately and never change the percentage.
-- **Task counts** (e.g. "12/288 tasks") count required tasks only.
-- **In progress** and **Revision** are counts of tasks currently in those columns.
-- **Activity** counts events you caused (status changes, units marked done or reopened, first
-  answers written, DSA attempts, notes, time logged), per local date, across devices. Opening a page is not an event.
-- **Assessments:** answered = questions with non-empty answer text; score = the average of the
-  self-marks you gave (0, 1 or 2). The app never grades an answer.
-- **DSA readout** (level, checkpoints, re-solve suggestions) follows the DSA 40 method exactly; see
-  the method document in the library. Suggestions are never turned into due dates.
-- **Logged time** is only what you enter; nothing is inferred from time spent on a page.
+- **Curriculum days and weeks are amounts of material, not dates.** A unit (day or week) counts as done in
+  proportion to the estimated minutes of its required tasks that are Completed:
+  `unit fraction = completed required minutes ÷ required minutes of the unit`.
+  Half of Day 1's required work is 0.5 days, whenever it happens; days without study change nothing.
+- **Completed** (days or weeks) = sum of unit fractions. **Remaining** = total units − completed.
+- **Completion %** of a track = completed units ÷ total units.
+- **Content remaining** = estimated minutes of required tasks not yet Completed (also shown including optional).
+- **Hours studied** = minutes recorded by task timers plus minutes you logged by hand.
+- **Started** = the start date you set on the track page, or else the date of your first activity in the track.
+  **Calendar time since start** = days from that date to today, inclusive. **Original target duration** = the number of
+  units (× 7 days for weekly tracks). **Original target date** = start + duration − 1. All three are information only:
+  no task is ever moved, compressed, extended or marked overdue.
+- **Required work %** (task tables and the overall figure across tracks) = minutes of Completed required tasks ÷ minutes
+  of all required tasks in the scope. Each task belongs to exactly one unit, so module, track and overall figures nest
+  without double counting; overall sums minutes because days and weeks cannot be added across tracks.
+- **Optional tasks** and **your custom tasks** are counted separately and never change either percentage.
+- **Activity** counts events you caused (status changes, units marked done or reopened, first answers written, DSA
+  attempts, notes, questions, time logged), per local date, across devices. Opening a page is not an event.
+- **Assessments:** answered = questions with non-empty answer text; score = the average of the self-marks you gave
+  (0, 1 or 2). The app never grades an answer.
+- **DSA readout** (level, checkpoints on Days 1, 7, 14, 21, 28, 35, 45 and the final Day 50, re-solve suggestions)
+  follows the DSA 40 method; see the method document in the library. Suggestions are never turned into due dates.
 
 ## Cloud layout (Firestore)
 

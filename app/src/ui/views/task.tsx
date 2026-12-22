@@ -1,6 +1,9 @@
 import { useState } from 'preact/hooks';
 import { app } from '../../core/app';
-import { store, rid } from '../../core/store';
+import { store, rid, localDate } from '../../core/store';
+import { pDsa } from '../../core/ask';
+import { AskButton, DoubtsBox, TaskAsk } from '../ask';
+import { TimerButton } from '../timer';
 import {
   addNote, k, logTime, notesFor, patchTask, setStatus, statusOf, taskState, toggleSub, toggleTaskFlag, allTasks,
 } from '../../core/progress';
@@ -46,6 +49,7 @@ export function TaskDrawer({ id }: { id: string }) {
   const [tag, setTag] = useState('');
   const [nt, setNt] = useState('');
   const [showAns, setShowAns] = useState(false);
+  const [ask, setAsk] = useState(false);
   const task = cur.task.get(id) || allTasks(cur).find((t) => t.id === id);
   const close = () => withQuery('task', null);
   if (!task) return <div class="drawer-wrap" onClick={close}><div class="drawer"><p>Task not found.</p></div></div>;
@@ -73,6 +77,10 @@ export function TaskDrawer({ id }: { id: string }) {
         {STATUSES.map((x) => <button class={(s === x ? 'on ' : '') + x} aria-pressed={s === x} onClick={() => setStatus(task, x)}>{STATUS_LABEL[x]}</button>)}
       </div>
       <div class="row">
+        <TimerButton taskId={task.id} trackId={task.trackId} label={task.title} limitMin={task.meta?.limit} />
+        {!isProblem && <button class="btn sm" onClick={() => setAsk(true)}><Icon n="spark" s={14} />Ask Claude</button>}
+      </div>
+      <div class="row">
         <button class={'btn sm' + (st?.bookmarked ? ' primary' : '')} onClick={() => toggleTaskFlag(task.id, 'bookmarked')}><Icon n="star" s={14} />{st?.bookmarked ? 'Bookmarked' : 'Bookmark'}</button>
         <label class="row small">Priority
           <select value={st?.priority || ''} onChange={(e) => patchTask(task.id, { priority: ((e.target as HTMLSelectElement).value || undefined) as any })}>
@@ -92,7 +100,7 @@ export function TaskDrawer({ id }: { id: string }) {
         </form>
       </div>
 
-      {task.meta?.pending && <div class="note-box info small">This item waited for your country. The finance track now covers US accounts, taxes and credit in <a href={`#/topic/${task.meta.coveredBy}`}>Week 3</a>.</div>}
+      {task.meta?.pending && <div class="note-box info small">This item waited for your country. The finance track now covers US accounts, taxes and credit in <a href={`#/topic/${task.meta.coveredBy}`}>{cur.unit.get(cur.topic.get(task.meta.coveredBy)?.unitId || '')?.label || 'a later week'}: {cur.topic.get(task.meta.coveredBy)?.title}</a>.</div>}
       {task.detail && <Markdown md={task.detail} compact />}
       {(task.url || task.links?.length) && <div class="stack-s">
         {task.url && <div><a href={task.url} target="_blank" rel="noopener noreferrer"><Icon n="link" s={14} /> {task.source || new URL(task.url).hostname}</a></div>}
@@ -115,10 +123,10 @@ export function TaskDrawer({ id }: { id: string }) {
 
       <section class="stack-s">
         <h4>Time</h4>
-        <form class="row" onSubmit={(e) => { e.preventDefault(); const m = Math.round(+mins); if (m > 0) { logTime({ targetId: task.id, trackId: task.trackId, minutes: m, date: new Date().toISOString().slice(0, 10) }); setMins(''); toast(`Logged ${m} min`); } }}>
+        <form class="row" onSubmit={(e) => { e.preventDefault(); const m = Math.round(+mins); if (m > 0) { logTime({ targetId: task.id, trackId: task.trackId, minutes: m, date: localDate() }); setMins(''); toast(`Logged ${m} min`); } }}>
           <input type="number" min="1" max="600" placeholder="Minutes" value={mins} onInput={(e) => setMins((e.target as HTMLInputElement).value)} style={{ width: 110 }} />
           <button class="btn sm">Log time</button>
-          <span class="small muted">Optional. Logged here: {store.list<any>('time').filter(([, t]) => t.targetId === task.id).reduce((a, [, t]) => a + t.minutes, 0)} min</span>
+          <span class="small muted">Or use the timer above. Logged here: {store.list<any>('time').filter(([, t]) => t.targetId === task.id).reduce((a, [, t]) => a + t.minutes, 0)} min</span>
         </form>
       </section>
       <section class="stack-s">
@@ -127,7 +135,9 @@ export function TaskDrawer({ id }: { id: string }) {
         <textarea placeholder="Add a note to this task (Markdown)" value={nt} onInput={(e) => setNt((e.target as HTMLTextAreaElement).value)} />
         <button class="btn sm" disabled={!nt.trim()} onClick={() => { addNote({ md: nt, trackId: task.trackId, target: { type: 'task', id: task.id } }); setNt(''); }}>Save note</button>
       </section>
+      <DoubtsBox target={{ type: 'task', id: task.id }} trackId={task.trackId} title="Questions about this task" />
       {st?.completedAt && <p class="tiny muted">Completed {new Date(st.completedAt).toLocaleString()}</p>}
+      {ask && <TaskAsk task={task} onClose={() => setAsk(false)} />}
     </div>
   </div>;
 }
@@ -172,12 +182,12 @@ function Attempts({ task }: { task: Task }) {
   const [hint, setHint] = useState(false);
   return <section class="stack-s">
     <div class="row" style={{ justifyContent: 'space-between' }}><h4>Attempts</h4>
-      <div class="row"><button class="btn sm" onClick={() => setHint(true)}>Ask for a hint…</button><button class="btn sm primary" onClick={() => setForm({})}>{at.length ? 'Log re-solve' : 'Log attempt'}</button></div></div>
+      <div class="row"><button class="btn sm" onClick={() => setHint(true)}><Icon n="spark" s={13} />Ask for a hint…</button><button class="btn sm primary" onClick={() => setForm({})}>{at.length ? 'Log re-solve' : 'Log attempt'}</button></div></div>
     {rv && !rv.done && <div class="small muted">Suggested re-solve: {rv.due} ({rv.why}; {rv.streak} of {rv.need} clean re-solves). A suggestion only.</div>}
     {rv?.done && <div class="small muted">Cleared by clean re-solves.</div>}
     {!at.length && <div class="small muted">No attempts logged.</div>}
     {at.map((a) => <div class="row small"><span class={`chip`}>{outLabel(a)}</span><span>{new Date(a.t).toLocaleDateString()}, {a.minutes} min</span>
-      <button class="btn sm quiet" onClick={() => setForm({ edit: a })}>Open</button><button class="btn sm quiet" onClick={() => copyText(txAttempt(cur, a))}>Copy for coach</button></div>)}
+      <button class="btn sm quiet" onClick={() => setForm({ edit: a })}>Open</button><AskButton small quiet label="Ask Claude to review" prompt={() => pDsa(cur, task.unitId, txAttempt(cur, a))} /></div>)}
     {form && <AttemptForm task={task} prior={at} edit={form.edit} onClose={() => setForm(null)} />}
     {hint && <HintForm task={task} onClose={() => setHint(false)} />}
   </section>;
@@ -185,9 +195,9 @@ function Attempts({ task }: { task: Task }) {
 
 function HintForm({ task, onClose }: { task: Task; onClose: () => void }) {
   const [lvl, setLvl] = useState('1'); const [tried, setTried] = useState('');
-  return <Modal title={`Ask for a hint: ${task.title}`} onClose={onClose} footer={<><button class="btn" onClick={onClose}>Cancel</button><button class="btn primary" onClick={() => { copyText(txHint(app.cur!, task, lvl, tried)); onClose(); }}>Copy hint request</button></>}>
+  return <Modal title={`Ask for a hint: ${task.title}`} onClose={onClose} footer={<><button class="btn" onClick={onClose}>Cancel</button><AskButton label="Ask Claude for this hint" prompt={() => pDsa(app.cur!, task.unitId, txHint(app.cur!, task, lvl, tried))} /></>}>
     <div class="stack">
-      <p class="small muted">Walk the stuck ladder first: constraints, a smaller version, a slow hand-solved example, what the brute force wastes, sorting or precomputing, the last decision. The request is copied for a Claude chat; the app itself sends nothing.</p>
+      <p class="small muted">Walk the stuck ladder first: constraints, a smaller version, a slow hand-solved example, what the brute force wastes, sorting or precomputing, the last decision. The prompt carries the day's lesson card and the coaching rules, so a new chat has everything it needs.</p>
       <div class="seg">{[['1', 'Level 1: a nudge'], ['2', 'Level 2: the bottleneck'], ['3', 'Level 3: the key idea'], ['4', 'Level 4: pseudocode']].map(([v, l]) => <button class={lvl === v ? 'on' : ''} onClick={() => setLvl(v)}>{l}</button>)}</div>
       <label class="field"><span>What you have tried, and the step you are stuck at</span><textarea value={tried} onInput={(e) => setTried((e.target as HTMLTextAreaElement).value)} /></label>
     </div>

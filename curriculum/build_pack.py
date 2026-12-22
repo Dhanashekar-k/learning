@@ -657,7 +657,7 @@ def regroup_weeks(trackid):
               "goal": " ".join(u["goal"] for u in us if u.get("goal")),
               "why": " ".join(u.get("why", "") for u in us if u.get("why")),
               "gate": " ".join(u.get("gate", "") for u in us if u.get("gate")),
-              "note": "This week holds two plan weeks of the original six-month roadmap: " + " and ".join(f"\u201c{u['title']}\u201d" for u in us) + ". Each has its own study page below.",
+              "note": "This week holds two plan weeks of the original six-month roadmap: " + " and ".join(f"\u201c{u['title']}\u201d" for u in us) + ". Each has its own study page.",
               "topicIds": [t for u in us for t in u["topicIds"]],
               "checklist": [c for u in us for c in u.get("checklist", [])],
               "origin": origins.pop() if len(origins) == 1 else "adapted", "parts": [u["title"] for u in us]}

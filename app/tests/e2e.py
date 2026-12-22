@@ -31,7 +31,7 @@ def status_in_store(page, task_id):
 
 with sync_playwright() as p:
     b = p.chromium.launch()
-    ctx = b.new_context(viewport={"width": 1440, "height": 900}, accept_downloads=True)
+    ctx = b.new_context(viewport={"width": 1440, "height": 900}, accept_downloads=True, permissions=["clipboard-read", "clipboard-write"])
     pg = ctx.new_page(); watch(pg, "desktop")
 
     # ---------------------------------------------------------------- first run and import
@@ -47,7 +47,7 @@ with sync_playwright() as p:
     views = {"tracks": "All tracks", "board": "Board", "roadmaps": "Roadmaps", "library": "Library", "exercises": "Coding exercises",
              "assessments": "Assessments", "revision": "Revision", "bookmarks": "Bookmarks", "notes": "Notes", "analytics": "Progress",
              "settings": "Settings", "track/sd": "System Design Foundations", "track/hld": "HLD + LLD Practice", "track/fin": "Finance & Quant",
-             "unit/sd-d08": "Day 8", "topic/sd-d08-t1": "Storage engines I", "topic/hld-d06-t1": "Design a rate limiter",
+             "unit/sd-d08": "Day 8", "topic/sd-d08-t1": "Storage engines I", "topic/hld-d09-t1": "Design a rate limiter", "topic/hld-d46-t1": "retrieval-augmented generation", "topic/dsa-d41-t1": "Range queries", "unit/fin-w08": "Week 8", "doubts": "Questions and doubts",
              "topic/fin-w15-t1": "Bonds", "library/lib-dsa-method": "The DSA 40 method", "assessment/fin-w01-diagnostic": "Week 1 diagnostic",
              "questions/sd": "System Design Foundations: questions", "search?q=raft": "Search"}
     for path, text in views.items():
@@ -111,6 +111,45 @@ with sync_playwright() as p:
     check("hinted attempt gets a suggested re-solve", pg.locator(".drawer").get_by_text("Suggested re-solve").count() > 0)
     pg.keyboard.press("Escape")
 
+    # ---------------------------------------------------------------- material-based position
+    pg.goto(BASE + "#/track/sd"); pg.wait_for_selector("text=Where you are")
+    before = pg.locator(".pos").inner_text()
+    check("track page shows the position panel with all measures", all(x in before for x in ["Completion", "Content remaining", "Hours studied", "Original target duration", "Calendar time since start", "Original target date"]))
+    # sd-d01-read1 was set In Progress above; complete Day 1's tasks one at a time and watch the fractional day
+    ids = pg.evaluate("""() => [...document.querySelectorAll('a.urow')].length""")
+    pg.goto(BASE + "#/unit/sd-d01"); pg.wait_for_selector(".trow")
+    pg.locator(".trow select").first.select_option("done"); pg.wait_for_timeout(300)
+    pg.goto(BASE + "#/track/sd"); pg.wait_for_selector("text=Where you are")
+    big = pg.locator(".panel .big").first.inner_text()
+    check("completing part of Day 1 gives a fractional day", big.startswith("0.") and big.endswith("/ 50"), big)
+
+    # ---------------------------------------------------------------- questions and Ask Claude (copy only)
+    pg.goto(BASE + "#/settings"); pg.wait_for_selector("h1:has-text('Settings')")
+    pg.locator("select").filter(has=pg.locator("option[value=copy]")).select_option("copy"); pg.wait_for_timeout(200)
+    pg.goto(BASE + "#/topic/sd-d16-t1"); pg.wait_for_selector("text=Questions and doubts")
+    pg.locator("textarea[placeholder='Your question']").fill("Why delete the cache entry on write instead of updating it?")
+    pg.get_by_role("button", name="Save question").click(); pg.wait_for_timeout(300)
+    check("question saved on the study page", pg.get_by_text("Why delete the cache entry on write").count() > 0)
+    pg.locator(".section-card", has_text="Questions and doubts").get_by_role("button", name="Ask Claude").first.click(); pg.wait_for_timeout(400)
+    clip = pg.evaluate("navigator.clipboard.readText()")
+    check("Ask Claude copies a self-contained prompt with the course material", "[Study platform" in clip and "Caching I" in clip and "Why delete the cache entry" in clip, clip[:120])
+    pg.locator(".section-card", has_text="Questions and doubts").get_by_role("button", name="Paste answer").first.click()
+    pg.locator(".section-card", has_text="Questions and doubts").locator("textarea").nth(1).fill("Because concurrent updates can leave the cache wrong; deleting forces a reload.")
+    pg.get_by_role("button", name="Save answer").click(); pg.wait_for_timeout(300)
+    pg.goto(BASE + "#/doubts"); pg.wait_for_selector("h1:has-text('Questions and doubts')")
+    check("the question and its answer appear on the Questions page", pg.get_by_text("deleting forces a reload").count() > 0 and pg.locator(".chip", has_text="Answered").count() > 0)
+
+    # ---------------------------------------------------------------- study timer
+    pg.goto(BASE + "#/unit/sd-d02?task=sd-d02-read1"); pg.wait_for_selector(".drawer")
+    pg.get_by_role("button", name="Start timer").click(); pg.wait_for_selector(".timer")
+    pg.evaluate("""() => { const t = JSON.parse(localStorage.getItem('study-timer')); t.startedAt -= 25 * 60000; localStorage.setItem('study-timer', JSON.stringify(t)); }""")
+    pg.reload(); pg.wait_for_selector(".timer")
+    check("timer survives a reload", "25:" in pg.locator(".timer").inner_text())
+    pg.locator(".timer").get_by_role("button", name="Stop and log").click(); pg.wait_for_timeout(400)
+    logged = pg.evaluate("""async () => { const db = await new Promise(r => { const q = indexedDB.open('study-platform'); q.onsuccess = () => r(q.result); });
+      return await new Promise(r => { let m = 0; const c = db.transaction('state').objectStore('state').openCursor(); c.onsuccess = e => { const x = e.target.result; if (!x) return r(m); if (String(x.key).startsWith('time:') && x.value.targetId === 'sd-d02-read1') m += x.value.minutes; x.continue(); }; }); }""")
+    check("stopping the timer logs the minutes to the task", logged == 25, str(logged))
+
     # ---------------------------------------------------------------- legacy import
     if os.path.exists(LEGACY):
         pg.goto(BASE + "#/settings"); pg.wait_for_selector("h1:has-text('Settings')")
@@ -125,6 +164,7 @@ with sync_playwright() as p:
     with pg.expect_download() as dl:
         pg.get_by_role("button", name="Export progress backup").click()
     path = dl.value.path(); backup = json.load(open(path))
+    tid_status = status_in_store(pg, tid)
     check("backup exports progress records", backup["kind"] == "study-platform-progress" and len(backup["records"]) > 5, str(len(backup["records"])))
     check("backup contains no curriculum", "tasks" not in backup and "library" not in backup)
 
@@ -154,7 +194,7 @@ with sync_playwright() as p:
     p2.goto(BASE + "#/settings"); p2.wait_for_selector("h1:has-text('Settings')")
     p2.locator("label:has-text('Restore from backup') input").set_input_files(path)
     p2.get_by_role("button", name="Merge into this device").click(); p2.wait_for_timeout(500)
-    check("backup restores into a fresh device", status_in_store(p2, tid) == "inprogress" and status_in_store(p2, moved_id) == "done")
+    check("backup restores into a fresh device", status_in_store(p2, tid) == tid_status and status_in_store(p2, moved_id) == "done")
     ctx2.close()
 
     # ---------------------------------------------------------------- iPhone: layout and touch drag

@@ -38,6 +38,21 @@
 - **Service worker** (vite-plugin-pwa, Workbox): precaches the app shell (about 2.7 MB) so the app
   starts offline. Curriculum and progress are in IndexedDB, not in the service worker cache.
 
+## Asking Claude, without depending on it
+
+The curriculum pack holds every lesson, exercise, question, model answer and assessment; the app never generates
+content. Asking is for doubts, explanations, hints and reviews. `src/core/ask.ts` builds a prompt from fixed parts:
+per-track tutoring rules (the DSA 40 coaching rules, condensed, for DSA), your feedback preferences, the relevant
+course material (the study page, the task, the day's lesson card, your attempt), and your request. `src/ui/ask.tsx`
+copies it and opens `https://claude.ai/new?q=…` (or `claude://claude.ai/new?q=…` for the desktop app; prompts over
+about 12,000 characters open an empty chat to paste into). The model is chosen in Claude's menu (Claude Opus 4.8,
+High effort); a link cannot set it. Questions you save (`doubt:` records) keep the answer you paste back.
+
+## Study timer
+
+`src/ui/timer.tsx` keeps one running timer per device (in localStorage, so it survives reloads). Stopping it writes a
+time log to the task, which syncs; DSA problems start a countdown at their time limit.
+
 ## Updates
 
 A new deploy produces a new service worker. The app notices it and shows **Update available**;
@@ -61,7 +76,8 @@ the app version; when a future version changes the progress format, it ships a n
   the status buttons, or an import or restore you start. Ticking a step or a checklist item ticks only
   that item; marking a unit done does not change its tasks.
 - There are no due dates. DSA review spacing from the original method appears as "suggested
-  re-solve" text only.
+  re-solve" text only. Original target dates are computed from your start date for reference and never move content.
+- Progress is measured only by completed work: a curriculum day counts by the share of its required minutes completed.
 - Prerequisites are shown with "nothing is locked"; every page is reachable from the sidebar,
   search, roadmaps and links.
 - No streaks, reminders, notifications or penalties exist.

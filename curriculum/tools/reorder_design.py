@@ -4,7 +4,7 @@ System Design School roadmap. Existing days are moved (renumbered, with every id
 rewritten), ten new days per track are merged in from curriculum/staging/, and existing days gain
 System Design School readings, solution comparisons and extra practice.
 
-Run once from curriculum/:  python3 tools/reorder_design.py
+Already applied on 2026-12-22 (it read the new days from curriculum/staging/, since merged into sources/). Kept as a record; do not run again.
 It rewrites sources/sd/*.txt and sources/hld/*.txt; the previous files are kept in git history."""
 import os, re, sys, glob
 

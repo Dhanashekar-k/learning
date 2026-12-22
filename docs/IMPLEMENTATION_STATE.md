@@ -1,7 +1,7 @@
 # Study platform: implementation state
 
 Persistent record of the consolidation project, kept so work can resume without re-deriving anything.
-Last updated: 2026-12-22 (end of the build session). Curriculum pack version 2026.12.22-56b1bb601714.
+Last updated: 2026-12-22, second session (50-day update). Curriculum pack version 2026.12.22-1ab6ffa6a44e.
 
 ## Decisions (confirmed with Shekar on 2026-12-22)
 - Five independent tracks: LLM Research Year (52 weeks), DSA 40 (40 days), Finance & Quant (26 weeks, six-month objective), System Design Foundations (40 days, concepts on DDIA 2nd ed.), HLD + LLD Practice (40 days, applies SD concepts).
@@ -10,6 +10,15 @@ Last updated: 2026-12-22 (end of the build session). Curriculum pack version 202
 - Cloud: Firebase Auth + Firestore + Hosting on the Spark plan, set up by Shekar at the end (docs/DEPLOY.md). The app runs local-only until configured.
 - Security rules carry an owner list (`firebase/set-owner.mjs <uid>`), so accounts created by anyone else can store nothing.
 - ~/Desktop/leetcode granted read-only; all 282 files imported into the DSA library.
+- Second session (Dec 22, 16:18–): weekly hours DSA 40, SD + HLD/LLD 25, LLM 25 (all reference only). DSA becomes 50 days
+  (ten new advanced days 36–45; original 36–40 now 46–50). System Design and HLD + LLD become 50 days each in the System
+  Design School roadmap order, with 20 new days and SDS solution comparisons. Finance becomes 13 weeks (two plan weeks per week).
+- Principle (Shekar, 16:51): content is fixed and pre-generated; consumption is flexible; progress is measured only by
+  completed work (fractional curriculum days); calendar time and original target dates are information only.
+- Ask Claude: buttons copy a self-contained prompt and open claude.ai (model chosen in Claude: Opus 4.8, High effort).
+  No API calls from the app. Questions and doubts are saved records with pasted answers.
+- GitHub: https://github.com/Dhanashekar-k/learning (public, by Shekar's choice after being told it includes his
+  leetcode notes and the behavioural story bank). Private files (pack.json, legacy-progress.json, backups) are never pushed.
 
 ## Where things are
 - `lp/` git repo (4 commits): `curriculum/` (builder + sources), `app/` (PWA + tests), `firebase/` (rules, config, set-owner), `migration/`, `docs/`.
@@ -44,26 +53,27 @@ Last updated: 2026-12-22 (end of the build session). Curriculum pack version 202
 10. [x] Local-first store, Firestore sync engine, conflict copies, curriculum upload/download
 11. [x] Security rules (owner list) + emulator tests (5 passing)
 12. [x] Legacy progress migration file + import tested in the browser
-13. [x] Unit tests (20), browser tests (47), two-device sync tests against emulators (14)
+13. [x] Unit tests (22), rules tests (5), browser tests (58), two-device sync tests against emulators (14)
 14. [x] Docs: README, INSTALL, DEPLOY, COSTS, BACKUP, CURRICULUM, ARCHITECTURE, SCHEMA, TESTING
 15. [x] Verification in emulated phone/tablet sizes, dark mode, offline
 16. [x] Hand-off package
 
 ## Totals in the pack
-| Track | Units | Tasks | Required | Required hours |
-|---|---|---|---|---|
-| LLM | 52 | 1531 | 1115 | 954.4 |
-| DSA | 40 | 363 | 288 | 145.8 |
-| Finance | 26 | 208 | 207 | 163.9 |
-| System Design | 40 | 120 | 116 | 49.6 |
-| HLD + LLD | 40 | 106 | 106 | 47.8 |
+| Track | Units | Tasks | Required | Required hours | Written for |
+|---|---|---|---|---|---|
+| LLM | 52 weeks | 1531 | 1115 | 954.4 | 25 h/week |
+| DSA 50 | 50 days | 479 | 371 | 195.8 (blocks: about 5.8 h/day) | 40 h/week |
+| Finance | 13 weeks (26 study pages) | 208 | 207 | 163.9 | 12.5 h/week |
+| System Design | 50 days | 171 | 167 | 67.7 | 9.5 h/week |
+| HLD + LLD | 50 days | 198 | 198 | 92.3 | 13 h/week |
 
-Library 292 documents (13.5 MB); 14 assessments. The tracks' written paces add up to about 72 h/week against the 20 h/week reference; the app states this and forces nothing.
+Library 292 documents (13.5 MB); assessments include DSA checkpoints on Days 1, 7, 14, 21, 28, 35, 45 and the final Day 50.
+SD + HLD written work is about 22.4 h/week against the 25 h/week budget (the rest is revision).
 
 ## Known limits / next steps (need Shekar)
 - Firebase project, sign-in providers, rules deploy and hosting deploy need his Google account (docs/DEPLOY.md, about 20 minutes).
 - Not verified on real iPhone/iPad/Safari; browser tests emulate sizes and touch in Chromium.
 - Google sign-in not exercised (emulator test used email/password).
-- 105 of 113 links in the new tracks not opened (the 8 least certain were checked and correct).
+- Most links in new content not opened (293 unique; spot checks listed in docs/TESTING.md).
 - The unreachable claude.ai project docs (above) could add DSA lesson text and DDIA module notes if he pastes them or opens them in this project.
 - Open question to him: pause the Sunday 6:41 PM scheduled review that still writes weeks into the old LLM Study Tracker?

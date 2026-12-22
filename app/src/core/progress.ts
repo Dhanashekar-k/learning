@@ -4,13 +4,14 @@
 import { store, rid, localDate } from './store';
 import type { Curriculum } from './pack';
 import type {
-  AnswerState, AttemptState, CustomTaskState, NoteState, Status, Task, TaskState, TimeLogState, TopicState, UnitState,
+  DoubtState, AnswerState, AttemptState, CustomTaskState, NoteState, Status, Task, TaskState, TimeLogState, TopicState, UnitState,
 } from './types';
 
 export const k = {
   task: (id: string) => `task:${id}`, topic: (id: string) => `topic:${id}`, unit: (id: string) => `unit:${id}`,
   answer: (id: string) => `answer:${id}`, note: (id: string) => `note:${id}`, attempt: (id: string) => `attempt:${id}`,
   time: (id: string) => `time:${id}`, custom: (id: string) => `custom:${id}`, lib: (id: string) => `lib:${id}`,
+  doubt: (id: string) => `doubt:${id}`,
   settings: 'settings:main',
 };
 
@@ -179,4 +180,91 @@ export function assessmentStats(cur: Curriculum, trackId?: string) {
     }
   }
   return { total, answered, scored, avg: scored ? score / scored : 0 };
+}
+
+// ------------------------------------------------------------------ questions and doubts
+export function addDoubt(d: Pick<DoubtState, 'text' | 'trackId' | 'target'>): string {
+  const id = rid('q');
+  store.set(k.doubt(id), { ...d, status: 'open', createdAt: Date.now() });
+  store.log('doubt', id, d.trackId);
+  return id;
+}
+export const doubts = () => store.list<DoubtState>('doubt').sort((a, b) => b[1].createdAt - a[1].createdAt);
+export const doubtsFor = (targetId: string) => doubts().filter(([, q]) => q.target?.id === targetId);
+
+// ------------------------------------------------------------------ where you are in a track
+// Curriculum days and weeks are units of material, not dates. A unit counts as done in proportion
+// to the minutes of its required tasks that are Completed, so half of Day 1 is 0.5 days whatever
+// the calendar says, and days without study change nothing.
+
+/** Fraction of a unit's required work that is complete (0..1), weighted by task minutes. */
+export function unitFraction(cur: Curriculum, unitId: string): number {
+  const p = progressOf(cur.tasksOfUnit.get(unitId) || []);
+  if (p.reqMin > 0) return p.reqMinDone / p.reqMin;
+  return p.reqTotal ? p.reqDone / p.reqTotal : 0;
+}
+
+export interface Position {
+  label: string; total: number; done: number; remaining: number; pct: number;
+  reqMinLeft: number; allMinLeft: number; reqMin: number; studiedMin: number;
+  targetDays: number; start?: string; startFrom?: 'set' | 'activity'; elapsedDays?: number; targetEnd?: string;
+}
+
+const DAY = 864e5;
+const dateOnly = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+export function addDays(s: string, n: number) { const d = dateOnly(s); d.setDate(d.getDate() + n); return localDate(d.getTime()); }
+export function daysBetween(a: string, b: string) { return Math.round((dateOnly(b).getTime() - dateOnly(a).getTime()) / DAY); }
+
+/** The first local date with any recorded activity in the track (status change, answer, attempt, note, time). */
+export function firstActivity(trackId: string): string | undefined {
+  let first: string | undefined;
+  for (const [, a] of store.list<any>('act')) for (const e of a.events || []) if (e.tr === trackId) { const d = localDate(e.t); if (!first || d < first) first = d; }
+  for (const [, t] of timeLogs()) if (t.trackId === trackId && t.date && (!first || t.date < first)) first = t.date;
+  return first;
+}
+
+export function trackStartOf(trackId: string): { date?: string; from?: 'set' | 'activity' } {
+  const set = store.get<any>(k.settings)?.trackStart?.[trackId];
+  if (set) return { date: set, from: 'set' };
+  const a = firstActivity(trackId);
+  return a ? { date: a, from: 'activity' } : {};
+}
+
+export function positionOf(cur: Curriculum, trackId: string, today = localDate()): Position {
+  const t = cur.track.get(trackId)!;
+  const units = cur.unitsOf.get(trackId) || [];
+  let done = 0, reqMin = 0, reqMinDone = 0, allMin = 0, allMinDone = 0;
+  for (const u of units) {
+    done += unitFraction(cur, u.id);
+    for (const x of cur.tasksOfUnit.get(u.id) || []) {
+      const fin = statusOf(x.id) === 'done';
+      allMin += x.minutes; if (fin) allMinDone += x.minutes;
+      if (x.required) { reqMin += x.minutes; if (fin) reqMinDone += x.minutes; }
+    }
+  }
+  const total = units.length;
+  const per = t.unitLabel === 'Week' ? 7 : 1;
+  const st = trackStartOf(trackId);
+  const pos: Position = {
+    label: t.unitLabel, total, done, remaining: Math.max(0, total - done), pct: total ? (100 * done) / total : 0,
+    reqMinLeft: reqMin - reqMinDone, allMinLeft: allMin - allMinDone, reqMin, studiedMin: minutesLoggedBy(trackId),
+    targetDays: total * per,
+  };
+  if (st.date) {
+    pos.start = st.date; pos.startFrom = st.from;
+    pos.elapsedDays = Math.max(0, daysBetween(st.date, today)) + 1;
+    pos.targetEnd = addDays(st.date, pos.targetDays - 1);
+  }
+  return pos;
+}
+
+/** "3.5" rather than "3.50", "0.25" kept, whole numbers without decimals. */
+export function fmtUnits(x: number) {
+  const r = Math.round(x * 100) / 100;
+  return Number.isInteger(r) ? String(r) : r.toFixed(2).replace(/0$/, '');
+}
+export function fmtSpan(days: number) {
+  if (days < 14) return `${days} day${days === 1 ? '' : 's'}`;
+  const w = Math.floor(days / 7), d = days % 7;
+  return `${w} week${w === 1 ? '' : 's'}${d ? ` ${d} day${d === 1 ? '' : 's'}` : ''}`;
 }

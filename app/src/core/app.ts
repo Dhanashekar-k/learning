@@ -45,6 +45,8 @@ class AppState {
       addNote({ md: loser.md, title: `Conflicted copy: ${loser.title || 'note'} (${which})`, trackId: loser.trackId, target: loser.target });
     } else if (key.startsWith('answer:') && loser.text && loser.text !== winner.text) {
       addNote({ md: loser.text, title: `Conflicted copy of your answer ${key.slice(7)} (${which})` });
+    } else if (key.startsWith('doubt:') && ((loser.answer && loser.answer !== winner.answer) || loser.text !== winner.text)) {
+      addNote({ md: `${loser.text}${loser.answer ? '\n\n---\n\n' + loser.answer : ''}`, title: `Conflicted copy of a question (${which})`, trackId: loser.trackId });
     } else if (key.startsWith('attempt:') && (loser.code !== winner.code || loser.approach !== winner.approach)) {
       addNote({ md: '```python\n' + (loser.code || '') + '\n```\n\n' + (loser.approach || ''), title: `Conflicted copy of attempt ${key.slice(8)} (${which})` });
     }

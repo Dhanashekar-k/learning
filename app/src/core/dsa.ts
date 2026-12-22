@@ -24,14 +24,16 @@ export const STEPS: [string, string, string][] = [
   ['time', 'Ran out of time', 'Give steps 1 to 5 ten minutes at most; be typing by minute 12 on a medium.'],
 ];
 export const STEP = Object.fromEntries(STEPS.map((s) => [s[0], s]));
-export const LEVELS: [number, string, string][] = [[0, 'Recall-dependent', 'Solves mostly what has been seen before.'], [25, 'Foundations forming', 'Starts unfamiliar mediums correctly and finishes some.'], [45, 'Assessment-viable', 'Finishes about half of unfamiliar mediums in time.'], [65, 'Interview-ready on core topics', 'The Day 40 target.'], [85, 'Strong', 'Consistent on mediums; ready to push hards.']];
+export const LEVELS: [number, string, string][] = [[0, 'Recall-dependent', 'Solves mostly what has been seen before.'], [25, 'Foundations forming', 'Starts unfamiliar mediums correctly and finishes some.'], [45, 'Assessment-viable', 'Finishes about half of unfamiliar mediums in time.'], [65, 'Interview-ready on core topics', 'The final-day target.'], [85, 'Strong', 'Consistent on mediums; ready to push hards.']];
 export const MODES: Record<string, [string, string]> = {
   repair: ['Repair', "Core problems only. Replace the optional problems with review-queue re-solves and your checkpoint misses. If you miss the first two core problems, ask the coach for two easier ones on today's topic."],
   steady: ['Steady', 'Core problems, then "More practice" if time remains. Skip stretch.'],
   push: ['Push', 'Core problems, then stretch. Take five minutes off each time limit.'],
 };
 export const COLD = new Set(['cold', 'mixed', 'oa', 'mock']);
-export const GATE_DAYS = [1, 7, 14, 21, 28, 35];
+// Checkpoint days in DSA 50 (Day 45 is the new advanced checkpoint); FINAL_DAY is the final measurement.
+export const GATE_DAYS = [1, 7, 14, 21, 28, 35, 45];
+export const FINAL_DAY = 50;
 
 export function outcome(a: AttemptState): Outcome {
   if (a.result !== 'ac') return 'unsolved';
@@ -130,25 +132,25 @@ export function modeLine(cur: Curriculum, ix: Map<string, AttemptState[]>, n: nu
 }
 export function txLesson(cur: Curriculum, ix: Map<string, AttemptState[]>, unitId: string, discovery: string) {
   const u = cur.unit.get(unitId)!;
-  return `[DSA40 LESSON] Day ${u.n}: ${u.title}\nMode: ${modeLine(cur, ix, u.n)}\n\nMy attempt at the before-the-lesson task:\n${discovery.trim() || '(nothing written yet; ask me for it first)'}\n\nTeach this day's lesson card from claude/DSA40-LESSONS.md, one idea at a time. I will say "move on".`;
+  return `[DSA50 LESSON] Day ${u.n}: ${u.title}\nMode: ${modeLine(cur, ix, u.n)}\n\nMy attempt at the before-the-lesson task:\n${discovery.trim() || '(nothing written yet; ask me for it first)'}\n\nTeach this day's lesson card, one idea at a time. I will say "move on".`;
 }
 export function txHint(cur: Curriculum, p: Task, lvl: string, tried: string) {
-  return `[DSA40 HINT] Day ${dayN(cur, p)}. ${probLine(p)}\nHint level requested: ${lvl}. Give only this level.\n\nWhat I have tried and where I am stuck:\n${tried.trim() || '(not written; ask me first)'}`;
+  return `[DSA50 HINT] Day ${dayN(cur, p)}. ${probLine(p)}\nHint level requested: ${lvl}. Give only this level.\n\nWhat I have tried and where I am stuck:\n${tried.trim() || '(not written; ask me first)'}`;
 }
 export function txAttempt(cur: Curriculum, a: AttemptState) {
   const p = cur.task.get(a.taskId)!; const role = cur.track.get('dsa')?.roles?.find((r) => r.id === p.meta?.role)?.name.toLowerCase() || p.group;
   const steps = (a.tags || []).map((t) => STEP[t]?.[1] || t).join('; ');
-  return `[DSA40 ATTEMPT] Day ${dayN(cur, p)}, ${role}${a.review ? ' (re-solve)' : ''}\nProblem: ${probLine(p)}\nDate: ${localDate(a.t)}. Time: ${a.minutes} min (limit ${p.meta?.limit || p.minutes}).\nBefore starting: ${a.review ? 're-solve of a problem I have attempted before' : a.prior === 'new' ? 'never seen it' : a.prior === 'seen' ? 'seen it, did not remember the solution' : 'remembered the solution'}.\nHelp used: ${HINTS[a.hint][1]}.\nResult: ${a.result === 'ac' ? 'accepted' : a.result === 'partial' ? 'partly passing' : 'not solved'}. Could explain why it works: ${a.explain === false ? 'no' : 'yes'}.\nTracker logged it as: ${outLabel(a)}.\nWhere it broke: ${steps || 'nothing tagged'}.\n\nMy approach:\n${a.approach || '(not written)'}\n\nWhy it works (the invariant):\n${a.why || '(not written)'}\n\nMy code:\n\`\`\`python\n${a.code || '# not pasted'}\n\`\`\`\n\nReview this attempt as the project instructions describe and end with the COACH FEEDBACK block.`;
+  return `[DSA50 ATTEMPT] Day ${dayN(cur, p)}, ${role}${a.review ? ' (re-solve)' : ''}\nProblem: ${probLine(p)}\nDate: ${localDate(a.t)}. Time: ${a.minutes} min (limit ${p.meta?.limit || p.minutes}).\nBefore starting: ${a.review ? 're-solve of a problem I have attempted before' : a.prior === 'new' ? 'never seen it' : a.prior === 'seen' ? 'seen it, did not remember the solution' : 'remembered the solution'}.\nHelp used: ${HINTS[a.hint][1]}.\nResult: ${a.result === 'ac' ? 'accepted' : a.result === 'partial' ? 'partly passing' : 'not solved'}. Could explain why it works: ${a.explain === false ? 'no' : 'yes'}.\nTracker logged it as: ${outLabel(a)}.\nWhere it broke: ${steps || 'nothing tagged'}.\n\nMy approach:\n${a.approach || '(not written)'}\n\nWhy it works (the invariant):\n${a.why || '(not written)'}\n\nMy code:\n\`\`\`python\n${a.code || '# not pasted'}\n\`\`\`\n\nReview this attempt as the project instructions describe and end with the COACH FEEDBACK block.`;
 }
 export function txDay(cur: Curriculum, ix: Map<string, AttemptState[]>, unitId: string, note: string) {
   const u = cur.unit.get(unitId)!; const lines: string[] = [];
   const ps = (cur.tasksOfUnit.get(unitId) || []).filter((t) => t.type === 'problem');
   for (const p of ps) for (const a of ix.get(p.id) || []) lines.push(`- ${p.title} [${p.meta?.role}]: ${outLabel(a)}, ${a.minutes} min${(a.tags || []).length ? ', broke at ' + a.tags.join(', ') : ''}${a.explain === false ? ', could not explain' : ''}`);
   const todo = ps.filter((p) => p.required && !ix.get(p.id)).map((p) => p.title);
-  return `[DSA40 DAY] Day ${u.n}: ${u.title}\nMode: ${modeLine(cur, ix, u.n)}\nAttempts:\n${lines.join('\n') || '- none logged'}\nRequired problems not attempted: ${todo.join(', ') || 'none'}\n\nMy day note:\n${note.trim() || '(not written)'}\n\nTell me what today shows and the one thing to change tomorrow.`;
+  return `[DSA50 DAY] Day ${u.n}: ${u.title}\nMode: ${modeLine(cur, ix, u.n)}\nAttempts:\n${lines.join('\n') || '- none logged'}\nRequired problems not attempted: ${todo.join(', ') || 'none'}\n\nMy day note:\n${note.trim() || '(not written)'}\n\nTell me what today shows and the one thing to change tomorrow.`;
 }
 export function txSnapshot(cur: Curriculum, ix: Map<string, AttemptState[]>) {
-  const L: string[] = [`[DSA40 SNAPSHOT] ${localDate()}`];
+  const L: string[] = [`[DSA50 SNAPSHOT] ${localDate()}`];
   const lv = level(cur, ix);
   L.push('Level: ' + (lv.n < 5 ? `not enough cold mediums yet (${lv.n} logged, 5 needed)` : `${lv.lv}, ${LEVELS[lv.lv!][1]} (last ${lv.n} cold mediums: ${lv.rate}% independent inside the limit)`) + '.');
   const by: Record<string, [number, number]> = { Easy: [0, 0], Medium: [0, 0], Hard: [0, 0] }; let known = 0;

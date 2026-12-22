@@ -124,8 +124,19 @@ export function Settings() {
       <section class="panel"><header><h2>Preferences</h2></header><div class="body stack-s small">
         <label class="row">Theme <select value={settings.theme || 'system'} onChange={(e) => { store.put(k.settings, { theme: (e.target as HTMLSelectElement).value }); setTimeout(applyTheme); }}>
           <option value="system">Match the device</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-        <label class="row">Reference study budget <input type="number" min="1" max="80" value={settings.weeklyRefHours ?? 20} style={{ width: 80 }} onChange={(e) => store.put(k.settings, { weeklyRefHours: +(e.target as HTMLInputElement).value || 20 })} /> hours a week across all tracks</label>
-        <p class="muted">Shown on Home next to the time you log. It is a reference only: nothing is scheduled, moved or reduced because of it.</p>
+      </div></section>
+
+      <section class="panel"><header><h2>Asking Claude</h2></header><div class="body stack-s small">
+        <p>The course is complete without AI. Ask Claude buttons (study pages, tasks, questions, DSA hints and reviews) build a prompt that carries the rules and the course material it needs, copy it, and open a new Claude chat. Nothing is sent by this app, and no API key or paid API is involved.</p>
+        <label class="row">Open in <select value={settings.askTarget || 'web'} onChange={(e) => store.put(k.settings, { askTarget: (e.target as HTMLSelectElement).value as any })}>
+          <option value="web">claude.ai (web, or the Claude app on iPhone and iPad)</option><option value="desktop">Claude desktop app on this Mac</option><option value="copy">Nowhere: only copy the prompt</option></select></label>
+        <label class="row">Model to use <input type="text" value={settings.askModel ?? 'Claude Opus 4.8, High effort'} style={{ width: 260 }} onChange={(e) => store.put(k.settings, { askModel: (e.target as HTMLInputElement).value || undefined })} /></label>
+        <p class="muted">A link cannot choose Claude's model, so pick this model and effort in Claude's model menu; Claude keeps your last choice for new chats. Long prompts (over about 12,000 characters) open an empty chat: paste the copied prompt.</p>
+      </div></section>
+
+      <section class="panel"><header><h2>Weekly hours the material was written for</h2></header><div class="body small">
+        <table class="t"><tbody>{(cur?.tracks || []).map((t) => <tr><td>{t.name}</td><td class="num nowrap">{t.nominal.weeklyHours} h/week</td><td class="muted">{t.nominal.note}</td></tr>)}</tbody></table>
+        <p class="muted" style={{ marginTop: 8 }}>These describe how much content each day or week holds. They are not a schedule: progress is measured by completed work, and nothing moves if you take longer.</p>
       </div></section>
 
       <section class="panel"><header><h2>This device</h2></header><div class="body stack-s small">

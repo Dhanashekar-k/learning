@@ -3,7 +3,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { StateStore, store, newer } from '../src/core/store';
 import { closeDb, wipeLocal } from '../src/core/idb';
 import { Curriculum, validatePack, saveLocalPack, loadLocalPack, libraryText } from '../src/core/pack';
-import { progressOf, setStatus, statusOf, trackProgress, overallProgress, moduleProgress, unitProgress, assessmentStats, saveAnswer } from '../src/core/progress';
+import { progressOf, setStatus, statusOf, trackProgress, overallProgress, moduleProgress, unitProgress, assessmentStats, saveAnswer, positionOf } from '../src/core/progress';
 import { outcome, reviewOf, isClean, gate, attemptIndex, level } from '../src/core/dsa';
 import { makeBackup, validateBackup, restoreBackup, applyLegacy } from '../src/core/backup';
 import type { AttemptState, Pack, Task } from '../src/core/types';
@@ -107,19 +107,25 @@ describe('curriculum pack', () => {
     const cur = new Curriculum(pack);
     expect(cur.tracks.map((t) => t.id)).toEqual(['llm', 'dsa', 'fin', 'sd', 'hld']);
     expect(cur.unitsOf.get('llm')!.length).toBe(52);
-    expect(cur.unitsOf.get('dsa')!.length).toBe(40);
-    expect(cur.unitsOf.get('fin')!.length).toBe(26);
-    expect(cur.unitsOf.get('sd')!.length).toBe(40);
-    expect(cur.unitsOf.get('hld')!.length).toBe(40);
-    expect(cur.unitsOf.get('sd')!.map((u) => u.n)).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
+    expect(cur.unitsOf.get('dsa')!.length).toBe(50);
+    expect(cur.unitsOf.get('fin')!.length).toBe(13);
+    expect(cur.unitsOf.get('sd')!.length).toBe(50);
+    expect(cur.unitsOf.get('hld')!.length).toBe(50);
+    for (const tr of ['dsa', 'sd', 'hld']) expect(cur.unitsOf.get(tr)!.map((u) => u.n)).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
+    // finance: 13 weeks, each holding two plan weeks as two study pages
+    expect(cur.unitsOf.get('fin')!.every((u) => u.topicIds.length === 2)).toBe(true);
   });
 
   it('keeps original content marked as original', () => {
     const t = pack.tasks.find((x) => x.id === 'llm-w01-build-1')!;
     expect(t.origin).toBe('original');
-    expect(pack.tasks.filter((x) => x.trackId === 'dsa').every((x) => x.origin === 'original')).toBe(true);
+    // DSA 50: the original 40 days keep every problem and stay original; days 36-45 are new
+    const dsa = pack.tasks.filter((x) => x.trackId === 'dsa');
+    expect(dsa.filter((x) => x.origin === 'original').length).toBe(363);
+    expect(dsa.filter((x) => x.origin === 'new').every((x) => /^dsa-d(3[6-9]|4[0-5])$/.test(x.unitId))).toBe(true);
+    expect(pack.units.find((u) => u.id === 'dsa-d46')!.title).toBe('Repair day 1: your two weakest topics');
     expect(pack.tasks.filter((x) => x.trackId === 'sd').every((x) => x.origin === 'new')).toBe(true);
-    expect(pack.tasks.filter((x) => x.unitId === 'fin-w01').every((x) => x.origin === 'original')).toBe(true);
+    expect(pack.tasks.filter((x) => x.topicId === 'fin-w01-t1').every((x) => x.origin === 'original')).toBe(true);
   });
 
   it('rejects malformed packs', () => {
@@ -165,6 +171,37 @@ describe('analytics', () => {
     expect(mods.reduce((a, m) => a + m.reqMinDone, 0)).toBe(trackProgress(cur, 'sd').reqMinDone);
     const units = (cur.unitsOf.get('hld') || []).map((u) => unitProgress(cur, u.id));
     expect(units.reduce((a, m) => a + m.reqDone, 0)).toBe(trackProgress(cur, 'hld').reqDone);
+  });
+
+  it('measures curriculum days by completed work only, never by the calendar', () => {
+    const cur = new Curriculum(pack);
+    const day1 = cur.tasksOfUnit.get('sd-d01')!.filter((t) => t.required);
+    const total = day1.reduce((a, t) => a + t.minutes, 0);
+    // complete required tasks of Day 1 until at least half of its minutes are done
+    let done = 0;
+    for (const t of [...day1].sort((a, b) => a.minutes - b.minutes)) { if (done >= total / 2) break; setStatus(t, 'done'); done += t.minutes; }
+    const share = done / total;
+    const p = positionOf(cur, 'sd', '2026-12-22');
+    expect(p.total).toBe(50);
+    expect(p.done).toBeCloseTo(share, 10);
+    expect(p.remaining).toBeCloseTo(50 - share, 10);
+    expect(p.pct).toBeCloseTo((100 * share) / 50, 10);
+    // five calendar days later with no study: material figures unchanged, only calendar time moves
+    const later = positionOf(cur, 'sd', '2026-12-27');
+    expect(later.done).toBe(p.done); expect(later.remaining).toBe(p.remaining);
+    expect(later.elapsedDays! - p.elapsedDays!).toBe(5);
+    expect(later.targetEnd).toBe(p.targetEnd);
+    // weeks: finance target duration is 13 weeks = 91 days
+    expect(positionOf(cur, 'fin').targetDays).toBe(91);
+  });
+
+  it('uses the start date you set over first activity, for reference only', () => {
+    const cur = new Curriculum(pack);
+    store.put('settings:main', { trackStart: { dsa: '2026-12-01' } });
+    const p = positionOf(cur, 'dsa', '2026-12-22');
+    expect(p.start).toBe('2026-12-01'); expect(p.startFrom).toBe('set');
+    expect(p.elapsedDays).toBe(22); expect(p.targetEnd).toBe('2027-01-19');
+    expect(p.done).toBe(0); expect(p.remaining).toBe(50);
   });
 
   it('counts answered questions', () => {

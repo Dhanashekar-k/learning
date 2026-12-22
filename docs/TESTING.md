@@ -1,20 +1,24 @@
 # Testing
 
-All results below are from runs on 2026-12-22 in a Linux cloud workspace (headless Chromium through
+All results below are from runs on 2026-12-22 (final run after the 50-day update) in a Linux cloud workspace (headless Chromium through
 Playwright, the Firebase emulators from firebase-tools 14 on Java 21).
 
 | Suite | Command | Result |
 |---|---|---|
 | Curriculum build and validation | `cd curriculum && python3 build_pack.py` | 0 errors, 0 warnings |
 | Type check (app and tests) | `cd app && npm run typecheck` | clean |
-| Unit tests (store, merging, concurrent edits, pack validation, analytics, DSA method, backups, legacy import) | `cd app && npx vitest run` | 20 passed |
+| Unit tests (store, merging, concurrent edits, pack validation incl. DSA 50 / 13-week finance / 50-day design, analytics, fractional curriculum days, start dates, DSA method, backups, legacy import) | `cd app && npx vitest run` | 22 passed |
 | Security rules against the Firestore emulator | `cd app && npm run test:rules` | 5 passed |
-| Browser tests, local mode | `cd app && npm run build && npm run preview` then `python3 tests/e2e.py` | 47 passed |
+| Browser tests, local mode | `cd app && npm run build && npm run preview` then `python3 tests/e2e.py` | 58 passed |
 | Two-device sync against the Auth and Firestore emulators | see below | 14 passed |
 
 ## What the browser tests cover (`app/tests/e2e.py`)
 
-First run and pack import; 22 routes render with no console errors; KaTeX math and code copy
+First run and pack import; 27 routes render with no console errors (including new DSA, HLD and finance pages);
+the track page's "Where you are" panel shows every measure and a fractional day after part of Day 1 is completed;
+a question saved on a study page, Ask Claude copying a self-contained prompt that carries the page's material, an
+answer pasted back and shown on the Questions page; the study timer surviving a reload and logging 25 minutes to its
+task; KaTeX math and code copy
 buttons; status change from the task drawer and persistence across reload; drag and drop on the
 board with a mouse; answers, self-marks and notes saved; a DSA attempt logged and classified as in
 the original method; legacy import (finance ticks and all 20 diagnostic answers); backup export
@@ -65,8 +69,13 @@ BASE=http://localhost:4174/ python3 tests/e2e_sync.py
 - Safari on macOS.
 - The real Firebase project: deploy, the production rules, Google sign-in (the emulator test used
   email and password), and quotas.
-- About 105 of the 113 links in the new tracks were not opened from here; the 8 least certain were
-  checked by fetching them and all matched their titles. The LLM and DSA links come from your
+- Links: in the first build, the 8 least certain of 113 new-track links were fetched and matched; for the 50-day
+  design tracks, six System Design School pages were fetched (all exist; two of them, consistency models and message
+  queue, are thin overviews, and the Google Maps solution asks for a free account to read all of it). The other new
+  links were not opened from here: 293 unique URLs in new content, of which 108 are LeetCode problem pages built from
+  the problem number and title (the generator checks numbers against DSA 40, not against LeetCode itself).
+- Opening a prefilled chat with `claude.ai/new?q=` on the web, and `claude://` on the Mac: the prompt is always
+  copied first, so pasting works even where prefilling does not. The LLM and DSA links come from your
   original trackers and were not re-checked.
 
 A short checklist for your first session on each device: install, sign in, open a study page with

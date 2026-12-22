@@ -9,11 +9,14 @@ import { Roadmaps, Library, LibraryDoc, Exercises, Assessments, AssessmentView, 
 import { Analytics } from './views/analytics';
 import { Settings, Welcome, applyTheme } from './views/settings';
 import { TaskDrawer } from './views/task';
+import { DoubtsView } from './ask';
+import { TimerWidget } from './timer';
+import { doubts } from '../core/progress';
 
 const NAV: [string, string, string][] = [
   ['/', 'home', 'Home'], ['/tracks', 'tracks', 'All tracks'], ['/board', 'board', 'Board'], ['/roadmaps', 'roadmap', 'Roadmaps'],
   ['/library', 'library', 'Library'], ['/exercises', 'code', 'Coding exercises'], ['/assessments', 'assess', 'Assessments'],
-  ['/revision', 'revision', 'Revision'], ['/bookmarks', 'bookmark', 'Bookmarks'], ['/notes', 'notes', 'Notes'],
+  ['/revision', 'revision', 'Revision'], ['/doubts', 'question', 'Questions'], ['/bookmarks', 'bookmark', 'Bookmarks'], ['/notes', 'notes', 'Notes'],
   ['/analytics', 'chart', 'Progress'], ['/settings', 'settings', 'Settings'],
 ];
 
@@ -52,6 +55,7 @@ export function App() {
     case 'revision': view = <Revision />; break;
     case 'bookmarks': view = <Bookmarks />; break;
     case 'notes': view = <Notes />; break;
+    case 'doubts': view = <DoubtsView />; break;
     case 'analytics': view = <Analytics />; break;
     case 'settings': view = <Settings />; break;
     case 'search': view = <Search />; break;
@@ -59,6 +63,7 @@ export function App() {
   }
   const taskId = route.q.get('task');
   const reading = ['topic', 'unit', 'settings', 'assessment', 'questions'].includes(p0);
+  const openQ = cur ? doubts().filter(([, q]) => q.status === 'open').length : 0;
   const revCount = cur ? cur.pack.tasks.filter((t) => statusOf(t.id) === 'revision').length : 0;
   return <div class={'shell' + (collapsed ? ' collapsed' : '') + (drawer ? ' drawer' : '')}>
     <div class="backdrop" onClick={() => setDrawer(false)} />
@@ -70,7 +75,7 @@ export function App() {
         <div class="nav-label">Tracks</div>
         {cur?.tracks.map((t) => <a href={`#/track/${t.id}`} class={p0 === 'track' && p1 === t.id ? 'on' : ''} title={t.name}><span class="dot" style={{ background: t.color }} /><span class="lbl">{t.name}</span></a>)}
         <div class="nav-label">Work</div>
-        {NAV.slice(2).map(([h, i, l]) => <a href={'#' + h} class={active(h) ? 'on' : ''} title={l}><span class="ico"><Icon n={i} /></span><span class="lbl">{l}</span>{h === '/revision' && revCount > 0 && <span class="count">{revCount}</span>}</a>)}
+        {NAV.slice(2).map(([h, i, l]) => <a href={'#' + h} class={active(h) ? 'on' : ''} title={l}><span class="ico"><Icon n={i} /></span><span class="lbl">{l}</span>{h === '/revision' && revCount > 0 && <span class="count">{revCount}</span>}{h === '/doubts' && openQ > 0 && <span class="count">{openQ}</span>}</a>)}
       </div>
     </nav>
     <div class="main">
@@ -87,6 +92,7 @@ export function App() {
     </div>
     {taskId && cur && <TaskDrawer id={taskId} />}
     <Toaster />
+    <TimerWidget />
   </div>;
 }
 

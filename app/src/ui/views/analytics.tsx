@@ -1,13 +1,16 @@
 import { app } from '../../core/app';
 import { store } from '../../core/store';
 import {
-  assessmentStats, completionsByDay, fmtMin, fmtPct, minutesLoggedBy, moduleProgress, overallProgress, progressOf, statusOf,
+  assessmentStats, completionsByDay, fmtMin, fmtPct, fmtUnits, positionOf, minutesLoggedBy, moduleProgress, overallProgress, progressOf, statusOf,
   timeLogs, trackProgress, unitProgress,
 } from '../../core/progress';
 import {
-  attemptIndex, coldFirsts, gate, GATE_DAYS, LEVELS, level, MODES, OUT, OUT_ORDER, outcome, STEP, stepCounts, topicStats, txSnapshot,
+  attemptIndex, coldFirsts, gate, GATE_DAYS, FINAL_DAY, LEVELS, level, MODES, OUT, OUT_ORDER, outcome, STEP, stepCounts, topicStats, txSnapshot,
 } from '../../core/dsa';
 import { Bar, copyText, Empty, parseHash, TrackChip, useData, withQuery } from '../lib';
+import { PositionPanel } from '../position';
+import { AskButton } from '../ask';
+import { pDsa } from '../../core/ask';
 import { Heat } from './track';
 import { attempts } from '../../core/progress';
 
@@ -25,16 +28,23 @@ export function Analytics() {
   const last7 = [...comp].filter(([d]) => Date.now() - new Date(d).getTime() < 7 * 864e5).reduce((a, [, n]) => a + n, 0);
   const tl = timeLogs();
   return <div>
-    <div class="page-head"><div><h1>Progress</h1><p>Completion comes only from tasks you set to Completed. Opening a page, bookmarking or answering a question never counts as completion.</p></div>
+    <div class="page-head"><div><h1>Progress</h1><p>Progress comes only from tasks you set to Completed. The material is fixed; calendar time is shown for information and never moves, compresses or flags anything.</p></div>
       <div class="seg">{[['', 'All tracks'], ...cur.tracks.map((t) => [t.id, t.short])].map(([v, l]) => <button class={tid === v ? 'on' : ''} onClick={() => withQuery('track', v || null)}>{l}</button>)}</div></div>
 
     {!tid && <>
       <div class="grid cols-3">
         <Stat label="Required work complete" value={fmtPct(ov.pct)} sub={`${fmtMin(ov.reqMinDone)} of ${fmtMin(ov.reqMin)} estimated · ${ov.reqDone}/${ov.reqTotal} tasks`} pct={ov.pct} />
         <Stat label="Completed in the last 7 days" value={String(last7)} sub={`${ov.inProgress} in progress · ${ov.revision} in revision · optional ${ov.optDone}/${ov.optTotal}`} />
-        <Stat label="Time you logged" value={fmtMin(tl.reduce((a, [, t]) => a + t.minutes, 0))} sub="Optional. Only what you log yourself." />
+        <Stat label="Hours studied" value={fmtMin(tl.reduce((a, [, t]) => a + t.minutes, 0))} sub="From timers and time you logged." />
       </div>
-      <section class="panel" style={{ marginTop: 14 }}><header><h2>By track</h2></header><div class="body flush scroll-x"><table class="t">
+      <section class="panel" style={{ marginTop: 14 }}><header><h2>Material by track</h2><span class="small muted">in curriculum days or weeks</span></header><div class="body flush scroll-x"><table class="t">
+        <thead><tr><th>Track</th><th class="num">Total</th><th class="num">Completed</th><th class="num">Remaining</th><th class="num">Completion</th><th class="num">Content left</th><th class="num">Studied</th><th>Started</th><th class="num">Calendar time</th><th>Original target date</th></tr></thead>
+        <tbody>{cur.tracks.map((t) => { const p = positionOf(cur, t.id); const w = t.unitLabel.toLowerCase();
+          return <tr class="click" onClick={() => withQuery('track', t.id)}><td><div class="row"><span class="tdot" style={{ '--c': t.color } as any} />{t.name}</div></td>
+            <td class="num nowrap">{p.total} {w}s</td><td class="num">{fmtUnits(p.done)}</td><td class="num">{fmtUnits(p.remaining)}</td><td class="num">{fmtPct(p.pct)}</td>
+            <td class="num nowrap">{Math.round(p.reqMinLeft / 60)} h</td><td class="num nowrap">{fmtMin(p.studiedMin)}</td>
+            <td class="small nowrap">{p.start || '–'}</td><td class="num nowrap">{p.elapsedDays ? `${p.elapsedDays} d` : '–'}</td><td class="small nowrap">{p.targetEnd || '–'} <span class="muted">(reference)</span></td></tr>; })}</tbody></table></div></section>
+      <section class="panel" style={{ marginTop: 14 }}><header><h2>Tasks by track</h2></header><div class="body flush scroll-x"><table class="t">
         <thead><tr><th>Track</th><th style={{ width: '30%' }}>Required work</th><th class="num">Tasks</th><th class="num">Optional</th><th class="num">In progress</th><th class="num">Revision</th><th class="num">Logged</th><th>Answers</th></tr></thead>
         <tbody>{cur.tracks.map((t) => { const p = trackProgress(cur, t.id); const a = assessmentStats(cur, t.id);
           return <tr class="click" onClick={() => withQuery('track', t.id)}><td><div class="row"><span class="tdot" style={{ '--c': t.color } as any} />{t.name}</div></td>
@@ -52,7 +62,10 @@ export function Analytics() {
     {tid && <TrackAnalytics tid={tid} />}
     <section class="panel" style={{ marginTop: 14 }}><header><h2>How these numbers are calculated</h2></header><div class="body small stack-s">
       <p><strong>Complete</strong> means the task's status is Completed. Nothing else completes a task.</p>
-      <p><strong>Required work %</strong> = estimated minutes of completed required tasks ÷ estimated minutes of all required tasks in the scope. Task counts are shown beside it. A task belongs to exactly one unit, module and track, so module, track and overall figures nest without counting anything twice; the overall figure sums minutes across tracks rather than averaging track percentages.</p>
+      <p><strong>Curriculum days and weeks</strong> are amounts of material, not dates. Each day or week counts as done in proportion to the estimated minutes of its required tasks that are Completed, so finishing half of Day 1's required work is 0.5 days completed and 49.5 of 50 remaining, whenever you do it; days without study change nothing. <strong>Completion</strong> for a track = days (or weeks) completed ÷ total. <strong>Content left</strong> = estimated minutes of required tasks not yet Completed.</p>
+      <p><strong>Calendar figures</strong> (start date, time since start, original target date) are information only. The start date is the one you set on the track page, or else your first activity in the track. The original target date is the start date plus the material's length at its written pace. Nothing is ever marked overdue, moved, compressed or extended.</p>
+      <p><strong>Hours studied</strong> = time recorded by task timers plus time you logged by hand.</p>
+      <p><strong>Required work %</strong> (task tables and the overall figure) = estimated minutes of completed required tasks ÷ estimated minutes of all required tasks in the scope. Task counts are shown beside it. A task belongs to exactly one unit, module and track, so module, track and overall figures nest without counting anything twice; the overall figure sums minutes across tracks rather than averaging track percentages.</p>
       <p><strong>Optional</strong> work (stretch reading, news, extras, optional practice) and <strong>your own tasks</strong> are counted separately and never change the required percentage.</p>
       <p><strong>DSA minutes</strong> are the problems' time limits plus lesson time, so the DSA percentage is weighted by time limits; its schedule checklist is tracked separately and does not feed the percentage.</p>
       <p><strong>Answers</strong> count questions with a non-empty saved answer. Self-marks are yours; the app does not grade.</p>
@@ -86,8 +99,9 @@ function TrackAnalytics({ tid }: { tid: string }) {
     <div class="grid cols-3">
       <Stat label={`${t.name}: required work`} value={fmtPct(p.pct)} sub={`${fmtMin(p.reqMinDone)} of ${fmtMin(p.reqMin)} · ${p.reqDone}/${p.reqTotal} tasks`} pct={p.pct} />
       <Stat label="Answers written" value={`${a.answered}/${a.total}`} sub={a.scored ? `${a.scored} self-marked, average ${(a.avg).toFixed(1)} of 2` : 'None self-marked yet'} />
-      <Stat label="Time you logged" value={fmtMin(minutesLoggedBy(tid))} sub={`Written for ${t.nominal.weeklyHours} h a week`} />
+      <Stat label="Hours studied" value={fmtMin(minutesLoggedBy(tid))} sub={`The material was written for ${t.nominal.weeklyHours} h a week`} />
     </div>
+    <PositionPanel trackId={tid} />
     <section class="panel"><header><h2>Modules</h2></header><div class="body flush scroll-x"><table class="t">
       <thead><tr><th>Module</th><th style={{ width: '35%' }}>Required work</th><th class="num">Tasks</th><th class="num">Units</th></tr></thead>
       <tbody>{(cur.modulesOf.get(tid) || []).map((m) => { const mp = moduleProgress(cur, m.id); return <tr><td>{m.title}</td><td><div class="row"><div class="grow"><Bar pct={mp.pct} color={t.color} /></div><span class="small">{fmtPct(mp.pct)}</span></div></td><td class="num">{mp.reqDone}/{mp.reqTotal}</td><td class="num">{m.unitIds.length}</td></tr>; })}</tbody></table></div></section>
@@ -110,7 +124,7 @@ function DsaReadout() {
   const ts = topicStats(cur, ix).filter((x: any) => x.n).sort((a: any, b: any) => a.ok / a.n - b.ok / b.n);
   const sc = stepCounts();
   return <>
-    <section class="panel"><header><h2>DSA 40 readout</h2><button class="btn sm" onClick={() => copyText(txSnapshot(cur, ix))}>Copy progress snapshot for coach</button></header><div class="body stack">
+    <section class="panel"><header><h2>DSA readout</h2><AskButton small label="Ask Claude where I stand" prompt={() => pDsa(cur, undefined, txSnapshot(cur, ix) + '\n\nTell me where I stand, my two weakest areas by the numbers, and what to change this week.')} /></header><div class="body stack">
       <p class="small muted">The only evidence that counts is a first attempt at an unlabeled problem you did not remember, solved with no help.</p>
       <div><h3 style={{ marginBottom: 6 }}>Level</h3><p class="small">{lv.n < 5 ? `Needs 5 cold mediums; ${lv.n} logged.` : `Last ${lv.n} cold mediums: ${lv.ok} solved independently inside the limit (${lv.rate}%).`}</p>
         <table class="t"><tbody>{LEVELS.map((L, i) => <tr style={lv.n >= 5 && lv.lv === i ? { background: 'var(--mark)' } : undefined}><td class="nowrap"><strong>L{i}</strong></td><td>{L[1]}. <span class="muted">{L[2]}</span></td><td class="small nowrap">{i < 4 ? `${L[0]}% to ${LEVELS[i + 1][0] - 1}%` : `${L[0]}% and up`}{i === 3 ? ' · target' : ''}</td></tr>)}</tbody></table></div>
@@ -118,7 +132,7 @@ function DsaReadout() {
         <tbody>{['Easy', 'Medium', 'Hard'].map((d) => <tr><td>{d}</td><td class="num">{by[d].n}</td><td class="num">{by[d].ok}</td><td class="num">{by[d].it}</td><td>{by[d].n ? <div class="row"><div class="grow"><Bar pct={(100 * by[d].ok) / by[d].n} /></div><span class="small">{Math.round((100 * by[d].ok) / by[d].n)}%</span></div> : <span class="small muted">no attempts</span>}</td></tr>)}</tbody></table>
         <p class="tiny muted">{known} cold problems excluded because you remembered the solution.</p></div>
       <div><h3 style={{ marginBottom: 6 }}>Checkpoints</h3><table class="t"><thead><tr><th>Checkpoint</th><th class="num">Independent</th><th>Rate</th><th>Mode it suggests</th></tr></thead>
-        <tbody>{GATE_DAYS.concat([40]).map((g) => { const G = gate(cur, ix, g); return <tr><td>Day {g}{g === 1 ? ' (baseline)' : g === 40 ? ' (final)' : ''}</td><td class="num">{G.n ? `${G.ok} of ${G.n}` : 'not taken'}</td><td>{G.n ? `${G.rate}%` : ''}</td><td>{G.mode && g !== 40 ? MODES[G.mode][0] : G.n && g !== 40 ? 'too few to decide' : ''}</td></tr>; })}</tbody></table>
+        <tbody>{GATE_DAYS.concat([FINAL_DAY]).map((g) => { const G = gate(cur, ix, g); return <tr><td>Day {g}{g === 1 ? ' (baseline)' : g === FINAL_DAY ? ' (final)' : ''}</td><td class="num">{G.n ? `${G.ok} of ${G.n}` : 'not taken'}</td><td>{G.n ? `${G.rate}%` : ''}</td><td>{G.mode && g !== FINAL_DAY ? MODES[G.mode][0] : G.n && g !== FINAL_DAY ? 'too few to decide' : ''}</td></tr>; })}</tbody></table>
         <p class="tiny muted">Under 40% suggests Repair, 40% to 69% Steady, 70% and above Push. A checkpoint has five or six problems, so one problem moves the rate by 17 to 20 points.</p></div>
       <div><h3 style={{ marginBottom: 6 }}>By topic</h3>{!ts.length ? <Empty>No attempts yet.</Empty> : <table class="t"><thead><tr><th>Topic</th><th class="num">First attempts</th><th>Independent</th><th class="num">Cold</th><th>Breaks most at</th></tr></thead>
         <tbody>{ts.map((x: any) => { const top = Object.keys(x.steps).sort((a, b) => x.steps[b] - x.steps[a])[0]; return <tr><td>{x.name}</td><td class="num">{x.n}</td><td>{x.ok} of {x.n}</td><td class="num">{x.cn ? `${x.cok} of ${x.cn}` : ''}</td><td class="small">{top ? STEP[top]?.[1] : ''}</td></tr>; })}</tbody></table>}</div>

@@ -3,7 +3,8 @@
 **Expected monthly cost: $0.** Everything runs on Firebase's no-cost **Spark** plan, which needs no
 payment method. On Spark, nothing can be charged: if a free limit were ever exceeded, that product
 stops for the rest of the day or month instead of billing you. No paid LLM API or any other paid
-service is used; studying, tracking, assessments and navigation all run in the app itself.
+service is used; studying, tracking, assessments and navigation all run in the app itself. Ask Claude buttons open a
+chat in your existing Claude plan; the app sends nothing and needs no API key.
 
 Limits below were checked on the Firebase pricing page on 2026-12-22
 (<https://firebase.google.com/pricing>). Google can change them; check that page before relying on

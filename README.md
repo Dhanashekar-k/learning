@@ -5,18 +5,27 @@ study pages, a library, assessments and progress analytics. It is a Progressive 
 base that installs on a Mac, an iPhone and an iPad, works offline, and syncs between them through
 your own private Firebase project.
 
-| Track | Length | Written pace | Origin |
+| Track | Material | Written for | Origin |
 |---|---|---|---|
-| LLM Research Year | 52 weeks | 20 h/week | your 52-week plan, converted without loss; the old weekly tracker archived in the library |
-| DSA 40 | 40 plan days | about 5.7 h per plan day | your DSA 40 tracker and the whole `~/Desktop/leetcode` folder |
-| Finance & Quant | 26 weeks | about 6.5 h/week | your Week 1 and roadmap kept word for word; weeks 2 to 26 new |
-| System Design Foundations | 40 days | about 75 min/day | new, built on DDIA 2nd edition |
-| HLD + LLD Practice | 40 days | about 70 to 90 min/day | new; applies the System Design concepts |
+| LLM Research Year | 52 weeks | 25 h/week (18.4 required + optional) | your 52-week plan, converted without loss; the old weekly tracker archived in the library |
+| DSA 50 | 50 days | 40 h/week (about 5.8 h per day) | your DSA 40 tracker, unchanged as Days 1–35 and 46–50; Days 36–45 new (107 problems); all of `~/Desktop/leetcode` in the library |
+| Finance & Quant | 13 weeks | about 12.5 h/week | your Week 1 and roadmap word for word; the six-month plan folded into three months, two plan weeks per week |
+| System Design Foundations | 50 days | about 9.5 h/week | new; System Design School roadmap order, DDIA 2nd edition and the SDS primer |
+| HLD + LLD Practice | 50 days | about 13 h/week | new; 45 design and machine-coding problems, each compared with the System Design School solution, plus RAG, LLM serving and a coding agent |
 
-Nothing is scheduled for you. The 20 hours a week is a reference figure only: the app never moves,
-reschedules or re-prioritises work, and an unfinished task stays exactly where it is until you move it.
+**Content is fixed; consumption is flexible.** Every lesson, exercise, question, model answer, reference and assessment is
+pre-built in the curriculum pack; nothing is generated when you open the app. Days and weeks are amounts of material:
+finishing half of Day 1's required work leaves 49.5 days, however many calendar days pass. Calendar time and the original
+target dates are shown for reference only; nothing is ever rescheduled, compressed, extended or marked overdue.
+
+**Asking Claude** (doubts, explanations, hints, reviews of your work) is optional. Each Ask Claude button copies a
+self-contained prompt (rules plus the relevant course material) and opens a new Claude chat, where you choose Claude
+Opus 4.8 with High effort. No API key or paid API is involved.
 
 ## Repository
+
+On GitHub at `Dhanashekar-k/learning` (public). It holds the app, the curriculum sources (including your `~/Desktop/leetcode` notes) and the docs; your progress, answers and backups never go there.
+
 
 ```
 app/          the PWA (Vite + Preact + TypeScript); src/core is the data layer, src/ui the views
@@ -41,7 +50,7 @@ docs/         everything below
 ## Quick start (local, no cloud)
 
 ```bash
-cd curriculum && python3 build_pack.py          # builds dist/pack.json
+cd curriculum && python3 build_pack.py          # builds dist/pack.json (about 17 MB)
 cd ../app && npm install && npm run build && npm run preview   # http://localhost:4173
 ```
 

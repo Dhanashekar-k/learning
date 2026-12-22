@@ -257,3 +257,16 @@ details.fold > summary::before { content: "▸ "; } details.fold[open] > summary
 /* ---------- print + iPad reading comfort */
 @media (min-width: 744px) and (max-width: 1194px) and (hover: none) { .md { font-size: 16px; } }
 @media print { .sidebar, .topbar, .no-print { display: none !important; } .shell { display: block; } }
+
+/* ---------- ask Claude, timer */
+.ask { display: inline-flex; align-items: center; gap: 2px; }
+.ask .iconbtn { min-width: 28px; min-height: 28px; padding: 4px; }
+.timer { position: fixed; right: 16px; bottom: calc(16px + var(--safe-bottom, 0px)); z-index: 60; display: flex; align-items: center; gap: 8px;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: var(--shadow-pop); padding: 6px 8px 6px 10px; max-width: calc(100vw - 32px); }
+.timer .lbl { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--text); }
+.timer.over { border-color: var(--warn); }
+.timer.over .mono.small { color: var(--warn); }
+@media (max-width: 600px) { .timer .lbl { max-width: 90px; } }
+.pos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 16px; }
+.pos .k { font-size: 12px; color: var(--muted); } .pos .v { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; } .pos .s { font-size: 12px; color: var(--text-2); }
+@media (max-width: 760px) { .pos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -95,9 +95,15 @@ export interface CustomTaskState extends Rec {
   difficulty?: string; createdAt: number;
 }
 export interface LibState extends Rec { bookmarked?: boolean; revision?: boolean }
+/** A question or doubt you saved, with the answer you pasted back from Claude. */
+export interface DoubtState extends Rec {
+  text: string; trackId?: string; target?: { type: 'task' | 'topic' | 'unit' | 'library' | 'track' | 'question'; id: string };
+  status: 'open' | 'answered' | 'resolved'; answer?: string; createdAt: number; askedAt?: number;
+}
 export interface ActivityEvent { t: number; k: string; id: string; tr?: string; v?: string }
 export interface ActivityState extends Rec { date: string; events: ActivityEvent[] }
 export interface Settings extends Rec {
   theme?: 'system' | 'light' | 'dark'; weeklyRefHours?: number; sidebarCollapsed?: boolean;
+  askTarget?: 'web' | 'desktop' | 'copy'; askModel?: string;
   trackStart?: Record<string, string>; hiddenTracks?: string[];
 }
