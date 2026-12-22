@@ -41,7 +41,7 @@ related: sd-d18, sd-d30
 ## refs
 - The System Design Primer: design a URL shortener (Pastebin/Bit.ly exercise) | https://github.com/donnemartin/system-design-primer | GitHub
 ## tasks
-- [design 35] Design it yourself first
+- [design 35] Design a URL shortener yourself (timed)
   On paper, with a 35-minute timer, run the six steps for a URL shortener. Do not open the explanation until you finish.
   check: Requirements, estimates, API, data model, diagram and two deep dives on paper.
 - [read 20] Compare with the reference design (this page's explanation) and list three differences

@@ -558,7 +558,20 @@ def build_text_track(trackid, unit_label, prefix):
         mod_objs[u["moduleId"]]["unitIds"].append(uid)
         if assessment:
             add("assessments", assessment)
+    disambiguate(trackid)
     add("tracks", tr)
+
+def disambiguate(trackid):
+    """Titles reused across three or more units ("Weekly review") get the unit's title appended,
+    so every card on the board says what it is about."""
+    from collections import Counter
+    ts = [t for t in P["tasks"] if t["trackId"] == trackid]
+    units = {u["id"]: u for u in P["units"] if u["trackId"] == trackid}
+    c = Counter(t["title"] for t in ts)
+    for t in ts:
+        if c[t["title"]] >= 3 and t["unitId"] in units:
+            t.setdefault("meta", {})["baseTitle"] = t["title"]
+            t["title"] = f"{t['title']} · {units[t['unitId']]['title']}"
 
 # ====================================================================== Finance
 def build_fin():

@@ -1,0 +1,11 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "curriculum", "fieldPath": "data", "indexes": [] },
+    { "collectionGroup": "library", "fieldPath": "text", "indexes": [] },
+    { "collectionGroup": "state", "fieldPath": "md", "indexes": [] },
+    { "collectionGroup": "state", "fieldPath": "code", "indexes": [] },
+    { "collectionGroup": "state", "fieldPath": "text", "indexes": [] },
+    { "collectionGroup": "state", "fieldPath": "events", "indexes": [] }
+  ]
+}

@@ -1,0 +1,252 @@
+import { describe, it, expect, beforeEach, beforeAll } from 'vitest';
+import { readFileSync, existsSync } from 'node:fs';
+import { StateStore, store, newer } from '../src/core/store';
+import { closeDb, wipeLocal } from '../src/core/idb';
+import { Curriculum, validatePack, saveLocalPack, loadLocalPack, libraryText } from '../src/core/pack';
+import { progressOf, setStatus, statusOf, trackProgress, overallProgress, moduleProgress, unitProgress, assessmentStats, saveAnswer } from '../src/core/progress';
+import { outcome, reviewOf, isClean, gate, attemptIndex, level } from '../src/core/dsa';
+import { makeBackup, validateBackup, restoreBackup, applyLegacy } from '../src/core/backup';
+import type { AttemptState, Pack, Task } from '../src/core/types';
+
+import { resolve } from 'node:path';
+const PACK_PATH = resolve(__dirname, '../../curriculum/dist/pack-index.json');
+let pack: Pack;
+beforeAll(() => { pack = JSON.parse(readFileSync(PACK_PATH, 'utf8')); });
+
+async function fresh() { store.clear(); await closeDb(); await wipeLocal(); await store.load(); }
+
+describe('state store', () => {
+  beforeEach(fresh);
+
+  it('merges fields, timestamps and lists records', () => {
+    store.put('task:a', { status: 'todo' });
+    store.put('task:a', { priority: 'High' });
+    const r = store.get<any>('task:a');
+    expect(r.status).toBe('todo'); expect(r.priority).toBe('High');
+    expect(typeof r.u).toBe('number'); expect(r.d).toBe(store.device);
+    expect(store.list('task').map(([id]) => id)).toEqual(['a']);
+  });
+
+  it('never issues a timestamp lower than one it has seen', () => {
+    store.applyRemote('task:x', { u: Date.now() + 60_000, d: 'other', status: 'done' });
+    const before = store.get<any>('task:x').u;
+    store.put('task:x', { status: 'todo' });
+    expect(store.get<any>('task:x').u).toBeGreaterThan(before);
+  });
+
+  it('keeps tombstones so deletions sync', () => {
+    store.put('note:n1', { md: 'x', createdAt: 1 });
+    store.remove('note:n1');
+    expect(store.get('note:n1')).toBeUndefined();
+    expect(store.raw('note:n1')?.del).toBe(1);
+    expect(store.dirty.has('note:n1')).toBe(true);
+  });
+
+  it('resolves remote records last-writer-wins on (u, d)', () => {
+    store.put('task:t', { status: 'todo' });
+    const local = store.raw('task:t')!;
+    expect(store.applyRemote('task:t', { u: local.u - 10, d: 'zzz', status: 'done' })).toBe(false);
+    expect(statusOf('t')).toBe('todo');
+    expect(store.applyRemote('task:t', { u: local.u + 10, d: 'aaa', status: 'done' })).toBe(true);
+    expect(statusOf('t')).toBe('done');
+    expect(store.dirty.has('task:t')).toBe(false);
+    expect(newer({ u: 5, d: 'b' }, { u: 5, d: 'a' })).toBe(true);
+  });
+
+  it('calls the conflict hook when a dirty local record loses', () => {
+    const seen: string[] = [];
+    store.onConflict = (k) => seen.push(k);
+    store.put('note:c', { md: 'mine', createdAt: 1 });
+    store.applyRemote('note:c', { u: Date.now() + 1e6, d: 'other', md: 'theirs', createdAt: 1 });
+    expect(seen).toEqual(['note:c']);
+    store.onConflict = null;
+  });
+
+  it('keeps the other device\'s concurrent edit when ours wins, but not a version we built on', () => {
+    const kept: [string, string][] = [];
+    store.onConflict = (_k, loser, _w, which) => kept.push([loser.md, which]);
+    // we saw their v1, then edited on top of it: a redelivery of v1 is not a conflict
+    const t = Date.now();
+    store.applyRemote('note:d', { u: t, d: 'other', md: 'v1', createdAt: 1 });
+    store.put('note:d', { md: 'mine on top of v1' });
+    store.applyRemote('note:d', { u: t, d: 'other', md: 'v1', createdAt: 1 });
+    expect(kept).toEqual([]);
+    // meanwhile they edited v1 too, before our edit (older stamp): ours wins, theirs is kept once
+    const theirs = { u: t, d: 'other2', md: 'their edit of v1', createdAt: 1 };
+    expect(newer(store.raw('note:d'), theirs)).toBe(true);
+    store.applyRemote('note:d', theirs);
+    store.noteLoser('note:d', theirs, store.raw('note:d')!); // the push transaction sees it again
+    expect(kept).toEqual([['their edit of v1', 'other device']]);
+    expect(store.get<any>('note:d').md).toBe('mine on top of v1');
+    store.onConflict = null;
+  });
+
+  it('persists records and the outbox across a restart', async () => {
+    store.put('task:p', { status: 'inprogress' });
+    await store.flush();
+    const s2 = new StateStore();
+    await s2.load();
+    expect(s2.get<any>('task:p').status).toBe('inprogress');
+    expect(s2.dirty.has('task:p')).toBe(true);
+    expect(s2.device).toBe(store.device);
+  });
+});
+
+describe('curriculum pack', () => {
+  it('the built pack validates and every task belongs to exactly one unit', () => {
+    expect(validatePack(pack)).toEqual([]);
+    const cur = new Curriculum(pack);
+    const counted = new Map<string, number>();
+    for (const [, ts] of cur.tasksOfUnit) for (const t of ts) counted.set(t.id, (counted.get(t.id) || 0) + 1);
+    expect(counted.size).toBe(pack.tasks.length);
+    expect([...counted.values()].every((n) => n === 1)).toBe(true);
+    expect(new Set(cur.rank.values()).size).toBe(pack.tasks.length);
+  });
+
+  it('has the five tracks with their units in order', () => {
+    const cur = new Curriculum(pack);
+    expect(cur.tracks.map((t) => t.id)).toEqual(['llm', 'dsa', 'fin', 'sd', 'hld']);
+    expect(cur.unitsOf.get('llm')!.length).toBe(52);
+    expect(cur.unitsOf.get('dsa')!.length).toBe(40);
+    expect(cur.unitsOf.get('fin')!.length).toBe(26);
+    expect(cur.unitsOf.get('sd')!.length).toBe(40);
+    expect(cur.unitsOf.get('hld')!.length).toBe(40);
+    expect(cur.unitsOf.get('sd')!.map((u) => u.n)).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
+  });
+
+  it('keeps original content marked as original', () => {
+    const t = pack.tasks.find((x) => x.id === 'llm-w01-build-1')!;
+    expect(t.origin).toBe('original');
+    expect(pack.tasks.filter((x) => x.trackId === 'dsa').every((x) => x.origin === 'original')).toBe(true);
+    expect(pack.tasks.filter((x) => x.trackId === 'sd').every((x) => x.origin === 'new')).toBe(true);
+    expect(pack.tasks.filter((x) => x.unitId === 'fin-w01').every((x) => x.origin === 'original')).toBe(true);
+  });
+
+  it('rejects malformed packs', () => {
+    expect(validatePack(null).length).toBeGreaterThan(0);
+    expect(validatePack({ ...pack, schema: 99 }).length).toBeGreaterThan(0);
+    const bad = { ...pack, tasks: [...pack.tasks, { ...pack.tasks[0] }] };
+    expect(validatePack(bad).some((e) => e.includes('Duplicate'))).toBe(true);
+  });
+
+  it('round-trips through local storage with library text', async () => {
+    await fresh();
+    const p = { ...pack, libraryText: { [pack.library[0].id]: 'hello' } };
+    await saveLocalPack(p);
+    const back = await loadLocalPack();
+    expect(back!.version).toBe(pack.version);
+    expect((back as any).libraryText).toBeUndefined();
+    expect(await libraryText(pack.library[0].id)).toBe('hello');
+  });
+});
+
+describe('analytics', () => {
+  beforeEach(fresh);
+  const mk = (id: string, minutes: number, required = true): Task => ({ id, trackId: 'x', unitId: 'u', topicId: 'tp', title: id, type: 'task', group: '', minutes, required, origin: 'new' });
+
+  it('weights by minutes, counts optional separately, ignores opening pages', () => {
+    const ts = [mk('a', 30), mk('b', 90), mk('c', 60, false)];
+    setStatus(ts[0], 'done');
+    setStatus(ts[2], 'done');
+    const p = progressOf(ts);
+    expect(p.reqDone).toBe(1); expect(p.reqTotal).toBe(2);
+    expect(p.pct).toBeCloseTo(25); expect(p.countPct).toBeCloseTo(50);
+    expect(p.optDone).toBe(1);
+  });
+
+  it('overall progress equals the sum over tracks (no double counting)', () => {
+    const cur = new Curriculum(pack);
+    let i = 0;
+    for (const t of pack.tasks) { if (i++ % 7 === 0) setStatus(t, 'done'); }
+    const ov = overallProgress(cur);
+    const sum = cur.tracks.reduce((a, t) => { const p = trackProgress(cur, t.id); return { min: a.min + p.reqMinDone, tot: a.tot + p.reqMin }; }, { min: 0, tot: 0 });
+    expect(ov.reqMinDone).toBe(sum.min); expect(ov.reqMin).toBe(sum.tot);
+    const mods = (cur.modulesOf.get('sd') || []).map((m) => moduleProgress(cur, m.id));
+    expect(mods.reduce((a, m) => a + m.reqMinDone, 0)).toBe(trackProgress(cur, 'sd').reqMinDone);
+    const units = (cur.unitsOf.get('hld') || []).map((u) => unitProgress(cur, u.id));
+    expect(units.reduce((a, m) => a + m.reqDone, 0)).toBe(trackProgress(cur, 'hld').reqDone);
+  });
+
+  it('counts answered questions', () => {
+    const cur = new Curriculum(pack);
+    const before = assessmentStats(cur, 'sd');
+    saveAnswer('sd-d01-t1-q1', { text: 'my answer', selfScore: 2 });
+    const after = assessmentStats(cur, 'sd');
+    expect(after.answered).toBe(before.answered + 1);
+    expect(after.scored).toBe(before.scored + 1);
+  });
+});
+
+describe('DSA 40 method', () => {
+  beforeEach(fresh);
+  const A = (p: Partial<AttemptState>): AttemptState => ({ u: 0, d: '', taskId: 'dsa-p1', t: Date.now(), review: false, prior: 'new', hint: 0, result: 'ac', explain: true, minutes: 10, tags: [], ...p });
+
+  it('classifies attempts exactly as the original table', () => {
+    expect(outcome(A({}))).toBe('independent');
+    expect(outcome(A({ prior: 'known' }))).toBe('recalled');
+    expect(outcome(A({ hint: 2 }))).toBe('hinted');
+    expect(outcome(A({ hint: 5 }))).toBe('read');
+    expect(outcome(A({ result: 'fail' }))).toBe('unsolved');
+    expect(isClean(A({ explain: false }))).toBe(false);
+  });
+
+  it('suggests re-solves with the original spacing', () => {
+    const day = 864e5; const t0 = new Date(2026, 0, 10, 12).getTime();
+    const ix = new Map([['dsa-p1', [A({ t: t0, result: 'fail' })]]]);
+    const r = reviewOf(ix, 'dsa-p1')!;
+    expect(r.need).toBe(2); expect(r.due).toBe('2026-01-12');
+    ix.set('dsa-p1', [A({ t: t0, result: 'fail' }), A({ t: t0 + 3 * day, review: true })]);
+    expect(reviewOf(ix, 'dsa-p1')!.due).toBe('2026-01-19');
+    ix.set('dsa-p1', [A({ t: t0, result: 'fail' }), A({ t: t0 + 3 * day, review: true }), A({ t: t0 + 9 * day, review: true })]);
+    expect(reviewOf(ix, 'dsa-p1')!.done).toBe(true);
+    const h = new Map([['dsa-p2', [A({ taskId: 'dsa-p2', t: t0, hint: 1 })]]]);
+    expect(reviewOf(h, 'dsa-p2')!.due).toBe('2026-01-13');
+  });
+
+  it('computes checkpoint modes from cold first attempts', () => {
+    const cur = new Curriculum(pack);
+    const cold = (cur.tasksOfUnit.get('dsa-d07') || []).filter((t) => t.meta?.role === 'cold');
+    const ix = new Map(cold.map((t, i) => [t.id, [A({ taskId: t.id, result: i < 2 ? 'ac' : 'fail' })]]));
+    const g = gate(cur, ix, 7);
+    expect(g.n).toBe(cold.length); expect(g.ok).toBe(2);
+    expect(g.mode).toBe(g.rate! >= 70 ? 'push' : g.rate! >= 40 ? 'steady' : 'repair');
+    expect(level(cur, new Map()).n).toBe(0);
+    expect(attemptIndex().size).toBe(0);
+  });
+});
+
+describe('backups and migration', () => {
+  beforeEach(fresh);
+
+  it('exports, validates and merges without overwriting newer work', async () => {
+    store.put('task:a', { status: 'done' });
+    store.put('task:b', { status: 'todo' });
+    const b = await makeBackup();
+    expect(validateBackup(b)).toEqual([]);
+    store.put('task:b', { status: 'inprogress' }); // newer than the backup
+    store.remove('task:a');                          // tombstone newer than backup
+    const r = restoreBackup(b);
+    expect(r.kept).toBeGreaterThanOrEqual(2);
+    expect(statusOf('b')).toBe('inprogress');
+    expect(store.get('task:a')).toBeUndefined();
+    await fresh();
+    const r2 = restoreBackup(b);
+    expect(r2.applied).toBeGreaterThanOrEqual(2);
+    expect(statusOf('a')).toBe('done');
+    expect(validateBackup({ kind: 'x' }).length).toBe(1);
+  });
+
+  it('imports the old trackers once and never overwrites', () => {
+    const file = '/home/claude/lp-private/legacy-progress.json';
+    if (!existsSync(file)) return;
+    const l = JSON.parse(readFileSync(file, 'utf8'));
+    store.put('unit:dsa-d01', { checklist: { 'dsa-d01-b3': true } });
+    const r = applyLegacy(l);
+    expect(r.applied).toBe(l.records.length);
+    expect(statusOf('fin-w01-a1')).toBe('done');
+    expect(store.get<any>('unit:dsa-d01').checklist).toEqual({ 'dsa-d01-b0': true, 'dsa-d01-b3': true });
+    expect(store.get<any>('answer:fin-w01-diag-f1').text.length).toBeGreaterThan(0);
+    const again = applyLegacy(l);
+    expect(again.skipped).toBeGreaterThan(0);
+  });
+});

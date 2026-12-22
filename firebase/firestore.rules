@@ -1,0 +1,41 @@
+rules_version = '2';
+
+// Every document lives under users/{uid}; only that signed-in user can touch it.
+// Progress records are never deleted (deletions are tombstones), so a bug or a stolen session
+// cannot wipe history in one request; the curriculum and library may be replaced by the owner.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    match /users/{uid}/state/{key} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && key.matches('^[a-z]+:[^/]{1,400}$')
+        && request.resource.data.u is number
+        && request.resource.data.d is string
+        && request.resource.data.su == request.time;
+      allow delete: if false;
+    }
+
+    match /users/{uid}/curriculum/{docId} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && (docId == 'manifest' || docId.matches('^chunk-[0-9]{3}$'));
+    }
+
+    match /users/{uid}/library/{libId} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && libId.matches('^lib-[a-z0-9-]+$')
+        && request.resource.data.text is string
+        && request.resource.data.hash is string;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

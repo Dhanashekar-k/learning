@@ -17,6 +17,8 @@ export function rid(prefix = ''): string {
   return prefix + Date.now().toString(36) + Array.from(r, (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 8);
 }
 
+const sig = (r: { u: number; d: string }) => `${r.u}|${r.d}`;
+
 type Listener = () => void;
 
 /**
@@ -26,6 +28,8 @@ type Listener = () => void;
 export class StateStore {
   recs = new Map<string, Rec>();
   dirty = new Set<string>();
+  /** For each unpushed key, the version ("u|d", or "" for none) the local edit was made on top of. */
+  base = new Map<string, string>();
   device = '';
   version = 0;
   private lastU = 0;
@@ -34,7 +38,8 @@ export class StateStore {
   private flushTimer: any = null;
   private emitTimer: any = null;
   loaded = false;
-  onConflict: ((key: string, local: Rec, remote: Rec) => void) | null = null;
+  /** Called with the version that lost a concurrent edit, so its text can be kept. `which` says whose it was. */
+  onConflict: ((key: string, loser: Rec, winner: Rec, which: 'this device' | 'other device') => void) | null = null;
 
   async load() {
     const d = await db();
@@ -51,6 +56,8 @@ export class StateStore {
     }
     const outbox = (await metaGet<string[]>('outbox')) || [];
     outbox.forEach((k) => this.dirty.add(k));
+    const base = (await metaGet<Record<string, string>>('outboxBase')) || {};
+    for (const k of Object.keys(base)) if (this.dirty.has(k)) this.base.set(k, base[k]);
     this.loaded = true;
     this.emit(true);
   }
@@ -111,6 +118,7 @@ export class StateStore {
   }
 
   private write(key: string, rec: Rec) {
+    if (!this.dirty.has(key)) { const old = this.recs.get(key); this.base.set(key, old ? sig(old) : ''); }
     this.recs.set(key, rec);
     this.dirty.add(key);
     this.pending.set(key, rec);
@@ -124,12 +132,14 @@ export class StateStore {
     if (remote.u > this.lastU) this.lastU = remote.u;
     if (local && !newer(remote, local)) {
       // ours is at least as new: if it is identical, there is nothing to push
-      if (local.u === remote.u && local.d === remote.d) this.dirty.delete(key);
+      if (local.u === remote.u && local.d === remote.d) { this.dirty.delete(key); this.base.delete(key); }
+      else this.noteLoser(key, remote, local);
       return false;
     }
-    if (local && this.dirty.has(key) && !local.del && this.onConflict) this.onConflict(key, local, remote);
+    if (local && this.dirty.has(key) && !local.del && this.onConflict) this.onConflict(key, local, remote, 'this device');
     this.recs.set(key, remote);
     this.dirty.delete(key);
+    this.base.delete(key);
     this.pending.set(key, remote);
     this.scheduleFlush();
     this.emit();
@@ -147,7 +157,20 @@ export class StateStore {
 
   markClean(key: string, sent: Rec) {
     const cur = this.recs.get(key);
-    if (cur && cur.u === sent.u && cur.d === sent.d) { this.dirty.delete(key); this.scheduleFlush(); }
+    if (cur && cur.u === sent.u && cur.d === sent.d) { this.dirty.delete(key); this.base.delete(key); this.scheduleFlush(); }
+  }
+
+  /**
+   * Another device's version that is older than our unpushed edit, and is not the version our edit
+   * was made on, was written concurrently: ours will win the record, so keep theirs as a copy (once).
+   */
+  noteLoser(key: string, remote: Rec, local: Rec) {
+    if (!this.dirty.has(key) || remote.d === this.device || remote.del || local.del) return;
+    const s = sig(remote);
+    if (this.base.get(key) === s) return;
+    this.base.set(key, s);
+    this.scheduleFlush();
+    this.onConflict?.(key, remote, local, 'other device');
   }
 
   private scheduleFlush() {
@@ -164,6 +187,7 @@ export class StateStore {
     const st = tx.objectStore('state');
     for (const [k, v] of batch) st.put(v, k);
     tx.objectStore('meta').put([...this.dirty], 'outbox');
+    tx.objectStore('meta').put(Object.fromEntries([...this.base].filter(([k]) => this.dirty.has(k))), 'outboxBase');
     await tx.done;
   }
 
@@ -181,7 +205,7 @@ export class StateStore {
   }
 
   /** Reset in-memory state (tests, wipe). */
-  clear() { this.recs.clear(); this.dirty.clear(); this.pending.clear(); this.lastU = 0; this.emit(true); }
+  clear() { this.recs.clear(); this.dirty.clear(); this.base.clear(); this.pending.clear(); this.lastU = 0; this.emit(true); }
 }
 
 export const store = new StateStore();

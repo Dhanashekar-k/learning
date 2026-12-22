@@ -8,7 +8,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 4173 --strictPort",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tests",
+    "test:rules": "cd ../firebase && npx -y firebase-tools@14 emulators:exec --only firestore --project demo-study 'cd ../app && npx vitest run tests/rules.test.ts'",
+    "test:e2e": "python3 tests/e2e.py"
   },
   "dependencies": {
     "dompurify": "^3.5.2",
@@ -21,8 +23,10 @@
   },
   "devDependencies": {
     "@babel/core": "^7.29.21",
+    "@firebase/rules-unit-testing": "^5.0.2",
     "@preact/preset-vite": "^2.10.6",
     "@types/dompurify": "^3.0.5",
+    "@types/node": "^26.6.12",
     "fake-indexeddb": "^6.2.9",
     "jsdom": "^31.3.0",
     "typescript": "^7.1.2",

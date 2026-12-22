@@ -156,8 +156,9 @@ export class SyncEngine {
         const part = keys.slice(i, i + 25);
         const sent = new Map<string, Rec>();
         const won = new Map<string, Rec>();
+        const lost = new Map<string, Rec>();
         await f.runTransaction(this.fs, async (tx: any) => {
-          sent.clear(); won.clear();
+          sent.clear(); won.clear(); lost.clear();
           const refs = part.map((k) => this.ref('state', k));
           const snaps = await Promise.all(refs.map((r) => tx.get(r)));
           snaps.forEach((s: any, j: number) => {
@@ -166,10 +167,12 @@ export class SyncEngine {
             if (!local) return;
             const remote = s.exists() ? (({ su, ...r }) => r)(s.data()) as Rec : undefined;
             if (remote && newer(remote, local)) { won.set(key, remote); return; }
+            if (remote && !(remote.u === local.u && remote.d === local.d)) lost.set(key, remote);
             tx.set(refs[j], { ...local, su: f.serverTimestamp() });
             sent.set(key, local);
           });
         });
+        for (const [k, r] of lost) store.noteLoser(k, r, sent.get(k)!);
         for (const [k, r] of sent) store.markClean(k, r);
         for (const [k, r] of won) store.applyRemote(k, r);
       }

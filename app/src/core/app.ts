@@ -22,7 +22,7 @@ class AppState {
       await store.load();
       const p = await loadLocalPack();
       if (p) this.cur = new Curriculum(p);
-      store.onConflict = (key, local, remote) => this.keepConflict(key, local, remote);
+      store.onConflict = (key, loser, winner, which) => this.keepConflict(key, loser, winner, which);
       sync.localCurriculumVersion = () => this.cur?.pack.version;
       sync.localPackForUpload = () => this.fullPack();
       sync.onCurriculum = (pack) => { this.cur = new Curriculum(pack); this.emit(); };
@@ -36,14 +36,17 @@ class AppState {
     }
   }
 
-  /** Two devices edited the same text while apart: the other version wins the record, ours is kept as a note. */
-  keepConflict(key: string, local: Rec, remote: Rec) {
-    if (key.startsWith('note:') && local.md !== remote.md && local.md) {
-      addNote({ md: local.md, title: `Conflicted copy: ${local.title || 'note'} (this device)`, trackId: local.trackId, target: local.target });
-    } else if (key.startsWith('answer:') && local.text && local.text !== remote.text) {
-      addNote({ md: local.text, title: `Conflicted copy of your answer ${key.slice(7)} (this device)` });
-    } else if (key.startsWith('attempt:') && (local.code !== remote.code || local.approach !== remote.approach)) {
-      addNote({ md: '```python\n' + (local.code || '') + '\n```\n\n' + (local.approach || ''), title: `Conflicted copy of attempt ${key.slice(8)} (this device)` });
+  /**
+   * Two devices edited the same text while apart. The newer edit wins the record; the other version
+   * is kept as a note so nothing typed is lost. Statuses and toggles have no text and just take the winner.
+   */
+  keepConflict(key: string, loser: Rec, winner: Rec, which: 'this device' | 'other device') {
+    if (key.startsWith('note:') && loser.md && loser.md !== winner.md && !String(loser.title || '').startsWith('Conflicted copy')) {
+      addNote({ md: loser.md, title: `Conflicted copy: ${loser.title || 'note'} (${which})`, trackId: loser.trackId, target: loser.target });
+    } else if (key.startsWith('answer:') && loser.text && loser.text !== winner.text) {
+      addNote({ md: loser.text, title: `Conflicted copy of your answer ${key.slice(7)} (${which})` });
+    } else if (key.startsWith('attempt:') && (loser.code !== winner.code || loser.approach !== winner.approach)) {
+      addNote({ md: '```python\n' + (loser.code || '') + '\n```\n\n' + (loser.approach || ''), title: `Conflicted copy of attempt ${key.slice(8)} (${which})` });
     }
   }
 

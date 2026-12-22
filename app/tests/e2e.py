@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""Browser tests of the built app (local mode, no cloud). Run `npm run build` and `npm run preview` first.
+
+Checks: pack import, navigation of every view, status changes from the drawer and by drag and drop
+(mouse and touch long-press), persistence across reloads, answers, notes, DSA attempts, backup export
+and restore, legacy import, offline start-up through the service worker, phone/tablet layouts, dark mode.
+"""
+import json, os, sys, time, tempfile
+from playwright.sync_api import sync_playwright, expect
+
+BASE = os.environ.get("BASE", "http://localhost:4173/")
+PACK = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../curriculum/dist/pack.json"))
+LEGACY = "/home/claude/lp-private/legacy-progress.json"
+SHOTS = os.environ.get("SHOTS", "/home/claude/lp/shots/e2e/")
+os.makedirs(SHOTS, exist_ok=True)
+results, errors = [], []
+
+def check(name, cond, detail=""):
+    results.append((name, bool(cond), detail))
+    print(("PASS " if cond else "FAIL ") + name + (f" — {detail}" if detail and not cond else ""))
+
+def watch(page, label):
+    page.on("pageerror", lambda e: errors.append(f"{label} pageerror: {e}"))
+    page.on("console", lambda m: m.type == "error" and errors.append(f"{label} console: {m.text}"))
+
+def status_in_store(page, task_id):
+    return page.evaluate("""async (id) => {
+      const db = await new Promise((res, rej) => { const r = indexedDB.open('study-platform'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+      return await new Promise((res) => { const t = db.transaction('state').objectStore('state').get('task:' + id); t.onsuccess = () => res(t.result ? t.result.status : null); });
+    }""", task_id)
+
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    ctx = b.new_context(viewport={"width": 1440, "height": 900}, accept_downloads=True)
+    pg = ctx.new_page(); watch(pg, "desktop")
+
+    # ---------------------------------------------------------------- first run and import
+    pg.goto(BASE)
+    expect(pg.get_by_text("Import the curriculum pack").first).to_be_visible()
+    check("welcome screen shown with no curriculum", True)
+    pg.set_input_files("[data-testid=pack-input]", PACK)
+    pg.wait_for_selector("h1:has-text('Home')", timeout=120000)
+    cards = pg.locator(".tcard").count()
+    check("home shows five track panels", cards == 5, f"{cards}")
+
+    # ---------------------------------------------------------------- every view renders
+    views = {"tracks": "All tracks", "board": "Board", "roadmaps": "Roadmaps", "library": "Library", "exercises": "Coding exercises",
+             "assessments": "Assessments", "revision": "Revision", "bookmarks": "Bookmarks", "notes": "Notes", "analytics": "Progress",
+             "settings": "Settings", "track/sd": "System Design Foundations", "track/hld": "HLD + LLD Practice", "track/fin": "Finance & Quant",
+             "unit/sd-d08": "Day 8", "topic/sd-d08-t1": "Storage engines I", "topic/hld-d06-t1": "Design a rate limiter",
+             "topic/fin-w15-t1": "Bonds", "library/lib-dsa-method": "The DSA 40 method", "assessment/fin-w01-diagnostic": "Week 1 diagnostic",
+             "questions/sd": "System Design Foundations: questions", "search?q=raft": "Search"}
+    for path, text in views.items():
+        pg.goto(BASE + "#/" + path)
+        try:
+            pg.wait_for_selector(f"h1:has-text(\"{text}\")", timeout=8000); ok = True
+        except Exception:
+            ok = False
+        check(f"view #/{path} renders", ok)
+    pg.goto(BASE + "#/topic/sd-d02-t1"); pg.wait_for_timeout(600)
+    check("math renders with KaTeX", pg.locator(".katex").count() > 0)
+    check("code blocks get copy buttons", pg.locator("pre .copy").count() > 0)
+    pg.screenshot(path=SHOTS + "topic-sd-d02.png", full_page=False)
+
+    # ---------------------------------------------------------------- status from the drawer, persistence
+    tid = "sd-d01-read1"
+    pg.goto(BASE + f"#/unit/sd-d01?task={tid}")
+    pg.wait_for_selector(".drawer")
+    pg.locator(".status-bar button", has_text="In Progress").click()
+    pg.wait_for_timeout(400)
+    check("drawer sets status", status_in_store(pg, tid) == "inprogress")
+    pg.reload(); pg.wait_for_selector("h1"); pg.wait_for_timeout(300)
+    check("status survives reload", status_in_store(pg, tid) == "inprogress")
+
+    # ---------------------------------------------------------------- board drag and drop with the mouse
+    pg.goto(BASE + "#/board?track=sd&module=sd-m1")
+    pg.wait_for_selector(".card")
+    card = pg.locator("[data-col=backlog] .card").first
+    moved_id = card.get_attribute("data-id")
+    target = pg.locator("[data-col=done]")
+    cb, tb = card.bounding_box(), target.bounding_box()
+    pg.mouse.move(cb["x"] + 30, cb["y"] + 15); pg.mouse.down()
+    for i in range(1, 16):
+        pg.mouse.move(cb["x"] + 30 + (tb["x"] + 60 - cb["x"] - 30) * i / 15, cb["y"] + 15 + (tb["y"] + 60 - cb["y"] - 15) * i / 15)
+        pg.wait_for_timeout(15)
+    pg.mouse.up(); pg.wait_for_timeout(400)
+    check("mouse drag moves a card to Completed", status_in_store(pg, moved_id) == "done", moved_id)
+    check("dragged card shows in Completed column", pg.locator(f"[data-col=done] .card[data-id='{moved_id}']").count() == 1)
+    pg.screenshot(path=SHOTS + "board.png")
+
+    # ---------------------------------------------------------------- answers, notes, attempts
+    pg.goto(BASE + "#/topic/sd-d02-t1"); pg.wait_for_selector("text=Check yourself")
+    ta = pg.locator(".q textarea").first
+    ta.fill("Use p99 in the SLO because the mean hides the tail."); ta.blur(); pg.wait_for_timeout(300)
+    pg.locator(".q .seg button", has_text="Got it").first.click(); pg.wait_for_timeout(200)
+    pg.reload(); pg.wait_for_selector("text=Check yourself")
+    check("answer persists", "mean hides the tail" in pg.locator(".q textarea").first.input_value())
+    pg.locator("textarea[placeholder^='Your notes']").fill("Little's law: L = λW"); pg.get_by_role("button", name="Save note").last.click(); pg.wait_for_timeout(300)
+    pg.goto(BASE + "#/notes"); pg.wait_for_selector("h1:has-text('Notes')")
+    check("note appears in Notes", pg.get_by_text("Little's law").count() > 0)
+
+    pg.goto(BASE + "#/exercises?task=dsa-p1"); pg.wait_for_selector(".drawer")
+    pg.get_by_role("button", name="Log attempt").click(); pg.wait_for_selector(".modal")
+    pg.get_by_role("radio", name="Never seen it").click()
+    pg.get_by_role("radio", name="Level 2: bottleneck named").click()
+    pg.get_by_role("radio", name="Accepted").click()
+    pg.locator(".modal input[type=number]").fill("18")
+    pg.get_by_role("radio", name="Yes").click()
+    pg.get_by_role("button", name="Save attempt").click(); pg.wait_for_timeout(300)
+    check("attempt logged and classified as hinted", pg.locator(".drawer").get_by_text("Hinted L2").count() > 0)
+    check("hinted attempt gets a suggested re-solve", pg.locator(".drawer").get_by_text("Suggested re-solve").count() > 0)
+    pg.keyboard.press("Escape")
+
+    # ---------------------------------------------------------------- legacy import
+    if os.path.exists(LEGACY):
+        pg.goto(BASE + "#/settings"); pg.wait_for_selector("h1:has-text('Settings')")
+        pg.locator("label:has-text('Import from the old trackers') input").set_input_files(LEGACY); pg.wait_for_timeout(600)
+        check("legacy import marks finance week 1 ticks", status_in_store(pg, "fin-w01-a1") == "done")
+        pg.goto(BASE + "#/assessment/fin-w01-diagnostic"); pg.wait_for_timeout(500)
+        filled = pg.evaluate("Array.from(document.querySelectorAll('.q textarea')).filter(t => t.value.trim()).length")
+        check("legacy import restores the 20 diagnostic answers", filled == 20, str(filled))
+
+    # ---------------------------------------------------------------- backup export and restore
+    pg.goto(BASE + "#/settings"); pg.wait_for_selector("h1:has-text('Settings')")
+    with pg.expect_download() as dl:
+        pg.get_by_role("button", name="Export progress backup").click()
+    path = dl.value.path(); backup = json.load(open(path))
+    check("backup exports progress records", backup["kind"] == "study-platform-progress" and len(backup["records"]) > 5, str(len(backup["records"])))
+    check("backup contains no curriculum", "tasks" not in backup and "library" not in backup)
+
+    # ---------------------------------------------------------------- offline start-up via the service worker
+    pg.goto(BASE); pg.wait_for_timeout(1500)
+    pg.evaluate("navigator.serviceWorker.ready.then(() => true)")
+    pg.reload(); pg.wait_for_timeout(1000)
+    ctx.set_offline(True)
+    pg.reload();
+    try:
+        pg.wait_for_selector("h1:has-text('Home')", timeout=10000); off = True
+    except Exception:
+        off = False
+    check("app starts offline from the service worker", off)
+    pg.goto(BASE + "#/library/lib-dsa-kb-00-problem-solving-framework"); pg.wait_for_timeout(800)
+    check("library documents readable offline", pg.locator(".md h1").count() > 0)
+    pg.goto(BASE + f"#/unit/sd-d01?task=sd-d01-quiz3"); pg.wait_for_selector(".drawer")
+    pg.locator(".status-bar button", has_text="Completed").click(); pg.wait_for_timeout(300)
+    check("progress can be changed offline", status_in_store(pg, "sd-d01-quiz3") == "done")
+    ctx.set_offline(False)
+    pg.screenshot(path=SHOTS + "desktop-home.png")
+
+    # ---------------------------------------------------------------- restore into a fresh browser
+    ctx2 = b.new_context(viewport={"width": 1280, "height": 800})
+    p2 = ctx2.new_page(); watch(p2, "restore")
+    p2.goto(BASE); p2.set_input_files("[data-testid=pack-input]", PACK); p2.wait_for_selector("h1:has-text('Home')", timeout=120000)
+    p2.goto(BASE + "#/settings"); p2.wait_for_selector("h1:has-text('Settings')")
+    p2.locator("label:has-text('Restore from backup') input").set_input_files(path)
+    p2.get_by_role("button", name="Merge into this device").click(); p2.wait_for_timeout(500)
+    check("backup restores into a fresh device", status_in_store(p2, tid) == "inprogress" and status_in_store(p2, moved_id) == "done")
+    ctx2.close()
+
+    # ---------------------------------------------------------------- iPhone: layout and touch drag
+    iphone = p.devices["iPhone 14"]
+    ctx3 = b.new_context(**{k: v for k, v in iphone.items() if k != "default_browser_type"})
+    m = ctx3.new_page(); watch(m, "iphone")
+    m.goto(BASE); m.set_input_files("[data-testid=pack-input]", PACK); m.wait_for_selector("h1:has-text('Home')", timeout=120000)
+    m.screenshot(path=SHOTS + "iphone-home.png")
+    w = m.evaluate("document.documentElement.scrollWidth"); vw = m.evaluate("innerWidth")
+    check("phone home has no horizontal overflow", w <= vw + 1, f"{w} > {vw}")
+    m.locator(".hamburger").click(); m.wait_for_timeout(300)
+    check("phone menu opens", m.locator(".shell.drawer").count() == 1)
+    m.screenshot(path=SHOTS + "iphone-menu.png")
+    m.goto(BASE + "#/topic/hld-d05-t1"); m.wait_for_timeout(500); m.screenshot(path=SHOTS + "iphone-topic.png")
+    m.goto(BASE + "#/board?track=hld&module=hld-m1"); m.wait_for_selector(".card")
+    card = m.locator("[data-col=backlog] .card").first; cid = card.get_attribute("data-id")
+    cb = card.bounding_box(); col = m.locator("[data-col=todo]");
+    cdp = ctx3.new_cdp_session(m)
+    x0, y0 = cb["x"] + 20, cb["y"] + 12
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x0, "y": y0}]})
+    m.wait_for_timeout(450)
+    col.scroll_into_view_if_needed(); tb = col.bounding_box()
+    tx, ty = tb["x"] + 40, tb["y"] + 40
+    for i in range(1, 12):
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x0 + (tx - x0) * i / 11, "y": y0 + (ty - y0) * i / 11}]})
+        m.wait_for_timeout(20)
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []}); m.wait_for_timeout(400)
+    check("touch long-press drag moves a card", status_in_store(m, cid) == "todo", cid)
+    m.goto(BASE + "#/board?task=hld-d05-design1"); m.wait_for_selector(".drawer"); m.wait_for_timeout(300)
+    m.screenshot(path=SHOTS + "iphone-task.png")
+    ctx3.close()
+
+    # ---------------------------------------------------------------- iPad, dark mode
+    ipad = p.devices["iPad Pro 11"]
+    ctx4 = b.new_context(**{k: v for k, v in ipad.items() if k != "default_browser_type"}, color_scheme="dark")
+    t = ctx4.new_page(); watch(t, "ipad")
+    t.goto(BASE); t.set_input_files("[data-testid=pack-input]", PACK); t.wait_for_selector("h1:has-text('Home')", timeout=120000)
+    check("dark theme follows the device", t.evaluate("document.documentElement.dataset.theme") == "dark")
+    t.screenshot(path=SHOTS + "ipad-dark-home.png")
+    t.goto(BASE + "#/topic/fin-w15-t1"); t.wait_for_timeout(600); t.screenshot(path=SHOTS + "ipad-dark-topic.png")
+    t.set_viewport_size({"width": 1194, "height": 834}); t.goto(BASE + "#/board"); t.wait_for_timeout(500); t.screenshot(path=SHOTS + "ipad-landscape-board.png")
+    ctx4.close()
+    b.close()
+
+real_errors = [e for e in errors if "favicon" not in e]
+check("no page errors or console errors", not real_errors, "; ".join(real_errors[:5]))
+failed = [r for r in results if not r[1]]
+print(f"\n{len(results) - len(failed)} passed, {len(failed)} failed")
+sys.exit(1 if failed else 0)

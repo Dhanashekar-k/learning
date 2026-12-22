@@ -9,3 +9,4 @@ shots/
 .firebase/
 # personal data never goes in the repository
 private/
+app/dist-emu/
