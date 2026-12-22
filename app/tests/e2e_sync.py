@@ -5,12 +5,12 @@ Prerequisites (see docs/TESTING.md):
   firebase emulators running for auth and firestore with project demo-study,
   the app built with VITE_FB_* pointing at the emulator and served at BASE.
 """
-import os, sys, time, random, string
+import os, sys, time, random, string, json, urllib.request
 from playwright.sync_api import sync_playwright
 
 BASE = os.environ.get("BASE", "http://localhost:4174/")
 PACK = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../curriculum/dist/pack.json"))
-EMAIL = "sync-" + "".join(random.choices(string.ascii_lowercase, k=6)) + "@example.com"
+EMAIL = "owner@example.com"
 PW = "correct-horse-battery"
 SHOTS = "/home/claude/lp/shots/sync/"
 os.makedirs(SHOTS, exist_ok=True)
@@ -44,6 +44,17 @@ def wait_for(fn, timeout=30, every=0.5):
         time.sleep(every)
     return None
 
+def create_owner():
+    """Create the owner account with the UID the unedited rules list ('OWNER_UID'), the way you would
+    add a user in the Firebase console. Uses the Auth emulator's admin endpoint."""
+    body = json.dumps({"localId": "OWNER_UID", "email": EMAIL, "password": PW}).encode()
+    req = urllib.request.Request("http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/demo-study/accounts",
+                                 data=body, headers={"Content-Type": "application/json", "Authorization": "Bearer owner"})
+    try:
+        urllib.request.urlopen(req).read()
+    except urllib.error.HTTPError as e:
+        if b"DUPLICATE" not in e.read(): raise
+
 def sync_text(page):
     return page.locator("button.sync").inner_text()
 
@@ -60,11 +71,22 @@ with sync_playwright() as p:
     for pg, lab in ((a, "A"), (bb, "B")):
         pg.on("pageerror", lambda e, lab=lab: errors.append(f"{lab}: {e}"))
 
-    # ---- device A: create the account, import the curriculum (uploads it)
+    # ---- a stranger can create an account but cannot store anything
+    create_owner()
+    S = b.new_context(); st = S.new_page()
+    st.goto(BASE); st.wait_for_selector("text=Sign in")
+    st.fill("input[type=email]", "stranger" + "".join(random.choices(string.ascii_lowercase, k=5)) + "@example.com"); st.fill("input[type=password]", PW)
+    st.get_by_role("button", name="Create account").click()
+    st.set_input_files("[data-testid=pack-input]", PACK); st.wait_for_selector("h1:has-text('Home')", timeout=120000)
+    st.goto(BASE + "#/settings")
+    check("a stranger's account is refused by the rules", wait_for(lambda: st.get_by_text("The cloud refused access").count() > 0, 30))
+    S.close()
+
+    # ---- device A: sign in as the owner, import the curriculum (uploads it)
     a.goto(BASE); a.wait_for_selector("text=Sign in")
     a.fill("input[type=email]", EMAIL); a.fill("input[type=password]", PW)
-    a.get_by_role("button", name="Create account").click()
-    check("account created on device A", wait_for(lambda: a.get_by_text("Signed in as").count() > 0, 20))
+    a.get_by_role("button", name="Sign in", exact=True).click()
+    check("owner signs in on device A", wait_for(lambda: a.get_by_text("Signed in as").count() > 0, 20))
     a.set_input_files("[data-testid=pack-input]", PACK)
     a.wait_for_selector("h1:has-text('Home')", timeout=120000)
     a.goto(BASE + "#/settings")

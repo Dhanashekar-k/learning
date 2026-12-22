@@ -1,13 +1,21 @@
 rules_version = '2';
 
-// Every document lives under users/{uid}; only that signed-in user can touch it.
+// Every document lives under users/{uid}; only that signed-in user can touch it, and only if the
+// account is listed in owners() below. Anyone can create an account on a public Firebase app, so the
+// list keeps strangers from storing anything in your project (and from using your free quota).
 // Progress records are never deleted (deletions are tombstones), so a bug or a stolen session
 // cannot wipe history in one request; the curriculum and library may be replaced by the owner.
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Your user UID (Firebase console > Authentication > Users). Set it with: node set-owner.mjs <uid>
+    // Until it is set, nobody can read or write anything (the app then shows "permission-denied").
+    function owners() {
+      return ['OWNER_UID']; // owners
+    }
+
     function isOwner(uid) {
-      return request.auth != null && request.auth.uid == uid;
+      return request.auth != null && request.auth.uid == uid && request.auth.uid in owners();
     }
 
     match /users/{uid}/state/{key} {

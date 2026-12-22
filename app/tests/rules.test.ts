@@ -13,7 +13,8 @@ describe.runIf(run)('firestore security rules', () => {
   beforeAll(async () => {
     env = await initializeTestEnvironment({
       projectId: 'demo-study',
-      firestore: { rules: readFileSync(resolve(__dirname, '../../firebase/firestore.rules'), 'utf8') },
+      // the real rules file, with the owner list set to the two test accounts
+      firestore: { rules: readFileSync(resolve(__dirname, '../../firebase/firestore.rules'), 'utf8').replace("['OWNER_UID']", "['alice', 'bob']") },
     });
   });
   afterAll(async () => { await env?.cleanup(); });
@@ -29,6 +30,14 @@ describe.runIf(run)('firestore security rules', () => {
     await assertFails(getDoc(doc(bob, 'users/alice/state/task:llm-w01-core-1')));
     await assertFails(setDoc(doc(bob, 'users/alice/state/task:x'), rec()));
     await assertFails(getDocs(collection(bob, 'users/alice/state')));
+  });
+
+  it('refuses a signed-in stranger who is not in the owner list, even in their own folder', async () => {
+    const mallory = env.authenticatedContext('mallory').firestore();
+    await assertFails(setDoc(doc(mallory, 'users/mallory/state/task:a'), rec()));
+    await assertFails(getDoc(doc(mallory, 'users/mallory/curriculum/manifest')));
+    await assertFails(setDoc(doc(mallory, 'users/mallory/library/lib-x'), { text: 'x', hash: 'h' }));
+    await assertFails(getDoc(doc(mallory, 'users/alice/state/task:a')));
   });
 
   it('refuses unauthenticated access everywhere', async () => {

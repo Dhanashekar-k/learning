@@ -6,7 +6,7 @@ import { cachedLibraryIds } from '../../core/pack';
 import { wipeLocal } from '../../core/idb';
 import { applyLegacy, makeBackup, restoreBackup, validateBackup } from '../../core/backup';
 import { k } from '../../core/progress';
-import { download, readFile, toast, useData, useSync, Modal } from '../lib';
+import { copyText, download, readFile, toast, useData, useSync, Modal } from '../lib';
 import type { Pack } from '../../core/types';
 
 export function applyTheme() {
@@ -55,8 +55,10 @@ export function Welcome() {
 function Account() {
   const s = useSync();
   const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
-  if (!sync.configured) return <p class="small">Cloud sync is not configured in this build. Everything is saved on this device only. See <code>docs/EXTERNAL_CONFIG.md</code> to connect Firebase.</p>;
+  if (!sync.configured) return <p class="small">Cloud sync is not configured in this build. Everything is saved on this device only. See <code>docs/DEPLOY.md</code> to connect Firebase.</p>;
   if (s.user) return <div class="stack-s small"><div>Signed in as <strong>{s.user.email || s.user.name || s.user.uid}</strong></div>
+    <div class="row tiny muted"><span>User ID: <code>{s.user.uid}</code></span><button class="btn sm quiet" onClick={() => { copyText(s.user!.uid); toast('User ID copied'); }}>Copy</button></div>
+    {s.error === 'permission-denied' && <div class="note-box warn">The cloud refused access to this account. If you have just set up Firebase, put this user ID into <code>firebase/firestore.rules</code> with <code>node set-owner.mjs {s.user.uid}</code> and deploy the rules (docs/DEPLOY.md, step 6). Your work is still saved on this device.</div>}
     <button class="btn sm" onClick={() => sync.signOut()}>Sign out</button>
     <p class="muted">Signing out keeps this device's copy. Changes you make while signed out sync the next time you sign in.</p></div>;
   const run = async (f: () => Promise<any>) => { setBusy(true); setErr(''); try { await f(); } catch (e: any) { setErr(e?.code || String(e)); } setBusy(false); };
@@ -68,7 +70,7 @@ function Account() {
       <button type="button" class="btn quiet" disabled={busy} onClick={() => run(() => sync.signInGoogle())}>Sign in with Google</button>
       <button type="button" class="btn quiet" disabled={busy || !email} onClick={() => run(async () => { await sync.resetPassword(email); toast('Reset email sent'); })}>Forgot password</button></div>
     {err && <div class="small" style={{ color: 'var(--bad)' }}>{err}</div>}
-    <p class="tiny muted">Use "Create account" once, on your first device. On an iPhone or iPad home-screen app, email and password is the most reliable sign-in; Google sign-in opens a pop-up that some home-screen apps block.</p>
+    <p class="tiny muted">Create your account once (here or in the Firebase console), then add its user ID to the security rules (docs/DEPLOY.md). On an iPhone or iPad home-screen app, email and password is the most reliable sign-in; Google sign-in opens a pop-up that some home-screen apps block.</p>
   </form>;
 }
 

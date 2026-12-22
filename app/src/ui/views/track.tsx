@@ -52,7 +52,7 @@ function TrackCard({ id }: { id: string }) {
     <div class="row" style={{ alignItems: 'baseline' }}><span class="big">{fmtPct(p.pct)}</span><span class="small muted">of required work</span></div>
     <Bar pct={p.pct} color={t.color} />
     <div class="small muted">{p.reqDone}/{p.reqTotal} tasks · {(cur.unitsOf.get(id) || []).length} {t.unitLabel.toLowerCase()}s · {p.inProgress} in progress{p.revision ? ` · ${p.revision} revision` : ''}</div>
-    {inprog.length ? <ul>{inprog.map((x) => <li><a href={`#${location.hash.slice(1).split('?')[0] || '/'}?task=${x.id}`}>{x.title}</a></li>)}</ul> : <div class="small muted">Nothing in progress.</div>}
+    {inprog.length ? <ul>{inprog.map((x) => <li><a href="#" onClick={(e) => { e.preventDefault(); openTask(x.id); }}>{x.title}</a></li>)}</ul> : <div class="small muted">Nothing in progress.</div>}
   </article>;
 }
 

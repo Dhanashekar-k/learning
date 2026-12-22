@@ -614,6 +614,10 @@ def load_fin_answers():
 
 # ====================================================================== validate + write
 def validate():
+    # cloud sync stores each library document as one Firestore document (limit 1 MiB)
+    for lid, txt in LIBTEXT.items():
+        if len(txt.encode()) > 900_000:
+            err(f"library document {lid} is {len(txt.encode())} bytes; split it below 900 KB so it can sync")
     ids = {k: {o["id"] for o in P[k]} for k in P}
     allt = ids["topics"]
     for t in P["topics"]:
