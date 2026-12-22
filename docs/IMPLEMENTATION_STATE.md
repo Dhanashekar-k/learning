@@ -1,32 +1,34 @@
 # Study platform: implementation state
 
 Persistent record of the consolidation project, kept so work can resume without re-deriving anything.
-Last updated: 2026-12-22.
+Last updated: 2026-12-22 (end of the build session). Curriculum pack version 2026.12.22-56b1bb601714.
 
 ## Decisions (confirmed with Shekar on 2026-12-22)
 - Five independent tracks: LLM Research Year (52 weeks), DSA 40 (40 days), Finance & Quant (26 weeks, six-month objective), System Design Foundations (40 days, concepts on DDIA 2nd ed.), HLD + LLD Practice (40 days, applies SD concepts).
 - Design split: SD = concepts; HLD/LLD = design practice. No topic taught in both; HLD days cross-reference SD days.
 - No Flutter code exists (trackers were plain HTML/JS; none on GitHub or in ~/code), so the app is a web PWA (Vite + Preact + TypeScript), not Flutter Web.
-- Cloud: Firebase Auth + Firestore, set up at the end by Shekar (Spark plan). App runs local-only until configured.
+- Cloud: Firebase Auth + Firestore + Hosting on the Spark plan, set up by Shekar at the end (docs/DEPLOY.md). The app runs local-only until configured.
+- Security rules carry an owner list (`firebase/set-owner.mjs <uid>`), so accounts created by anyone else can store nothing.
 - ~/Desktop/leetcode granted read-only; all 282 files imported into the DSA library.
 
-## Where things are (in the cloud workspace; Shekar gets a zip)
-- `lp/` git repo: `curriculum/` (builder + sources), `app/` (PWA), `firebase/` (rules, config), `docs/`, `migration/` (gitignored).
-- `lp-private/backup-2026-12-22/`: byte copies of all four tracker artifacts, their database exports, and the staged ~/Desktop/leetcode files. Contains personal answers; never committed.
+## Where things are
+- `lp/` git repo (4 commits): `curriculum/` (builder + sources), `app/` (PWA + tests), `firebase/` (rules, config, set-owner), `migration/`, `docs/`.
+- `lp-private/`: `backup-2026-12-22/` (byte copies of all four tracker artifacts, their database exports, the staged ~/Desktop/leetcode files) and `legacy-progress.json`. Contains personal answers; never committed.
+- Delivered to Shekar as zips: the repo without node_modules, and the private files separately.
 
 ## Sources found
 | Source | Status |
 |---|---|
 | LLM Research Year artifact (52 weeks, 1531 tasks) | converted, ids `llm-<legacy id>` |
-| LLM Study Tracker artifact (old weekly tracker, 7 weeks) | archived verbatim to library (its items overlap the 52-week plan) |
-| DSA 40 Tracker artifact (40 days, 328 problems, lessons, coach text, method) | converted; method + coach text in library |
-| ~/Desktop/leetcode (Aug notes, Sept knowledge base, 171 write-ups, CSV lists, practice code) | library, linked to DSA days/problems |
-| Finance and quant journal artifact (Week 1, diagnostic, roadmap) | Week 1 verbatim; roadmap in library; weeks 2-26 new |
-| claude.ai "leetcode" / "system design" / "finance" project docs and chats | NOT reachable from this project (project-scoped). DSA40-LESSONS.md and the DDIA module files from the system design project were not read. |
+| LLM Study Tracker artifact (old weekly tracker, 7 weeks) | archived verbatim to the library (its items overlap the 52-week plan) |
+| DSA 40 Tracker artifact (40 days, problems, lessons, coach text, method) | converted; method and coach text in the library |
+| ~/Desktop/leetcode (notes, knowledge base, write-ups, CSV lists, practice code) | library, linked to DSA days and problems |
+| Finance and quant journal artifact (Week 1, diagnostic, roadmap) | Week 1 verbatim; roadmap in the library; weeks 2–26 new |
+| claude.ai "leetcode" / "system design" / "finance" project docs and chats | NOT reachable from this project (project-scoped). DSA40-LESSONS.md, DSA40-COACH-INSTRUCTIONS.md (beyond the copy inside the tracker), the DDIA module files and the finance project instructions were not read. |
 
-## Progress found in the old trackers (to migrate)
-- Finance: Week 1 tasks a1, a2, m1, m2 ticked; all 20 diagnostic answers written.
-- DSA 40: started 2026-12-10; Day 1 schedule block 0 ticked; no attempts.
+## Progress migrated from the old trackers (legacy-progress.json, 26 records)
+- Finance: Week 1 tasks a1, a2, m1, m2 ticked; all 20 diagnostic answers.
+- DSA 40: started 2026-12-10; Day 1 block 0 ticked; no attempts.
 - LLM Research Year and LLM Study Tracker: no ticks.
 
 ## Checklist (16 steps of the spec)
@@ -35,18 +37,33 @@ Last updated: 2026-12-22.
 3. [x] Requirements and decisions recorded here
 4. [x] Unified schema (docs/SCHEMA.md) and builder with validation
 5. [x] LLM + DSA + Finance W1 converted without loss
-6. [ ] Finance weeks 2-26 written
-7. [ ] System Design 40 days written
-8. [ ] HLD + LLD 40 days written
-9. [x] PWA shell, all views, kanban drag and drop, topic pages, math/code rendering
+6. [x] Finance weeks 2–26 written (26 weeks, 208 tasks, tests at weeks 4, 8, 12, 16, 20, 26)
+7. [x] System Design 40 days written (120 tasks, about 50 h)
+8. [x] HLD + LLD 40 days written (106 tasks, about 48 h)
+9. [x] PWA shell, all views, board drag and drop, topic pages, math/code rendering
 10. [x] Local-first store, Firestore sync engine, conflict copies, curriculum upload/download
-11. [ ] Security rules + emulator tests
-12. [ ] Legacy progress migration file + import tested
-13. [ ] Unit tests, browser tests
-14. [ ] Docs: install (Mac/iPhone/iPad), backup, curriculum update, add a track, costs, external config
-15. [ ] Final verification, screenshots on phone/tablet sizes
-16. [ ] Hand-off package
+11. [x] Security rules (owner list) + emulator tests (5 passing)
+12. [x] Legacy progress migration file + import tested in the browser
+13. [x] Unit tests (20), browser tests (47), two-device sync tests against emulators (14)
+14. [x] Docs: README, INSTALL, DEPLOY, COSTS, BACKUP, CURRICULUM, ARCHITECTURE, SCHEMA, TESTING
+15. [x] Verification in emulated phone/tablet sizes, dark mode, offline
+16. [x] Hand-off package
 
-## Known limits
-- Not verified on real iPhone/iPad hardware from here; browser tests emulate sizes and touch.
-- Firebase project, auth providers and deploy need Shekar's Google account.
+## Totals in the pack
+| Track | Units | Tasks | Required | Required hours |
+|---|---|---|---|---|
+| LLM | 52 | 1531 | 1115 | 954.4 |
+| DSA | 40 | 363 | 288 | 145.8 |
+| Finance | 26 | 208 | 207 | 163.9 |
+| System Design | 40 | 120 | 116 | 49.6 |
+| HLD + LLD | 40 | 106 | 106 | 47.8 |
+
+Library 292 documents (13.5 MB); 14 assessments. The tracks' written paces add up to about 72 h/week against the 20 h/week reference; the app states this and forces nothing.
+
+## Known limits / next steps (need Shekar)
+- Firebase project, sign-in providers, rules deploy and hosting deploy need his Google account (docs/DEPLOY.md, about 20 minutes).
+- Not verified on real iPhone/iPad/Safari; browser tests emulate sizes and touch in Chromium.
+- Google sign-in not exercised (emulator test used email/password).
+- 105 of 113 links in the new tracks not opened (the 8 least certain were checked and correct).
+- The unreachable claude.ai project docs (above) could add DSA lesson text and DDIA module notes if he pastes them or opens them in this project.
+- Open question to him: pause the Sunday 6:41 PM scheduled review that still writes weeks into the old LLM Study Tracker?
