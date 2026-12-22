@@ -86,6 +86,8 @@ export function Settings() {
   const est = (navigator as any).storage?.estimate;
   const [usage, setUsage] = useState('');
   useEffect(() => { est && (navigator as any).storage.estimate().then((e: any) => setUsage(`${(e.usage / 1048576).toFixed(1)} MB used of ${(e.quota / 1048576 / 1024).toFixed(1)} GB available to this app`)); }, []);
+  const [kept, setKept] = useState<boolean | null>(null);
+  useEffect(() => { (navigator as any).storage?.persisted?.().then((v: boolean) => setKept(v)).catch(() => {}); }, []);
   return <div class="reading">
     <div class="page-head"><div><h1>Settings</h1></div></div>
     <div class="stack">
@@ -142,6 +144,8 @@ export function Settings() {
 
       <section class="panel"><header><h2>This device</h2></header><div class="body stack-s small">
         <div>{usage}</div>
+        {kept !== null && <div>{kept ? 'The browser has agreed to keep this app\'s storage (curriculum, library and unsent changes).'
+          : 'The browser may clear this app\'s storage if the device runs short of space or the site goes unused. Install the app (Add to Home Screen on iPhone and iPad, Add to Dock or Install on Mac) and keep cloud sync on, so nothing exists only here.'}</div>}
         <div>Device id: <code>{store.device}</code> · {store.recs.size} progress records · {store.dirty.size} waiting to upload</div>
         <button class="btn sm danger" onClick={async () => {
           if (store.dirty.size && sync.status.user) { if (!confirm(`${store.dirty.size} changes have not reached the cloud yet. Remove anyway?`)) return; }
