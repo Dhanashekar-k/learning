@@ -180,7 +180,7 @@ details.fold > summary::before { content: "▸ "; } details.fold[open] > summary
 .group-h:first-child { margin-top: 0; }
 
 /* ---------- kanban */
-.board { display: grid; grid-template-columns: repeat(5, minmax(240px, 1fr)); gap: 10px; overflow-x: auto; padding-bottom: 8px; align-items: start; -webkit-overflow-scrolling: touch; }
+.board { display: grid; grid-template-columns: repeat(5, minmax(200px, 1fr)); gap: 10px; overflow-x: auto; padding-bottom: 8px; align-items: start; -webkit-overflow-scrolling: touch; }
 .col { background: var(--surface-2); border-radius: var(--radius); padding: 8px; min-height: 160px; display: flex; flex-direction: column; gap: 6px; }
 .col.drop { outline: 2px dashed var(--primary); outline-offset: -2px; }
 .col-h { display: flex; justify-content: space-between; align-items: center; padding: 2px 4px 6px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }

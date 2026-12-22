@@ -78,7 +78,7 @@ export interface TaskState extends Rec {
   effort?: number; startedAt?: number; completedAt?: number; reviewOn?: string; statusAt?: number;
 }
 export interface TopicState extends Rec { bookmarked?: boolean; revision?: boolean; reviewOn?: string; checklist?: Record<string, boolean> }
-export interface UnitState extends Rec { checklist?: Record<string, boolean>; startedAt?: string }
+export interface UnitState extends Rec { checklist?: Record<string, boolean>; startedAt?: string; doneAt?: string }
 export interface AnswerState extends Rec { text?: string; selfScore?: 0 | 1 | 2; revealed?: boolean }
 export interface NoteState extends Rec {
   md: string; title?: string; trackId?: string; target?: { type: 'task' | 'topic' | 'unit' | 'library' | 'track'; id: string };

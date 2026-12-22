@@ -513,6 +513,9 @@ def build_text_track(trackid, unit_label, prefix):
             kw = {"id": f"{uid}-{slug(t['type'], 8)}{i}", "trackId": trackid, "unitId": uid, "topicId": tid,
                   "title": parts[0], "type": t["type"], "minutes": t["minutes"], "group": group, "origin": origin,
                   "required": True}
+            for x in t["body"]:  # an explicit id keeps progress attached when tasks are inserted or reordered
+                if x.startswith("id: "):
+                    kw["id"] = f"{uid}-{x[4:].strip()}"
             if kw_tags:
                 kw["tags"] = kw_tags
             if len(parts) > 1 and parts[1]:
@@ -522,6 +525,8 @@ def build_text_track(trackid, unit_label, prefix):
             detail, steps, mode = [], [], "d"
             for x in t["body"]:
                 sm = re.match(r"^(\d+)\. (.+)$", x)
+                if x.startswith("id: "):
+                    continue
                 if x.startswith("check: "):
                     kw["check"] = x[7:].strip(); mode = "c"; continue
                 if x.startswith("answer: "):
@@ -562,14 +567,14 @@ def build_text_track(trackid, unit_label, prefix):
     add("tracks", tr)
 
 def disambiguate(trackid):
-    """Titles reused across three or more units ("Weekly review") get the unit's title appended,
+    """Titles used more than once in a track ("Weekly review") get the unit's title appended,
     so every card on the board says what it is about."""
     from collections import Counter
     ts = [t for t in P["tasks"] if t["trackId"] == trackid]
     units = {u["id"]: u for u in P["units"] if u["trackId"] == trackid}
     c = Counter(t["title"] for t in ts)
     for t in ts:
-        if c[t["title"]] >= 3 and t["unitId"] in units:
+        if c[t["title"]] >= 2 and t["unitId"] in units:
             t.setdefault("meta", {})["baseTitle"] = t["title"]
             t["title"] = f"{t['title']} · {units[t['unitId']]['title']}"
 
@@ -673,12 +678,21 @@ def main():
     build_llm()
     build_dsa()
     build_fin()
-    if os.path.isdir(os.path.join(SRC, "sd")) and any(f.endswith(".txt") for f in os.listdir(os.path.join(SRC, "sd"))):
-        build_text_track("sd", "Day", "sd-d")
-    if os.path.isdir(os.path.join(SRC, "hld")) and any(f.endswith(".txt") for f in os.listdir(os.path.join(SRC, "hld"))):
-        build_text_track("hld", "Day", "hld-d")
+    # every other folder in sources/ with a track.json and unit .txt files is a text-format track
+    # (docs/CURRICULUM.md, "Adding a track"); the unit label and id prefix come from its track.json
+    extra = []
+    for tid in sorted(os.listdir(SRC)):
+        d = os.path.join(SRC, tid)
+        if tid in ("llm", "dsa", "fin", "library") or not os.path.isfile(os.path.join(d, "track.json")):
+            continue
+        if not any(f.endswith(".txt") for f in os.listdir(d)):
+            continue
+        meta = json.load(open(os.path.join(d, "track.json"), encoding="utf-8"))
+        label = meta.get("unitLabel", "Day")
+        build_text_track(tid, label, meta.get("idPrefix", f"{tid}-{'w' if label == 'Week' else 'd'}"))
+        extra.append(tid)
     order = {"llm": 0, "dsa": 1, "fin": 2, "sd": 3, "hld": 4}
-    P["tracks"].sort(key=lambda t: order.get(t["id"], 99))
+    P["tracks"].sort(key=lambda t: (order.get(t["id"], 99), t["id"]))
     for i, t in enumerate(P["tracks"]):
         t["order"] = i
     validate()

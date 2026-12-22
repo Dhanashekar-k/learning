@@ -3,7 +3,7 @@
  "short": "SD",
  "color": "#1d6f8f",
  "icon": "SD",
- "description": "Forty days of the concepts underneath system design, anchored on Designing Data-Intensive Applications (2nd edition): storage engines, encoding, replication, sharding, transactions, failure, consensus, batch and stream processing, with small Python labs.",
+ "description": "Forty days of the concepts underneath system design, anchored on Designing Data-Intensive Applications (2nd edition): storage engines, encoding, replication, sharding, transactions, failure, consensus, batch and stream processing, with small Python labs. The DDIA chapter links need the book or O'Reilly access; the other references are free.",
  "nominal": {
   "weeklyHours": 8.7,
   "note": "About 75 minutes a day over 40 days (about 50 hours)."

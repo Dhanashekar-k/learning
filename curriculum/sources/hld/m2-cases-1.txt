@@ -117,7 +117,7 @@ return ok
 - Scaling your API with rate limiters (Stripe) | https://stripe.com/blog/rate-limiters | Stripe
 - How we built rate limiting capable of scaling to millions of domains (Cloudflare) | https://blog.cloudflare.com/counting-things-a-lot-of-different-things/ | Cloudflare
 ## tasks
-- [design 30] Design it yourself first (timed), then compare with the reference
+- [design 30] Design a rate limiter yourself (timed), then compare with the reference
 - [code 30] Implement and test token bucket and sliding window counter
   1. Implement both in Python with an injectable clock.
   2. Test: steady 10/s for 60 s, a burst of 50, and a boundary-straddling burst.
@@ -160,7 +160,7 @@ related: sd-d17, sd-d18, sd-d20
 ## refs
 - Dynamo: Amazon's Highly Available Key-value Store (DeCandia et al., 2007) | https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf | paper
 ## tasks
-- [design 35] Design it yourself first (timed), using your Day 20 SD lab as the mental model
+- [design 35] Design the key-value store yourself (timed), using your Day 20 SD lab as the mental model
 - [read 25] Dynamo paper: sections 4.8–6 (failures, membership, implementation, experiences) | https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf | DeCandia et al.
 - [quiz 10] Answer "Check yourself" in writing
 
@@ -228,7 +228,7 @@ related: sd-d30, sd-d27
 - Snowflake (Twitter's original id generator, archived) | https://github.com/twitter-archive/snowflake | GitHub
 - RFC 9562: Universally Unique IDentifiers (UUIDv7) | https://datatracker.ietf.org/doc/html/rfc9562 | IETF
 ## tasks
-- [design 25] Design it yourself first (timed), including worker-id assignment
+- [design 25] Design the ID generator yourself (timed), including worker-id assignment
 - [code 20] Reuse your SD Day 30 Snowflake and add lease-based worker ids
   Simulate three generators acquiring worker ids from a lease table with expiry; show that a paused generator whose lease expired stops issuing ids.
   check: No duplicates when a generator is paused past its lease.
