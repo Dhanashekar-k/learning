@@ -3,9 +3,9 @@
  "short": "HLD",
  "color": "#7a52b8",
  "icon": "HLD",
- "description": "Forty days of design practice: a high-level design method and case studies (rate limiter to payments), and low-level design (object modelling, SOLID, patterns, concurrency, machine coding). It applies the System Design track's concepts rather than re-teaching them.",
+ "description": "Fifty days of design practice, ordered like the System Design School roadmap: the interview method, then read-heavy systems, low-level design foundations, asynchronous and streaming systems, machine coding, storage and consistency, geospatial and search, and AI systems (RAG, LLM serving, a coding agent). Each case is designed by you on a clock first, then compared with the System Design School solution; most days add a second problem as a 25-minute sketch. It applies the System Design track's concepts rather than re-teaching them.",
  "nominal": {
-  "weeklyHours": 8.5,
-  "note": "About 70–90 minutes a day over 40 days (about 48 hours), longer on machine-coding days."
+  "weeklyHours": 13,
+  "note": "About 110 minutes a day over 50 days (about 92 hours). Together with System Design about 22 hours a week of written work against your 25-hour budget."
  }
 }

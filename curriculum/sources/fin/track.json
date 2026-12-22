@@ -4,9 +4,78 @@
  "color": "#b8452f",
  "icon": "FIN",
  "origin": "adapted",
- "description": "Six months (26 weeks) from the finance and quant journal: your own money first (Stages 0–1), then investing basics (Stage 2), with probability, linear algebra, SQL and Python running alongside toward quant work.",
+ "description": "Three months (13 weeks) from the finance and quant journal: your own money first (Stages 0–1), then investing basics (Stage 2), with probability, linear algebra, SQL and Python running alongside toward quant work. The journal's roadmap spread this over six months; each week here holds two of those plan weeks, shown as two study pages.",
  "nominal": {
-  "weeklyHours": 6.5,
-  "note": "About 6–7 hours of required work a week. The journal planned 8 hours (and your diagnostic said about 10 are available); the rest is for review, extra practice and reading ahead, at your choice."
- }
+  "weeklyHours": 12.5,
+  "note": "About 12–13 hours of required work a week (two original plan weeks each). The journal planned 8 hours a week over six months; at a fixed three months the same material needs about 12.5."
+ },
+ "weekPairs": [
+  [
+   1,
+   2
+  ],
+  [
+   3,
+   4
+  ],
+  [
+   5,
+   6
+  ],
+  [
+   7,
+   8
+  ],
+  [
+   9,
+   10
+  ],
+  [
+   11,
+   12
+  ],
+  [
+   13,
+   14
+  ],
+  [
+   15,
+   16
+  ],
+  [
+   17,
+   18
+  ],
+  [
+   19,
+   20
+  ],
+  [
+   21,
+   22
+  ],
+  [
+   23,
+   24
+  ],
+  [
+   25,
+   26
+  ]
+ ],
+ "weekTitles": [
+  "Find and finish your baseline",
+  "The US system, budget and emergency fund; test 1",
+  "Debt and the time value of money",
+  "Inflation, interest rates and insurance; test 2",
+  "Retirement accounts and taxes",
+  "Your financial plan; calculus refresh and test 3",
+  "Asset classes and how exchanges work",
+  "Bonds and funds; test 4",
+  "Diversification, allocation and rebalancing",
+  "Macro and markets; behavioural finance and scams; test 5",
+  "Housing and long-horizon planning",
+  "Your investment policy statement and net-worth tracker",
+  "How assets lose money; three-month review"
+ ]
 }

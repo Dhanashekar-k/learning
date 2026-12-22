@@ -1,0 +1,123 @@
+@module sd-m7 | Module 7: Responsibility and synthesis | DDIA 2e chapter 14, then choosing data systems for whole products and the final assessment.
+@gate You can choose and justify a data architecture end to end and pass the final assessment.
+
+=== 48 | sd-m7 | Doing the right thing: privacy, regulation and deletion
+goal: Treat privacy, consent and deletion as design requirements, and know the techniques for deleting data in log-based systems.
+why: Regulations (GDPR, CCPA) apply to most products, and "how do you delete a user's data from immutable logs and backups?" is a real design question.
+prereq: sd-d26-t1
+related: hld-d37
+## objectives
+- Discuss predictive analytics harms: bias, feedback loops, accountability.
+- Explain data minimization and purpose limitation.
+- Design deletion in systems with immutable logs and backups (crypto-shredding, compaction, retention).
+## explain
+**Data is about people.** Predictive systems decide loans, jobs and insurance. They can encode historical bias ("machine learning is like money laundering for bias"), create feedback loops (a person denied credit has a worse credit history), and make decisions no one can explain or appeal. Engineers share responsibility for those effects.
+
+**Surveillance and consent.** Many products collect far more than they need. Users rarely understand or meaningfully consent to what is collected. Principles that also appear in law: collect only what you need for a stated purpose (*data minimization*, *purpose limitation*), keep it only as long as needed, and be transparent.
+
+**Regulation.** The EU's GDPR gives rights of access, correction and erasure, and requires a legal basis for processing; California's CCPA/CPRA and other laws are similar in spirit. As an engineer, the practical consequences: know where personal data lives (lineage), be able to export and delete it across all derived systems, and record purposes and retention.
+
+**Deletion in immutable systems.** Logs, event stores and backups are designed never to change. Techniques: *crypto-shredding* (encrypt each user's data with a per-user key; delete the key to make all copies unreadable, including in backups); *log compaction* by key with tombstones (Kafka compacted topics remove older values); short retention for raw data; keeping personal data out of event payloads by referencing an id in a deletable store.
+## questions
+- A user asks to be deleted. Their data is in Postgres, a Kafka topic retained for 30 days, a search index, the warehouse, and nightly backups kept 90 days. Outline a plan.
+  = Delete in the system of record and emit a deletion event via CDC so search, warehouse and caches delete their copies; rely on 30-day retention or compaction for the topic; for backups, either crypto-shred (per-user keys) or document that restores re-apply deletions before use and that backups expire in 90 days; record completion.
+- What is crypto-shredding and its main operational risk?
+  = Encrypting each subject's data with their own key and deleting the key to erase all copies. Risk: key management becomes critical; losing the key store loses everyone's data, and keys must not leak into logs.
+- Why is data minimization also a security measure?
+  = Data you never collected cannot be breached, leaked or subpoenaed.
+## refs
+- DDIA 2e, Chapter 14: Doing the Right Thing | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch14.html | O'Reilly
+- Regulation (EU) 2016/679 (GDPR), official text | https://eur-lex.europa.eu/eli/reg/2016/679/oj | EUR-Lex
+## tasks
+- [read 40] DDIA 2e, Chapter 14 (whole chapter) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch14.html | DDIA 2e
+- [exercise 25] A deletion design
+  For the event-sourced cart from Day 7, add per-user encryption keys, implement "forget user" by key deletion, and show replay still works for other users while the forgotten user's events are unreadable.
+  check: A test that replays the store after one user is forgotten.
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 49 | sd-m7 | Synthesis: choosing data systems
+goal: Use the whole track to choose and justify data systems for realistic requirements.
+why: The final skill is turning requirements into choices with stated trade-offs, which is exactly what design interviews and design reviews ask.
+prereq: sd-d48-t1
+related: hld-d01, hld-d49
+## objectives
+- Compare common systems along the track's axes: data model, storage engine, replication, sharding, transactions, consistency.
+- Choose stores for five scenarios and defend each choice against an alternative.
+## explain
+Use this comparison grid; verify specifics in each system's current documentation, because defaults and features change:
+
+| System | Model | Engine | Replication | Sharding | Transactions / consistency |
+|---|---|---|---|---|---|
+| PostgreSQL | relational (+JSON) | B-tree heap + WAL | single-leader, sync or async | none built in (extensions, or Citus) | serializable (SSI) available; read committed default |
+| Cassandra | wide-column | LSM | leaderless, tunable quorums | consistent hashing with vnodes | lightweight transactions (Paxos) per partition; otherwise eventual |
+| DynamoDB | key-value/document | managed | multi-AZ; global tables multi-region | hash partitions, adaptive | transactions within a region; strongly consistent reads optional |
+| Spanner / CockroachDB | relational | LSM-based (Cockroach) / proprietary | consensus per range | range splitting | serializable, strongly consistent; clocks with bounded uncertainty |
+| Kafka | log | append-only segments | leader per partition, ISR | partitions by key | transactions for atomic produce + offsets |
+| Redis | in-memory structures | in-memory + optional persistence | async replicas | cluster hash slots | single-threaded atomic commands; MULTI without rollback |
+| Elasticsearch | documents + inverted index | Lucene segments (log-structured) | primary-replica | fixed shards per index | near-real-time, no multi-document transactions |
+
+**How to choose.** Start from access patterns and invariants: what must never be wrong (integrity), what may be stale and for how long, read/write ratio and volume, query shapes (point, range, search, aggregation), and operational capacity. Choose the system of record first; then derived systems fed by change logs.
+## questions
+- A ledger for a payments startup: system of record?
+  = A relational database with serializable transactions (PostgreSQL), double-entry tables with constraints, idempotency keys; derived analytics in a warehouse via CDC.
+- 2M writes/s of IoT sensor readings, queried by sensor and time range, losing a few readings is acceptable.
+  = A wide-column/LSM store (Cassandra or a time-series database) with partition key (sensor_id, day) and clustering by timestamp; tunable consistency such as w = 1 or quorum depending on value; TTL for retention.
+- Product search with typo tolerance and facets over a catalogue whose system of record is PostgreSQL.
+  = Elasticsearch (or OpenSearch) as a derived index fed by CDC from PostgreSQL; accept near-real-time lag; rebuild by reindexing.
+- A global user-profile service needing strong consistency for username uniqueness across regions.
+  = A consensus-based distributed SQL database (Spanner or CockroachDB) or a single-region leader for the uniqueness table with global read replicas, accepting cross-region write latency.
+## refs
+- DDIA 2e (whole book) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ | O'Reilly
+## tasks
+- [exercise 45] Five scenarios, five decisions
+  For each of the four questions above plus one from your own work, write: requirements and invariants; system of record; derived systems; consistency choice; the strongest alternative and why you rejected it.
+  check: Five one-paragraph decisions, each naming an alternative and the reason.
+- [quiz 15] Answer "Check yourself" before reading the model answers
+- [review 15] Skim your notes from Days 1–48 and move anything still shaky to Revision
+- [read 20] System Design School: The template (one diagram for most questions) | https://systemdesignschool.io/template | System Design School
+
+=== 50 | sd-m7 | Final assessment: the whole track
+goal: Measure what you can do without notes across all five modules.
+why: A closed-book result tells you what is solid before you rely on it in the HLD track and interviews.
+prereq: sd-d49-t1
+## objectives
+- Pass the final assessment closed-book.
+- Write a one-page critique of a flawed architecture using the track's vocabulary.
+## explain
+**Part 1: questions.** Answer the twelve questions in "Check yourself" closed-book, then self-mark.
+
+**Part 2: critique.** Read this architecture and write a one-page critique: *An online marketplace stores orders in MongoDB with asynchronous replication across two regions and writes in both regions. Inventory counts are decremented by the application with read-modify-write. After saving an order, the service also writes it to Elasticsearch and publishes an event to RabbitMQ for shipping; consumers acknowledge before processing. Each service uses `time.time()` for timeouts and for last-write-wins conflict resolution. Payments are retried on timeout.* Name every problem you can find, the anomaly or failure it causes, and the fix. A strong answer finds at least eight.
+## questions
+- Explain how an LSM-tree serves a read for a key that does not exist.
+  = Check the memtable; for each SSTable from newest to oldest, consult its Bloom filter; almost all say "definitely not here" and are skipped; any "maybe" is checked via the sparse index and a block read.
+- What is the difference between backward and forward compatibility?
+  = Backward: new code reads old data. Forward: old code reads new data.
+- Give the read-your-writes anomaly and one fix.
+  = A user's own write is missing from a subsequent read served by a lagging replica. Read the user's own data from the leader, or track the write position and read from a caught-up replica.
+- When do quorums w + r > n still return stale data?
+  = Concurrent read and write, partially failed writes, sloppy quorums, restored stale replicas, clock-based conflict resolution.
+- Why is `hash mod N` bad for growing clusters, and what fixes it?
+  = Nearly all keys move when N changes. Consistent hashing with virtual nodes, rendezvous hashing, or many fixed shards assigned to nodes.
+- What anomaly does snapshot isolation not prevent?
+  = Write skew (and phantoms causing it).
+- What problem do fencing tokens solve?
+  = A former lock or lease holder that was paused acting after its lease expired; the storage rejects its stale token.
+- Define linearizability in one sentence.
+  = Every operation appears to take effect atomically at a single point between its start and end, consistent with real-time order, as if there were one copy.
+- Why does Raft need a majority?
+  = Any two majorities overlap, preventing two leaders in one term and guaranteeing committed entries survive into any future leader's log.
+- Why use change data capture instead of dual writes?
+  = Dual writes can fail partially or interleave differently across systems; CDC applies committed changes in one order to every derived system.
+- Event time vs processing time: which should a dashboard of hourly signups use, and why?
+  = Event time, so delayed or replayed events count in the hour they happened rather than when processed.
+- What is crypto-shredding?
+  = Encrypting each person's data with a per-person key and deleting the key to make every copy, including backups and logs, unreadable.
+## refs
+- DDIA 2e (whole book) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ | O'Reilly
+## tasks
+- [checkpoint 40] Final assessment part 1, closed-book
+  Answer all twelve questions before opening any model answer; self-mark strictly.
+- [exercise 40] Final assessment part 2: the architecture critique
+  Write the one-page critique described in "Explanation". Then compare: the issues include multi-leader conflicts on orders, lost updates on inventory, dual writes to Elasticsearch, acknowledge-before-process message loss, wall-clock timeouts, clock-based LWW, non-idempotent payment retries, and no idempotency keys end to end.
+  check: At least eight distinct issues, each with its failure and fix.
+- [review 10] Write the three topics you will revise first, as a note on this page

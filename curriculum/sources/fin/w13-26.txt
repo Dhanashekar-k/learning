@@ -4,7 +4,7 @@ why: Stage 2 starts from evidence: long-run returns, volatility and drawdowns by
 gate: A table of annualized return, volatility and worst drawdown for stocks, bonds, bills and gold, computed from data, with caveats written beside it.
 prereq: fin-w12-t1
 ## explain
-**The main classes.** *Cash and bills*: short-term government debt; low return, very low risk. *Bonds*: loans to governments and companies; moderate return, interest-rate and credit risk (Week 15). *Stocks*: ownership claims on company profits; highest long-run return among the main classes, with deep drawdowns. *Real estate*: rental income plus appreciation; illiquid directly, liquid through REITs. *Commodities and gold*: no cash flows; returns come from price changes; diversify in some periods.
+**The main classes.** *Cash and bills*: short-term government debt; low return, very low risk. *Bonds*: loans to governments and companies; moderate return, interest-rate and credit risk (Week 8). *Stocks*: ownership claims on company profits; highest long-run return among the main classes, with deep drawdowns. *Real estate*: rental income plus appreciation; illiquid directly, liquid through REITs. *Commodities and gold*: no cash flows; returns come from price changes; diversify in some periods.
 
 **Measuring.** Arithmetic mean return overstates what you compound at; the geometric mean is what a buy-and-hold investor earned: \(\bar r_g \approx \bar r_a - \sigma^2/2\). Volatility is the standard deviation of returns. Drawdown is the fall from a previous peak.
 
@@ -39,7 +39,7 @@ gate: A working limit order book matching engine with tests, and a written expla
 prereq: fin-w13-t1
 related: dsa-d18
 ## explain
-**Shares.** A share is a claim on a company's residual profits and assets, with voting rights. Companies return cash through dividends and buybacks; prices reflect expectations of all future cash flows, discounted (Week 6's growing perpetuity is the simplest model).
+**Shares.** A share is a claim on a company's residual profits and assets, with voting rights. Companies return cash through dividends and buybacks; prices reflect expectations of all future cash flows, discounted (Week 3's growing perpetuity is the simplest model).
 
 **Valuation shortcuts.** P/E (price per share / earnings per share), earnings yield (its inverse), dividend yield. Useful for comparisons, misleading alone (cyclical earnings, accounting differences).
 
@@ -133,7 +133,7 @@ goal: Understand fund structures and costs, and the evidence on active vs passiv
 why: Choosing low-cost, diversified funds is the highest-value decision most individual investors make.
 gate: Fee-drag simulation done; written comparison of three real funds (index, active, target-date) by expense ratio, holdings and turnover; test 4 self-marked.
 prereq: fin-w15-t1
-assessment: Test 4 (weeks 13–16)
+assessment: Test 4 (weeks 7–8)
 ## explain
 **Mutual funds vs ETFs.** Both pool investors' money in a portfolio. Mutual funds trade once a day at net asset value; ETFs trade on exchanges throughout the day. ETFs are usually more tax-efficient in taxable accounts because of the in-kind creation and redemption mechanism with authorized participants, which also keeps their prices close to NAV.
 
@@ -288,7 +288,7 @@ goal: Recognize the biases that cost investors money and the patterns of investm
 why: Behaviour, not knowledge, usually decides outcomes; fraud targets new investors and immigrants in particular.
 gate: A written list of your own three biggest behavioural risks with a rule against each, and the scam checklist; test 5 self-marked.
 prereq: fin-w19-t1
-assessment: Test 5 (weeks 17–20)
+assessment: Test 5 (weeks 9–10)
 ## explain
 **Biases.** *Loss aversion*: losses hurt about twice as much as equal gains please, leading to panic selling. *Overconfidence*: trading too much. *Recency*: extrapolating recent returns. *Herding and FOMO*. *Mental accounting*: treating money differently by its source. *Disposition effect*: selling winners too early and holding losers too long. Counter them with written rules decided in calm times (your allocation, rebalancing rule, an investment policy statement in Week 23).
 
@@ -349,7 +349,7 @@ prereq: fin-w20-t1
 
 **Price-to-rent ratio** (price / annual rent) is a quick screen; high ratios favour renting. Time horizon matters most: transaction costs make short stays expensive for owners. Mobility matters too: if your location or job is uncertain, renting preserves flexibility.
 
-**Mortgages.** Fixed-rate (payment constant; your Week 5 amortization), adjustable-rate (rate resets with an index), points (prepaid interest to lower the rate), private mortgage insurance with small down payments. Equity builds slowly at first because early payments are mostly interest.
+**Mortgages.** Fixed-rate (payment constant; your Week 3 amortization), adjustable-rate (rate resets with an index), points (prepaid interest to lower the rate), private mortgage insurance with small down payments. Equity builds slowly at first because early payments are mostly interest.
 
 **REITs** let you own real estate through the stock market, with liquidity and diversification, and dividends taxed mostly as ordinary income.
 ## questions
@@ -487,24 +487,24 @@ CLT: for i.i.d. \(X_i\) with mean \(\mu\) and variance \(\sigma^2\), \(\frac{\ba
   Redo, closed-book, every exercise from this week's maths reading that you got wrong or skipped, then two more end-of-section problems. Note anything you cannot solve in 15 minutes, with what you tried.
 - [review 10 @review] Weekly review
 
-=== 26 | fin-m2 | Six-month review and the next stage
-goal: Take the final test across all areas, check the Stage 2 gate, and choose the path after six months.
-why: Closing the six months with evidence tells you whether to continue to Stage 3 (analysis and economics) and at what pace.
+=== 26 | fin-m2 | Three-month review and the next stage
+goal: Take the final test across all areas, check the Stage 2 gate, and choose the path after three months.
+why: Closing the three months with evidence tells you whether to continue to Stage 3 (analysis and economics) and at what pace.
 gate: Stage 2 gate passed (IPS, net-worth tracker, risk memo); final test self-marked; a written plan for the next stage.
 prereq: fin-w25-t1
-assessment: Final test (weeks 1–26)
+assessment: Final test (weeks 1–13)
 ## explain
 **Gate check.** Stage 2's gate: your own investment policy statement; a net-worth tracker project; you can say how each asset loses money. Tick each, or schedule the missing piece.
 
 **Next stage.** The roadmap's Stage 3 is analysis and economics: financial statements and DCF of real companies, macro indicators in more depth, behavioural finance, and on the quant side statistical inference, regression, optimization, and portfolio theory with CAPM coded. Decide your weekly hours honestly from the hours you actually logged over these six months, and remember the roadmap's straight answer: the full quant path is multi-year at this pace.
 
-**Retrospective.** Compare Week 1 and Week 26: diagnostic vs final test, Zetamac scores, net worth trend (privately), habits that stuck.
+**Retrospective.** Compare Week 1 and Week 13: diagnostic vs final test, Zetamac scores, net worth trend (privately), habits that stuck.
 ## tasks
 - [task 180 @assess] Final test, closed-book
 - [task 45 @money] Gate check and plan update (one-page plan and IPS reviewed)
-- [task 45 @review] Retrospective note: Week 1 vs Week 26, hours logged, habits, what to change
+- [task 45 @review] Retrospective note: Week 1 vs Week 13, hours logged, habits, what to change
 - [task 60 @review] Plan Stage 3: weekly hours, first four topics, and whether to add a course or master's research
-- [task 10 @assess] Mental maths: three Zetamac runs; chart all 26 weeks of scores
+- [task 10 @assess] Mental maths: three Zetamac runs; chart all 13 weeks of scores
 ## assessment
 - What does $10,000 at 7% become in 30 years, and how long does it take to double?
   area: Finance

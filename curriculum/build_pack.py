@@ -252,6 +252,22 @@ def build_library_leetcode():
 def build_dsa():
     meta = trackmeta("dsa")
     D = json.loads(read(os.path.join(SRC, "dsa", "dsa40.json")))
+    # DSA 50: ten new days inserted after the extension's insertAfter day; the original days after it
+    # keep their content and move down by ten (their problems keep their ids: dsa-p<number>).
+    extp = os.path.join(SRC, "dsa", "dsa50-extension.json")
+    ext_notes = {}
+    if os.path.exists(extp):
+        X = json.loads(read(extp))
+        cut = X["insertAfter"]
+        for d in D["days"]:
+            d.setdefault("origin", "original")
+            if d["n"] > cut:
+                d["n"] += len(X["days"])
+        D["days"] = sorted(D["days"] + X["days"], key=lambda d: d["n"])
+        D["phases"] = D["phases"] + [X["phase"]]
+        D["topics"] = D["topics"] + X["topics"]
+        DSA_TOPIC_FILES.update(X["topicFiles"])
+        ext_notes = {int(k): v for k, v in X["notesOnOriginalDays"].items()}
     byslug = build_library_leetcode()
     method = read(os.path.join(SRC, "dsa", "method.md"))
     libentry("lib-dsa-method", "dsa", "The DSA 40 method", "markdown", method, "original", path="dsa40/method.md", group="DSA 40")
@@ -272,16 +288,26 @@ def build_dsa():
     tr["methodDocId"] = "lib-dsa-method"
     mods = {}
     for ph in D["phases"]:
-        mods[ph["id"]] = add("modules", {"id": f"dsa-m{ph['id']}", "trackId": "dsa", "order": ph["id"],
-                                          "title": f"Phase {ph['id']}: {ph['name']}", "summary": ph["why"],
-                                          "span": ph["days"], "unitIds": [], "origin": "original"})
+        ns = [d["n"] for d in D["days"] if d["phase"] == ph["id"]]
+        span = (f"Day {ns[0]}" if len(ns) == 1 else f"Days {min(ns)} to {max(ns)}") if ns else ph.get("days", "")
+        label = None if ph["id"] == 5 else f"Phase {ph['id']}"
+        mods[ph["id"]] = add("modules", {"id": f"dsa-m{ph['id']}", "trackId": "dsa", "order": ph.get("order", ph["id"]),
+                                          "title": f"{label}: {ph['name']}" if label else ph["name"], "summary": ph["why"],
+                                          "span": span, "unitIds": [], "origin": "new" if ph["id"] == 5 else "original"})
     topicname = {t["id"]: t["name"] for t in D["topics"]}
     REQ = {"drill", "cold", "core", "mixed", "oa", "mock"}
     for d in D["days"]:
         n = d["n"]; uid = f"dsa-d{n:02d}"; tid = f"{uid}-t1"
+        org = d.get("origin", "original")
         sections = [{"kind": "explanation", "title": "Goal", "md": d["goal"]}]
         if d.get("notes"):
             sections.append({"kind": "note", "title": "Notes for today", "md": d["notes"]})
+        old_n = n - (10 if org == "original" and ext_notes and n > 45 else 0)
+        if org == "original" and old_n in ext_notes and old_n == n:
+            sections.append({"kind": "note", "title": "DSA 50 note (new)", "md": ext_notes[old_n]})
+        if org == "original" and n > 45:
+            sections.append({"kind": "note", "title": "DSA 50 note (new)",
+                             "md": f"This is the original DSA 40 Day {n - 10}, unchanged. In DSA 50 it is Day {n}; references to Days 36 to 40 in its text mean Days 46 to 50."})
         L = d.get("lesson")
         lesson = None
         if L:
@@ -292,7 +318,7 @@ def build_dsa():
                 r = resolve(key)
                 if r and r not in libs:
                     libs.append(r)
-        topic = add("topics", {"id": tid, "trackId": "dsa", "unitId": uid, "title": d["title"], "origin": "original",
+        topic = add("topics", {"id": tid, "trackId": "dsa", "unitId": uid, "title": d["title"], "origin": org,
                                "objectives": [], "prerequisites": [], "sections": sections, "lesson": lesson,
                                "mistakes": [], "refs": [], "checklist": [], "related": [], "taskIds": [],
                                "libraryIds": libs, "dsaTopic": d.get("topic")})
@@ -301,14 +327,14 @@ def build_dsa():
         add("units", {"id": uid, "trackId": "dsa", "moduleId": f"dsa-m{d['phase']}", "n": n, "label": f"Day {n}",
                       "title": d["title"], "goal": d["goal"], "note": d.get("notes") or "", "kind": d["kind"],
                       "topicIds": [tid], "checklist": checklist, "checklistTitle": "Schedule",
-                      "sims": d.get("sims", []), "origin": "original"})
+                      "sims": d.get("sims", []), "origin": org})
         mods[d["phase"]]["unitIds"].append(uid)
         if L:
             t = task(id=f"{uid}-lesson", trackId="dsa", unitId=uid, topicId=tid, type="lesson", group="Lesson",
                      title=f"Lesson: {topicname.get(d.get('topic'), d['title'])}",
                      minutes=next((b["min"] for b in d["blocks"] if "esson" in b["label"]), 45),
                      detail="Write your attempt at the before-the-lesson task first, then study the lesson card.",
-                     required=True, origin="original", meta={"wrapper": True})
+                     required=True, origin=org, meta={"wrapper": True})
             topic["taskIds"].append(t["id"])
         for p in d["problems"]:
             m = re.search(r"/problems/([a-z0-9-]+)", p["url"])
@@ -316,7 +342,7 @@ def build_dsa():
             t = task(id=f"dsa-p{p['id']}", trackId="dsa", unitId=uid, topicId=tid, type="problem",
                      group=next(r["name"] for r in D["roles"] if r["id"] == p["role"]),
                      title=f"{p['id']}. {p['title']}", minutes=p["limit"], url=p["url"], source="LeetCode",
-                     difficulty=p["diff"], required=p["role"] in REQ, origin="original",
+                     difficulty=p["diff"], required=p["role"] in REQ, origin=org,
                      tags=[t for t in [p.get("topic")] if t],
                      meta={"lc": p["id"], "slug": sl, "role": p["role"], "limit": p["limit"], "dsaTopic": p.get("topic"),
                            "writeup": byslug.get(sl)})
@@ -324,7 +350,7 @@ def build_dsa():
         # assessment sets: checkpoints and simulations are problem sets
         if d["kind"] in ("baseline", "checkpoint", "final"):
             add("assessments", {"id": f"{uid}-gate", "trackId": "dsa", "unitId": uid, "kind": "problem-set",
-                                "title": f"Day {n}: {d['title']}", "origin": "original",
+                                "title": f"Day {n}: {d['title']}", "origin": org,
                                 "taskIds": [f"dsa-p{p['id']}" for p in d["problems"] if p["role"] == "cold"],
                                 "note": "Cold set. Rates count only first attempts at problems you did not remember."})
     add("tracks", tr)
@@ -608,6 +634,52 @@ def build_fin():
                         "note": "Answer closed-book. Write \u201cguess\u201d where you guess. Skip anything personal you'd rather not share.",
                         "questions": [{"id": f"fin-w01-diag-{q['id']}", "area": q["area"], "q": q["q"],
                                        "a": FIN_DIAG_ANSWERS.get(q["id"], ""), "legacyId": q["id"]} for q in W["assessment"]]})
+    regroup_weeks("fin")
+
+def regroup_weeks(trackid):
+    """Fold consecutive plan weeks into one calendar week (track.json: weekPairs, weekTitles).
+    Topics and tasks keep their ids, so progress stays attached; each folded week becomes one study page."""
+    meta = json.loads(read(os.path.join(SRC, trackid, "track.json")))
+    pairs, titles = meta.get("weekPairs"), meta.get("weekTitles")
+    if not pairs:
+        return
+    old = {u["n"]: u for u in P["units"] if u["trackId"] == trackid}
+    assert sorted(n for g in pairs for n in g) == sorted(old), "weekPairs must cover every week exactly once"
+    idmap, new_units = {}, []
+    for k, grp in enumerate(pairs, 1):
+        us = [old[n] for n in grp]
+        nid = f"{trackid}-w{k:02d}"
+        for u in us:
+            idmap[u["id"]] = nid
+        origins = {u["origin"] for u in us}
+        nu = {"id": nid, "trackId": trackid, "moduleId": us[0]["moduleId"], "n": k, "label": f"Week {k}",
+              "title": titles[k - 1],
+              "goal": " ".join(u["goal"] for u in us if u.get("goal")),
+              "why": " ".join(u.get("why", "") for u in us if u.get("why")),
+              "gate": " ".join(u.get("gate", "") for u in us if u.get("gate")),
+              "note": "This week holds two plan weeks of the original six-month roadmap: " + " and ".join(f"\u201c{u['title']}\u201d" for u in us) + ". Each has its own study page below.",
+              "topicIds": [t for u in us for t in u["topicIds"]],
+              "checklist": [c for u in us for c in u.get("checklist", [])],
+              "origin": origins.pop() if len(origins) == 1 else "adapted", "parts": [u["title"] for u in us]}
+        new_units.append(nu)
+    first = next(i for i, u in enumerate(P["units"]) if u["trackId"] == trackid)
+    P["units"] = [u for u in P["units"] if u["trackId"] != trackid]
+    P["units"][first:first] = new_units
+    for coll in ("tasks", "topics", "assessments"):
+        for o in P[coll]:
+            if o.get("unitId") in idmap and o.get("trackId") == trackid:
+                o["unitId"] = idmap[o["unitId"]]
+    for t in P["topics"]:
+        t["prerequisites"] = list(dict.fromkeys(idmap.get(x, x) for x in t["prerequisites"]))
+        t["related"] = list(dict.fromkeys(idmap.get(x, x) for x in t["related"]))
+        if t["unitId"] in idmap.values():
+            t["prerequisites"] = [x for x in t["prerequisites"] if x != t["unitId"]]
+    for m in P["modules"]:
+        if m["trackId"] == trackid:
+            m["unitIds"] = [u["id"] for u in new_units if u["moduleId"] == m["id"]]
+            ns = [u["n"] for u in new_units if u["moduleId"] == m["id"]]
+            if ns:
+                m["span"] = f"Week {ns[0]}" if len(ns) == 1 else f"Weeks {min(ns)} to {max(ns)}"
 
 # model answers for the diagnostic's knowledge questions (new content; personal questions have none)
 FIN_DIAG_ANSWERS = {}

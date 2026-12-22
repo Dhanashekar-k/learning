@@ -1,0 +1,267 @@
+@module hld-m6 | Module 6: Storage, transactions and consistency | Dropbox, video streaming, ticketing, payments, Google Docs and a Dynamo-style store, then a second timed mock.
+@gate Checkpoint 3 scored with the rubric, with correct consistency reasoning in every deep dive.
+
+=== 34 | hld-m6 | Design file storage and sync (Dropbox)
+goal: Sync files across devices efficiently with chunking, deduplication and conflict handling.
+why: Shows metadata vs blob separation, delta sync, and multi-device conflicts (multi-leader in practice).
+prereq: hld-d33-t1
+related: sd-d33
+## objectives
+- Design chunked upload with content hashing and deduplication.
+- Design the metadata service and the sync protocol (change journal, cursors, notifications).
+- Handle offline edits and conflicts.
+## explain
+**Requirements.** Upload, download and sync files across devices; files up to 50 GB; efficient sync of small changes; offline edits; sharing; 50M users.
+
+**Chunking.** Split files into chunks (fixed 4 MB, or content-defined chunking so an insertion does not shift every chunk boundary); hash each chunk. Upload only chunks the server does not already have (deduplication across versions and users). Chunks live in object storage keyed by hash.
+
+**Metadata.** A database of namespaces, files, versions and each version's ordered list of chunk hashes; this is where consistency matters (strongly consistent, transactional). Each change appends to a per-namespace **journal** with an increasing sequence number.
+
+**Sync protocol.** Each device keeps a cursor (last journal sequence seen). It long-polls or keeps a notification connection; when told something changed, it asks "changes since cursor", downloads missing chunks, and applies them. Uploads: commit a new version referencing chunk hashes after the chunks are uploaded.
+
+**Conflicts.** Two devices edit the same file offline; both commit versions based on the same parent. The server accepts the first; the second is detected (its parent is not the current version) and saved as a "conflicted copy" for the user to resolve. Automatic merge is only safe for specific formats.
+## questions
+- Why content-defined chunking instead of fixed-size chunks?
+  = Inserting bytes near the start of a file shifts all fixed boundaries, so every chunk hash changes; content-defined boundaries depend on content, so only nearby chunks change.
+- How does the client know what changed since it was offline?
+  = It sends its journal cursor; the server returns all journal entries after it; the client fetches metadata and missing chunks.
+- How are conflicting offline edits handled?
+  = Each commit names its parent version; a commit whose parent is no longer current is a conflict and is stored as a separate conflicted copy for the user.
+## refs
+- Inside the Magic Pocket (Dropbox's block storage) | https://dropbox.tech/infrastructure/inside-the-magic-pocket | Dropbox
+## tasks
+- [design 35] Design it yourself first (timed)
+- [code 20] Content-defined chunking
+  Implement a rolling-hash chunker (Rabin-Karp style, average 64 KB chunks); insert 10 bytes at the start of a 10 MB file and count how many chunk hashes change, versus fixed 64 KB chunks.
+  check: Two counts showing the difference.
+- [quiz 10] Answer "Check yourself" in writing
+- [read 30] Compare with System Design School: Dropbox (solution); list three differences and decide which you would keep | https://systemdesignschool.io/problems/dropbox/solution | System Design School
+
+=== 35 | hld-m6 | Design a video streaming platform
+goal: Design upload, transcoding and adaptive streaming delivery at scale.
+why: The media pipeline pattern (upload → async processing DAG → CDN delivery) appears in many products.
+prereq: hld-d34-t1
+related: hld-d03, sd-d23
+## objectives
+- Design resumable uploads to object storage.
+- Design a transcoding DAG (split, encode renditions in parallel, package).
+- Explain adaptive bitrate streaming (HLS/DASH) and CDN delivery.
+## explain
+**Requirements.** Upload videos up to 10 GB; playable within minutes on many devices and network speeds; 5M DAU watching 30 minutes each; global low start-up latency.
+
+**Upload.** The client requests an upload session; the API returns pre-signed URLs for multipart, resumable upload directly to object storage. On completion, an event starts processing. Metadata (title, owner, status) lives in a database.
+
+**Transcoding.** A DAG of tasks: validate → split into segments (a few seconds each) → encode each segment into several renditions (resolutions and bitrates) in parallel across a worker fleet → package into HLS/DASH (segment files plus a manifest listing renditions) → generate thumbnails → mark ready. A workflow engine tracks progress and retries failed tasks; tasks are idempotent and keyed by (video, segment, rendition).
+
+**Adaptive bitrate.** The player downloads the manifest, then fetches segments, choosing the rendition per segment based on measured bandwidth and buffer level: quality adapts to the network without stalls.
+
+**Delivery.** Segments are static files: serve them through CDNs. Popular videos are cached at the edge; long-tail videos come from origin storage. Pre-warm caches for expected hits.
+
+**Costs.** Storage of many renditions, encoding compute and CDN egress dominate; encode long-tail videos lazily in fewer renditions, and popular ones with better (slower) encoders.
+## questions
+- Why split videos into segments before encoding?
+  = Segments encode in parallel across many workers, cutting time to playable, and a failed segment is retried alone.
+- What does the HLS manifest contain, and why does it enable adaptive bitrate?
+  = A list of renditions (bitrate, resolution) and, per rendition, the segment URLs. Because every rendition has aligned segments, the player can switch rendition at any segment boundary as bandwidth changes.
+- How would you reduce encoding cost for videos nobody watches?
+  = Encode a minimal set of renditions at upload; encode more renditions (or with more expensive settings) only when a video passes a view threshold.
+## refs
+- RFC 8216: HTTP Live Streaming | https://datatracker.ietf.org/doc/html/rfc8216 | IETF
+## tasks
+- [design 35] Design it yourself first (timed)
+- [read 15] RFC 8216 sections 1–4 (skim: playlists, segments, variant streams) | https://datatracker.ietf.org/doc/html/rfc8216 | IETF
+- [quiz 15] Answer "Check yourself" in writing
+- [read 30] Compare with System Design School: YouTube (solution); list three differences and decide which you would keep | https://systemdesignschool.io/problems/youtube/solution | System Design School
+- [design 25] Sketch: Netflix in 25 minutes (requirements, estimates, diagram, one deep dive), then read the System Design School solution | https://systemdesignschool.io/problems/netflix/solution | System Design School
+
+=== 36 | hld-m6 | Design a ticket booking system
+goal: Sell limited inventory (seats) under extreme contention without overselling.
+why: Concentrates contention, consistency and fairness into one problem; tests isolation knowledge directly.
+prereq: hld-d35-t1
+related: sd-d29, sd-d42
+## objectives
+- Hold seats temporarily with expiring reservations, then confirm on payment.
+- Prevent overselling with conditional updates or row locks.
+- Handle on-sale spikes with a virtual waiting room.
+## explain
+**Requirements.** Browse events and seat maps; select seats; hold them while paying (10 minutes); never sell a seat twice; on-sale spikes of 1M users for 50k seats.
+
+**Inventory model.** One row per seat per event: `(event_id, seat_id, status: available|held|sold, hold_expires_at, order_id)`. Holding seats is a conditional update: `UPDATE seats SET status='held', hold_expires_at=now()+10min, order_id=? WHERE event_id=? AND seat_id IN (...) AND (status='available' OR (status='held' AND hold_expires_at < now()))` within a transaction, checking that all requested seats were updated (otherwise roll back). This materializes the conflict (SD Day 29): seat rows are what concurrent buyers lock.
+
+**Payment.** Create an order with an idempotency key; on payment success, transition held → sold (conditional on the hold still belonging to this order and not expired); on failure or expiry, release. A sweeper releases expired holds.
+
+**Spikes.** A waiting room admits users at a controlled rate (tokens issued in arrival order or by lottery); seat maps are cached and updated asynchronously; the booking database sees only admitted traffic. General-admission events can use counters instead of seat rows.
+
+**Fairness and bots.** Rate limits, CAPTCHAs, per-account limits, verified fans.
+## questions
+- Why model seats as rows rather than a counter, for reserved seating?
+  = Buyers choose specific seats; per-seat rows let conditional updates ensure each seat goes to one buyer, and the rows themselves are the lock targets.
+- A hold expires just as the payment succeeds. What happens?
+  = The confirm step is a conditional update requiring the hold to still be owned by this order; if it was released and resold, confirmation fails and the payment is refunded (or the system extends holds briefly during in-flight payments).
+- What does a virtual waiting room protect?
+  = The booking database and services from a load far above their capacity, and users from timeouts, by admitting a controlled rate.
+## refs
+- PostgreSQL documentation: explicit locking (row-level locks) | https://www.postgresql.org/docs/current/explicit-locking.html | PostgreSQL
+## tasks
+- [design 35] Design it yourself first (timed)
+- [code 25] Prove no overselling
+  In PostgreSQL, implement hold and confirm with conditional updates; run 200 concurrent buyers for 100 seats with random seat choices and payment failures; assert each seat is sold at most once.
+  check: The assertion holds across five runs.
+- [quiz 10] Answer "Check yourself" in writing
+- [read 30] Compare with System Design School: Ticketmaster (solution); list three differences and decide which you would keep | https://systemdesignschool.io/problems/ticketmaster/solution | System Design School
+- [design 25] Sketch: Online auction in 25 minutes (requirements, estimates, diagram, one deep dive), then read the System Design School solution | https://systemdesignschool.io/problems/online-auction/solution | System Design School
+
+=== 37 | hld-m6 | Design a payment system
+goal: Move money correctly: idempotency, a double-entry ledger, provider integration and reconciliation.
+why: Correctness beats latency here; it tests idempotency end to end, state machines and auditability.
+prereq: hld-d36-t1
+related: sd-d07, sd-d28, sd-d43, sd-d48
+## objectives
+- Design the payment flow with a payment service provider (PSP) and a state machine.
+- Record money movement in an append-only double-entry ledger.
+- Make every step idempotent and reconcile with the PSP daily.
+## explain
+**Requirements.** Customers pay merchants by card through a PSP; refunds; merchant payouts; never charge twice; every cent traceable; audits; PCI scope minimized.
+
+**Flow.** Checkout creates a payment intent with an idempotency key. The client tokenizes the card directly with the PSP (card numbers never touch your servers, keeping PCI scope small). The payment service calls the PSP to authorize and capture, passing the idempotency key. The PSP replies synchronously or via webhook; webhooks are verified (signatures) and processed idempotently. State machine: created → authorized → captured → (refunded | partially_refunded), with failed and cancelled branches; transitions are conditional updates.
+
+**Ledger.** Every money movement is a balanced set of entries: debits equal credits (customer funds → merchant receivable → fees). Entries are append-only; corrections are new reversing entries, never edits. Balances are derived by summing entries (and cached as snapshots). This is event sourcing applied to accounting (SD Day 7).
+
+**Reliability.** Retries with idempotency keys at each hop; an outbox table written in the same transaction as the state change to publish events reliably; timeouts lead to "unknown" states resolved by querying the PSP. **Reconciliation**: daily, compare your ledger with the PSP's settlement reports; investigate every mismatch.
+
+**Consistency.** Strong consistency and serializable transactions inside the ledger; sagas across services (order, inventory, payment) with compensations (refund on failure).
+## questions
+- Why must ledger entries be append-only?
+  = Auditability: history can never be silently changed; errors are corrected with reversing entries, so balances at any past time can be reconstructed.
+- The PSP call times out. What do you do?
+  = Do not assume failure. Mark the payment as pending/unknown, retry with the same idempotency key (the PSP returns the original result), or query the PSP for the payment's status.
+- What is the outbox pattern?
+  = Write the state change and an outgoing event row in the same database transaction; a relay publishes outbox rows to the message broker, so events are never lost or published for uncommitted changes.
+- Why tokenize cards client-side?
+  = Raw card data goes straight to the PSP, so your systems never store or transmit it, shrinking PCI compliance scope and breach risk.
+## mistakes
+- Updating a balance column in place as the source of truth.
+  ! A bug double-applies a refund; with no entries, there is no record of how the balance got wrong.
+## refs
+- Designing robust and predictable APIs with idempotency (Stripe) | https://stripe.com/blog/idempotency | Stripe
+## tasks
+- [design 35] Design it yourself first (timed)
+- [code 25] A double-entry ledger
+  Implement accounts and journal entries in SQLite with a check that every journal's entries sum to zero; implement payment, fee and refund as journals; derive balances by summation.
+  check: Balances reconcile after 1,000 random operations, and an unbalanced journal is rejected.
+- [quiz 10] Answer "Check yourself" in writing
+- [read 30] Compare with System Design School: Payment system (solution); list three differences and decide which you would keep | https://systemdesignschool.io/problems/payment-system/solution | System Design School
+- [design 25] Sketch: Robinhood (stock trading) in 25 minutes (requirements, estimates, diagram, one deep dive), then read the System Design School solution | https://systemdesignschool.io/problems/robinhood/solution | System Design School
+
+=== 38 | hld-m6 | Design Google Docs (collaborative editing)
+goal: Let many users edit the same document at once with low latency and converge on the same content, using operational transformation or CRDTs.
+why: It tests consistency reasoning on a real product: concurrent edits, ordering, offline work and presence.
+prereq: sd-d33-t1, sd-d42-t1
+related: hld-d21, sd-d18
+## objectives
+- Explain why naive last-writer-wins or locking fails for collaborative text.
+- Compare operational transformation (with a central server) and CRDTs.
+- Design the session architecture: one authority per document, WebSockets, persistence and snapshots.
+- Handle offline edits, presence (cursors) and version history.
+## explain
+**Requirements.** Real-time co-editing by up to about 100 users per document, local echo of keystrokes with no visible lag, everyone converges to the same text, offline editing that merges on reconnect, version history, comments, and permissions.
+
+**Why it is hard.** Two users type at the same time at positions that shift under each other. If Alice inserts "x" at position 5 while Bob deletes position 2, applying both operations naively on each side gives different documents. Locking the document or a paragraph destroys the real-time experience; last-writer-wins loses characters.
+
+**Operational transformation (OT).** Each client applies its edits locally at once and sends operations (insert "x" at 5, revision 41) to the server. The server orders all operations for the document; when an operation was made against an older revision, the server **transforms** it against the operations that came before (Bob's delete at 2 shifts Alice's insert from 5 to 4) and broadcasts the transformed operation. Clients transform incoming operations against their own pending ones. Google Docs uses OT with a central server per document; correctness relies on the server's single order.
+
+**CRDTs.** Conflict-free replicated data types give each character a unique, ordered identifier (for example (Lamport timestamp, replica id)) so that inserts and deletes commute: replicas can apply operations in any order and converge without a central transformer. Good for peer-to-peer and offline-first (Yjs, Automerge). Costs: metadata per character (tombstones for deletions) and garbage collection.
+
+**Architecture.** Documents are assigned to a collaboration server (consistent hashing on the document id), which holds the document's state in memory, orders operations, persists each operation to an append-only operation log, and pushes updates to connected clients over WebSockets. Periodic snapshots (every N operations) make loading fast: load the latest snapshot plus subsequent operations. Version history is the operation log plus named snapshots. If the collaboration server dies, another loads the snapshot and log and clients reconnect.
+
+**Offline.** The client queues its operations with the revision they were based on; on reconnect, the server transforms them against everything that happened meanwhile (OT) or simply merges (CRDT). Long offline periods produce surprising merges; show changes to the user.
+
+**Presence.** Cursor positions and selections are ephemeral: broadcast them through the same session server, never persist them, and transform them like operations so cursors stay in place.
+## questions
+- Alice inserts "A" at position 3 and Bob inserts "B" at position 3 concurrently in "hello". What must the system decide, and how does OT decide it consistently?
+  = Which character comes first. OT breaks the tie deterministically (for example by user or site id), and the server's order ensures every client applies the same transformation, so all converge to "helABlo" or "helBAlo" consistently.
+- Why does Google-style OT need a central server per document, while CRDTs do not?
+  = OT's transformation functions are only easy to make correct with a single total order of operations, which the server provides. CRDT operations commute by construction, so any replica can apply them in any order.
+- How do you load a document with 2 million edits quickly?
+  = Load the latest snapshot and replay only the operations after it. Snapshot every few hundred or thousand operations, and compact the log into history checkpoints.
+- Why should cursor positions not go through the persistent operation log?
+  = They change constantly, are meaningless after the session, and would bloat the log and history. Broadcast them as ephemeral messages.
+## mistakes
+- Using last-writer-wins on whole paragraphs.
+  ! Two people typing in the same paragraph: one person's sentence silently disappears when the other's save arrives later.
+- Persisting the full document on every keystroke.
+  ! 100 users typing produce hundreds of full-document writes per second for one document; write operations to a log and snapshot occasionally instead.
+## refs
+- System Design School: Google Docs (solution) | https://systemdesignschool.io/problems/google-docs/solution | System Design School
+- Ink & Switch: Local-first software | https://www.inkandswitch.com/local-first/ | Ink & Switch
+- crdt.tech: Resources on CRDTs | https://crdt.tech/ | crdt.tech
+## tasks
+- [design 40] Design Google Docs yourself (timed): editing model, session architecture, persistence, offline
+- [read 30] Compare with System Design School: Google Docs (solution) | https://systemdesignschool.io/problems/google-docs/solution | System Design School
+- [code 35] Transform two inserts and a delete
+  Implement OT for plain text with insert and delete operations: transform(op1, op2) for all four pairs, with a deterministic tie-break. Test convergence: apply concurrent operations in both orders on two replicas, for 1,000 random cases.
+  check: Both replicas end with identical text in every random case.
+- [quiz 15] Answer "Check yourself" in writing
+
+=== 39 | hld-m6 | Design a key-value store (Dynamo-style)
+goal: Assemble partitioning, replication, quorums and failure handling into one coherent store design.
+why: "Design a key-value store" checks whether you can apply the System Design track's Module 3 as a whole.
+prereq: hld-d09-t1
+related: sd-d34, sd-d35, sd-d37
+## objectives
+- Design get/put with tunable consistency over a consistent-hash ring.
+- Handle temporary and permanent failures (hinted handoff, anti-entropy with Merkle trees).
+- Explain the write path on each node (commit log, memtable, SSTables).
+## explain
+**Requirements.** `put(key, value)`, `get(key)`; values up to 1 MB; always writable even during failures; tunable consistency; horizontal scale; low latency.
+
+**Partitioning.** Consistent hashing with virtual nodes (SD Day 35). Each key's *preference list* is the next N distinct physical nodes clockwise (N = 3), preferably in different racks or zones.
+
+**Replication and consistency.** A coordinator (any node, or the client library) sends writes to all N and waits for W; reads query N, wait for R (SD Day 34). Defaults: N = 3, W = 2, R = 2. Versions: vector clocks or simple timestamps (LWW) per key; siblings returned to the client when concurrent.
+
+**Failures.** *Temporary*: sloppy quorum and hinted handoff keep writes available. *Permanent*: anti-entropy compares replicas with Merkle trees per key range to transfer only differing ranges. *Membership and failure detection*: gossip protocol spreads which nodes are up; seeds avoid partitioned rings.
+
+**Node storage.** LSM-tree (SD Day 8): commit log for durability, memtable, SSTables, compaction, Bloom filters.
+
+**Operations.** Adding a node moves only its ranges; streaming data while serving. Hot keys need replication of reads or caching.
+## questions
+- A client writes with W = 1 and reads with R = 1 on N = 3. What can it observe?
+  = Stale reads: the read may go to a replica that has not received the write. W + R = 2 ≤ N, so read and write sets need not overlap.
+- How does a Merkle tree make anti-entropy efficient?
+  = Each replica hashes key ranges into a tree; comparing roots then children finds the differing ranges in O(log n) comparisons, so only those ranges are transferred.
+- What does gossip provide that a central membership service does not, and what does it cost?
+  = No single point of failure and natural scaling; costs eventual (not immediate) agreement on membership and more complexity in reasoning about transient views.
+- Where does durability come from on a single node?
+  = The commit log, written (and fsynced or replicated) before acknowledging; the memtable is rebuilt from it after a crash.
+## mistakes
+- Putting all replicas of a key in the same rack because the ring said so.
+  ! A rack power failure takes out all three replicas; the preference list must skip nodes in the same failure domain.
+## refs
+- Dynamo: Amazon's Highly Available Key-value Store (DeCandia et al., 2007) | https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf | paper
+## tasks
+- [design 35] Design the key-value store yourself (timed), using your Day 37 SD lab as the mental model
+- [read 25] Dynamo paper: sections 4.8–6 (failures, membership, implementation, experiences) | https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf | DeCandia et al.
+- [quiz 10] Answer "Check yourself" in writing
+- [read 30] Compare with System Design School: Distributed key-value store (solution); list three differences and decide which you would keep | https://systemdesignschool.io/problems/distributed-kv-store/solution | System Design School
+
+=== 40 | hld-m6 | Checkpoint 3: a second timed mock
+goal: Run a full 45-minute design on a new prompt and compare your rubric scores with Checkpoint 1.
+why: Improvement between mocks is the honest measure of this module.
+prereq: hld-d24-t1
+## objectives
+- Design "a real-time leaderboard for a mobile game" (10M daily players, score updates up to 50k/s, global top 100 and each player's rank, per-region boards, weekly resets) in 45 minutes.
+- Score with the Day 12 rubric and compare.
+## explain
+Use the Day 12 rubric (7 lines, 1–4 each). Read the notes below only after your attempt.
+
+**Reference points.** Redis sorted sets (`ZADD`, `ZREVRANGE`, `ZREVRANK`) give O(log n) updates and rank queries per board; shard by board (region × week); for a single giant board, rank of an arbitrary player is the hard part: approximate with score buckets (histogram of how many players have each score range) and exact ranks only near the top; persist scores durably in a database (system of record) and rebuild sorted sets from it; weekly reset by switching to a new key, not deleting in place; anti-cheat validation of score updates server-side.
+## questions
+- Why are Redis sorted sets a good fit for leaderboards?
+  = They keep members ordered by score with O(log n) updates and rank/range queries, exactly the operations a leaderboard needs.
+- How do you give an approximate rank to a player among 100M?
+  = Maintain counts of players per score bucket; a player's rank ≈ number of players in higher buckets plus their position estimate within their own bucket.
+## tasks
+- [checkpoint 45] Timed mock: game leaderboard, 45 minutes, no notes
+- [review 25] Score with the rubric; write scores and compare with Checkpoint 1 in a note
+  check: Two sets of scores side by side and one sentence on what improved.
+- [design 45] Second mock: Google Calendar, 45 minutes, scored with the rubric; then read the System Design School solution | https://systemdesignschool.io/problems/google-calendar/solution | System Design School

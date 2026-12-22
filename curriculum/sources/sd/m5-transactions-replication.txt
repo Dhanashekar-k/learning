@@ -1,11 +1,197 @@
-@module sd-m3 | Module 3: Replication and sharding | DDIA 2e chapters 6–7. Keeping copies on several machines, and splitting data across machines, with the anomalies each introduces.
-@gate You can explain each replication-lag anomaly with a timeline, compute quorum overlaps, build a consistent-hash ring and measure key movement, and choose a rebalancing strategy.
+@module sd-m5 | Module 5: Storage choices, transactions, replication and sharding | Choosing stores, then DDIA 2e chapters 8, 6 and 7: what transactions promise, keeping copies, and splitting data across machines.
+@gate You can choose a store per data set, name the isolation anomaly in a timeline, explain each replication-lag anomaly, compute quorum overlaps and build a consistent-hash ring.
 
-=== 14 | sd-m3 | Single-leader replication and failover
+=== 27 | sd-m5 | Choosing storage: relational, key-value, document, wide-column, search, object and time series
+goal: Pick a data store for each part of a design from its access patterns, consistency needs and scale, and justify it in two sentences.
+why: "SQL or NoSQL?" is asked in nearly every design round. The strong answer names the access pattern and the guarantee, not a brand.
+prereq: sd-d06-t1, sd-d10-t1
+related: hld-d34, hld-d39, hld-d44
+## objectives
+- Describe the main store families and the access patterns each serves well.
+- Choose stores by access pattern, consistency, scale and operational cost.
+- Explain when to combine stores (polyglot persistence) and how they stay in sync.
+- Explain why large binary objects go to object storage with metadata in a database.
+## explain
+**Families.**
+- *Relational* (PostgreSQL, MySQL): flexible queries, joins, transactions and constraints; scales vertically and with read replicas, and with sharding at real effort. Default for business data with relationships and invariants (orders, payments, users).
+- *Key-value* (Redis, DynamoDB used as KV, RocksDB): get and put by key at very high throughput; no queries beyond the key. Sessions, caches, counters, feature flags.
+- *Document* (MongoDB, DynamoDB items, Firestore): self-contained JSON-like records read and written whole; secondary indexes; limited joins. Product catalogues, user-generated content with varying fields.
+- *Wide-column* (Cassandra, ScyllaDB, Bigtable, HBase): rows partitioned by key with sorted columns inside a partition; very high write throughput, linear horizontal scaling, queries designed around the partition and clustering keys. Messages, time-ordered events, IoT data.
+- *Search* (Elasticsearch, OpenSearch): inverted indexes for full-text search, filtering and aggregations; eventually consistent copy of data from the source of truth.
+- *Object storage* (S3, GCS): huge, cheap, durable blobs addressed by key; whole-object reads and writes; no queries. Images, video, backups, data lake files.
+- *Time series* (Prometheus, TimescaleDB, InfluxDB): append-mostly numeric samples by time, compression, downsampling and retention.
+- *Graph* (Neo4j): traversals over relationships of variable depth.
+- *Columnar warehouse* (BigQuery, Snowflake, Redshift): analytics over large scans (Day 10).
+
+**Choosing.** Ask, per data set: What are the reads and writes, exactly (by key, by range, ad-hoc filters, full-text, aggregations)? What must be consistent and atomic? What is the size and growth (rows, bytes, writes per second)? What latency? Then pick the simplest store that satisfies all of them. Two-sentence justification template: "X is accessed by A and B at about N per second and needs guarantee G; store S serves A and B natively and gives G, and it scales to N by [mechanism]."
+
+**Polyglot persistence.** Real systems combine stores: PostgreSQL as the source of truth, Redis for hot reads, Elasticsearch for search, S3 for media, a warehouse for analytics. Each derived store is fed from the source of truth (change data capture or events, Day 25), never by dual writes from application code.
+
+**Media.** Store blobs in object storage and keep metadata (owner, size, content type, status, the object key) in the database. Upload directly from the client with a pre-signed URL so large files bypass your servers; serve through a CDN.
+
+**Wide-column modelling.** Design tables from queries: the partition key decides which node holds the data and must spread load; the clustering key sorts within a partition so range reads are sequential. "Messages in a channel, newest first" → partition by (channel_id, time bucket), cluster by message id descending. Unbounded partitions (a channel with years of messages in one partition) are the classic mistake; bucket by time.
+## questions
+- A chat app stores billions of messages, written at 100,000 per second, always read as "the latest 50 in this channel, then older pages". Which store and which keys?
+  = A wide-column store such as Cassandra or ScyllaDB: partition key (channel_id, bucket by week or month), clustering key message_id (time-ordered, e.g. Snowflake) descending. Writes spread across partitions; each read is a sequential slice of one partition.
+- Why keep product search in Elasticsearch but the product catalogue in PostgreSQL?
+  = PostgreSQL holds the authoritative data with constraints and transactions; Elasticsearch provides relevance-ranked full-text search and faceting that relational indexes do poorly. The search index is a derived copy fed by change data capture and can be rebuilt.
+- A user uploads a 2 GB video. Why should it not go through your API servers into a database?
+  = Databases are not built for large blobs (memory, replication, backups), and streaming 2 GB through API servers ties up their connections and bandwidth. Upload directly to object storage with a pre-signed URL; store the key and status in the database.
+- When is a relational database the wrong default?
+  = When the access pattern is a huge stream of simple writes partitioned by key with no joins (telemetry, logs, messages) beyond what one node or simple sharding can handle, or when the queries are full-text search or graph traversals of variable depth.
+## mistakes
+- Choosing a NoSQL store "for scale" when the data is a few gigabytes with relational queries.
+  ! The team reimplements joins and constraints in application code and gets inconsistent data, for a load one PostgreSQL instance would have handled.
+- A wide-column table partitioned by a single channel id with no time bucket.
+  ! A busy channel's partition grows to hundreds of gigabytes on one replica set; reads time out and compaction stalls.
+## refs
+- System Design School: Technology choices | https://systemdesignschool.io/technologies/technology-choices | System Design School
+- Discord: How Discord stores trillions of messages | https://discord.com/blog/how-discord-stores-trillions-of-messages | Discord
+- DDIA 2e, Chapter 3: Data Models and Query Languages | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch03.html | O'Reilly
+## tasks
+- [read 25] System Design School: Technology choices | https://systemdesignschool.io/technologies/technology-choices | System Design School
+- [read 20] Discord: How Discord stores trillions of messages | https://discord.com/blog/how-discord-stores-trillions-of-messages | Discord
+- [exercise 30] Store-per-data-set table
+  For an online marketplace (users, listings, listing photos, search, orders, payments, messages between buyers and sellers, analytics), write one row per data set: access patterns, guarantee needed, store, and the two-sentence justification.
+  check: Eight rows; every derived store names its source of truth and how it is fed.
+- [quiz 15] Answer "Check yourself" in writing
+
+=== 28 | sd-m5 | Transactions: what ACID actually promises
+goal: Explain each letter of ACID precisely, and why multi-object transactions matter.
+why: "ACID" is used loosely; the precise meanings decide whether your application logic is safe.
+prereq: sd-d27-t1
+related: hld-d37
+## objectives
+- Define atomicity, consistency, isolation and durability as databases implement them.
+- Explain why single-object atomicity is not enough for many applications.
+- Explain the retry problem: when retrying an aborted transaction is unsafe.
+## explain
+**Atomicity** is about faults, not concurrency: if a transaction cannot complete (crash, constraint violation, network failure), all its writes are discarded, so you can safely retry without leaving half-done work. "Abortability" would be a better name.
+
+**Consistency** in ACID means application invariants (debits equal credits) hold before and after. The database can enforce some (constraints, foreign keys), but mostly it is the application's job; the C is the odd letter out.
+
+**Isolation** is about concurrency: concurrently running transactions should not interfere. The ideal is *serializability*: the result equals some serial order. Most databases default to weaker levels for performance (next day).
+
+**Durability**: committed data is not lost. In practice: written to non-volatile storage and/or replicated, with fsync. No durability is absolute (correlated disk failures, firmware bugs that lie about fsync, whole-datacenter loss), so backups remain necessary.
+
+**Single-object vs multi-object.** Nearly every storage engine makes single-object writes atomic (a log for crash recovery, a lock per object). Many applications need several objects updated together: a foreign-key pair, a denormalized counter and the rows it counts, a secondary index and its data, a ledger's two entries. Without multi-object transactions, partial failures leave them inconsistent.
+
+**Retrying aborted transactions** is the point of atomicity but has traps: the transaction may have committed and only the acknowledgement was lost (retrying duplicates it unless deduplicated); retries under overload make overload worse (backoff, limits); retrying permanent errors is pointless; side effects outside the database (an email sent) happen twice.
+## questions
+- Which ACID property protects you when the server crashes halfway through a transfer between two accounts?
+  = Atomicity: on recovery, the incomplete transaction's writes are rolled back, so neither half survives alone.
+- Why is the C in ACID "not really a property of the database"?
+  = Invariants are defined by the application; the database only enforces those expressed as constraints. If the application writes invalid data in a transaction, the database will commit it.
+- A client sends COMMIT and the connection drops before the reply. What is the safe way to retry?
+  = Make the transaction idempotent or deduplicated: include a unique request id written in the same transaction (with a unique constraint), so a retry detects it already committed.
+- Give an example of a multi-object invariant that single-object atomicity cannot protect.
+  = An unread-message counter on a mailbox row that must equal the number of unread rows in the messages table; updating one without the other leaves them inconsistent.
+## mistakes
+- Assuming durability means "can never be lost".
+  ! A single-node database with fsync on loses everything when its only disk and its backups are in the same failed rack.
+- Retrying a transaction that sent an email inside its logic.
+  ! The transaction aborts after the email was sent; the retry sends a second email.
+## refs
+- DDIA 2e, Chapter 8: Transactions | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch08.html | O'Reilly
+## tasks
+- [read 35] DDIA 2e, Chapter 8: the meaning of ACID, single-object and multi-object operations | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch08.html | DDIA 2e
+- [lab 25] Idempotent commits
+  1. In PostgreSQL (Docker or OrbStack: `docker run -e POSTGRES_PASSWORD=pw -p 5432:5432 postgres`), create `transfers(request_id text primary key, from_acct, to_acct, amount)` and `accounts`.
+  2. Write a transfer function that inserts the request id and moves money in one transaction.
+  3. Simulate a lost acknowledgement (retry the same request id) and show the balance changes once.
+  check: Balances correct after three retries of the same request.
+- [quiz 15] Answer "Check yourself" in writing
+- [read 15] System Design School primer: "Contention and concurrency" (Consistency and tradeoffs) | https://systemdesignschool.io/primer | System Design School
+
+=== 29 | sd-m5 | Weak isolation: read committed, snapshots, lost updates and write skew
+goal: Reproduce the classic isolation anomalies and know which isolation level prevents each.
+why: Real databases default to weak isolation. Write skew causes subtle double-booking and over-spending bugs that pass every test.
+prereq: sd-d28-t1
+related: hld-d36, hld-d37
+## objectives
+- Explain dirty reads, dirty writes, read skew, lost updates, write skew and phantoms.
+- Explain read committed and snapshot isolation (MVCC) and what each prevents.
+- Fix lost updates with atomic operations, explicit locking or compare-and-set.
+- Fix write skew with serializable isolation or by materializing the conflict.
+## explain
+**Read committed** (the default in PostgreSQL and many others): no dirty reads (you never see uncommitted data) and no dirty writes (you never overwrite uncommitted data). Implemented with row-level write locks and by returning the last committed value to readers.
+
+**Read skew** is still possible under read committed: a transaction reads account A before a transfer commits and account B after it, and sees money missing. Backups and long analytic queries suffer from this. **Snapshot isolation** fixes it: each transaction reads from a consistent snapshot of the database as of its start. Implementation: **MVCC**, keeping several committed versions of each row tagged with transaction ids; a reader sees only versions committed before it started. PostgreSQL calls this "repeatable read".
+
+**Lost updates**: two transactions read-modify-write the same value (increment a counter, edit a JSON document) and one overwrite wins. Fixes: atomic updates in the database (`UPDATE ... SET n = n + 1`), explicit locking (`SELECT ... FOR UPDATE`), automatic detection (PostgreSQL's repeatable read aborts one of them), or compare-and-set (`UPDATE ... WHERE value = old`).
+
+**Write skew**: two transactions read the same rows, each decides based on what it read, and each writes *different* rows, so no row-level conflict occurs, yet together they break an invariant. Classic example: at least one doctor must be on call; Alice and Bob each check that two doctors are on call and each takes themselves off. Snapshot isolation does not prevent it. **Phantoms** are the general mechanism: a write in one transaction changes the result of a search query in another (booking a meeting room: "no overlapping bookings exist" then both insert). Fixes: serializable isolation; locking the rows the decision depended on with `FOR UPDATE` (only works if they exist); or **materializing the conflict**, creating rows to lock (one row per room per time slot).
+## questions
+- Under read committed, can a nightly backup read an inconsistent database? Why does snapshot isolation fix it?
+  = Yes: it reads tables at different moments, so it can include half of a transaction's effects across tables (read skew). Snapshot isolation reads everything from one point in time.
+- Two users click "like" at once; the code reads the count, adds one and writes it. Which anomaly, and the simplest fix?
+  = A lost update. Use an atomic increment in the database: `UPDATE posts SET likes = likes + 1 WHERE id = ?`.
+- Explain the on-call doctors bug and why `FOR UPDATE` on the doctors' rows fixes it.
+  = Both transactions read "2 on call", then each updates its own row to off-call; no write conflict, invariant broken. `SELECT ... FOR UPDATE` on all on-call rows makes the second transaction wait for the first, then it re-reads and sees only one doctor left.
+- Why can't `FOR UPDATE` fix double-booking of an empty meeting room?
+  = The check queries for overlapping bookings and finds none, so there are no rows to lock (a phantom). Materialize the conflict with pre-created time-slot rows, use an exclusion constraint, or use serializable isolation.
+## mistakes
+- Believing "repeatable read" prevents write skew.
+  ! PostgreSQL repeatable read (snapshot isolation) lets both on-call doctors leave; only serializable aborts one.
+- Doing read-modify-write in application code with an ORM.
+  ! `post.likes += 1; save()` in two concurrent requests loses one like.
+## refs
+- DDIA 2e, Chapter 8: Transactions (weak isolation levels) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch08.html | O'Reilly
+- PostgreSQL documentation: transaction isolation | https://www.postgresql.org/docs/current/transaction-iso.html | PostgreSQL
+## tasks
+- [read 35] DDIA 2e, Chapter 8: weak isolation levels | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch08.html | DDIA 2e
+- [lab 35] Reproduce write skew in PostgreSQL
+  1. Create `doctors(name, on_call bool)` with Alice and Bob on call.
+  2. In two `psql` sessions at `REPEATABLE READ`, run the check-then-update interleaved by hand; observe both commit and nobody is on call.
+  3. Repeat at `SERIALIZABLE` and observe one session fail with a serialization error.
+  4. Repeat at `READ COMMITTED` with `SELECT ... FOR UPDATE` and observe the second session wait.
+  check: The three transcripts saved as a note, with the outcome of each.
+- [quiz 10] Answer "Check yourself" in writing
+
+=== 30 | sd-m5 | Serializability: serial execution, two-phase locking, SSI
+goal: Compare the three ways databases provide serializability and their performance trade-offs.
+why: When correctness needs serializable, you must know what it will cost and which implementation your database uses.
+prereq: sd-d29-t1
+## objectives
+- Explain actual serial execution and when it is viable.
+- Explain two-phase locking with shared/exclusive locks, predicate and index-range locks, and deadlocks.
+- Explain serializable snapshot isolation (SSI) as optimistic concurrency control.
+## explain
+**Actual serial execution.** Run one transaction at a time on one thread. Viable when transactions are short, the working set fits in memory, and there are no interactive round trips (transactions submitted as stored procedures). VoltDB, Redis and Datomic's transactor use this. Throughput is limited to one CPU core per shard; cross-shard transactions are slow.
+
+**Two-phase locking (2PL).** Readers take shared locks, writers exclusive locks, and all locks are held until the transaction ends (the two phases: acquire, then release at commit). Writers block readers and readers block writers. To prevent phantoms, lock *predicates* (all rows matching a condition, including ones not yet inserted), usually approximated by **index-range locks**. Costs: lower throughput, unstable tail latency (one slow transaction blocks many), and **deadlocks**, which the database detects and resolves by aborting a victim that must be retried.
+
+**Serializable snapshot isolation (SSI).** Optimistic: transactions run on snapshots without blocking; the database tracks reads and writes and, at commit, aborts a transaction if a value it read has since been changed by a committed transaction (it acted on an outdated premise). PostgreSQL's SERIALIZABLE uses SSI. Performance is good when contention is low; with high contention, abort rates rise. Read-only queries run on a snapshot without locks.
+
+**Choosing.** Serial execution: tiny, fast, in-memory transactions. 2PL: traditional, predictable aborts but blocking. SSI: good default for many workloads with retries in the application.
+## questions
+- Why does 2PL hurt tail latency even at moderate load?
+  = A transaction that holds locks for a long time (slow, or waiting on the client) blocks everything that needs those rows; waits queue up behind it.
+- Under SSI, what must the application be prepared to do?
+  = Retry transactions that fail with serialization errors, ideally automatically with backoff, and keep transactions short to reduce conflicts.
+- When is actual serial execution a good idea?
+  = When transactions are short and deterministic, data fits in memory, and logic can run inside the database (stored procedures) without network round trips mid-transaction.
+- What is a predicate lock and why approximate it with index-range locks?
+  = A lock on all rows matching a search condition, including future inserts, to stop phantoms. Checking predicates is expensive, so databases lock a range of an index that covers the predicate, which may lock more than necessary but is cheap.
+## mistakes
+- Turning on SERIALIZABLE without adding retry logic.
+  ! Under load, 2% of checkout transactions fail with serialization errors and users see 500 errors.
+## refs
+- DDIA 2e, Chapter 8: Transactions (serializability) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch08.html | O'Reilly
+- Serializable Snapshot Isolation in PostgreSQL (Ports and Grittner, 2012) | https://arxiv.org/abs/1208.4179 | arXiv
+## tasks
+- [read 35] DDIA 2e, Chapter 8: serializability | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch08.html | DDIA 2e
+- [lab 25] Measure SSI aborts
+  1. In PostgreSQL SERIALIZABLE, run 8 concurrent workers that each transfer random amounts between 10 accounts, with retry on serialization failure.
+  2. Measure throughput and abort rate with 10, 100 and 10,000 accounts.
+  check: Abort rate falls as the number of accounts (and so contention) grows; three numbers recorded.
+- [quiz 15] Answer "Check yourself" in writing
+
+=== 31 | sd-m5 | Single-leader replication and failover
 goal: Explain leader-follower replication, synchronous vs asynchronous followers, and what goes wrong in failover.
 why: Most databases you will use replicate this way. Failover is where real outages and data loss happen.
 prereq: sd-d13-t1
-related: hld-d07
+related: hld-d39
 ## objectives
 - Explain the write path in single-leader replication and the role of the replication log.
 - Compare synchronous, semi-synchronous and asynchronous replication.
@@ -20,14 +206,14 @@ related: hld-d07
 
 **Failover.** When the leader dies: detect it (usually a timeout), choose a new leader (the most up-to-date follower, by election or a controller), reconfigure clients and other followers. What goes wrong: with asynchronous replication the new leader may lack the old leader's last writes, which are then discarded (and if other systems already saw them, for example auto-increment ids reused, data gets mixed up); two nodes may both believe they are leader (**split brain**) and both accept writes; a timeout that is too short triggers needless failovers under load, which add more load. Many teams prefer manual failover for this reason.
 
-**Replication logs.** *Statement-based*: ship SQL statements; breaks with non-deterministic functions (`NOW()`, `RAND()`), autoincrement and triggers. *WAL shipping*: ship the storage engine's low-level log; exact, but couples leader and follower to the same engine version, complicating upgrades. *Logical (row-based)*: ship row-level changes (inserted row values, keys of deleted rows); independent of storage format, and the basis of change data capture (Day 36). *Trigger-based*: application-level, flexible, slower.
+**Replication logs.** *Statement-based*: ship SQL statements; breaks with non-deterministic functions (`NOW()`, `RAND()`), autoincrement and triggers. *WAL shipping*: ship the storage engine's low-level log; exact, but couples leader and follower to the same engine version, complicating upgrades. *Logical (row-based)*: ship row-level changes (inserted row values, keys of deleted rows); independent of storage format, and the basis of change data capture (Day 25). *Trigger-based*: application-level, flexible, slower.
 ## questions
 - Why does one synchronous follower plus asynchronous others make sense?
   = Every acknowledged write exists on at least two nodes, so losing the leader does not lose it, while a slow asynchronous follower cannot block writes. If the synchronous follower is slow, another follower is promoted to synchronous.
 - During failover, the new leader is 2 seconds behind the old one. What happens to those 2 seconds of writes, and why can that be worse than losing them?
   = They are usually discarded. If other systems saw them (an id handed to a cache or to Redis), the new leader can reissue the same ids for different rows, so external data now points to the wrong records.
 - What is split brain and one way to prevent harm from it?
-  = Two nodes both acting as leader and accepting writes. Fencing: the storage or the other nodes reject writes from a leader with an old epoch or token (Day 27), or a mechanism shuts down one node.
+  = Two nodes both acting as leader and accepting writes. Fencing: the storage or the other nodes reject writes from a leader with an old epoch or token (Day 40), or a mechanism shuts down one node.
 - Why does WAL shipping make zero-downtime major version upgrades hard?
   = The log describes byte-level changes to the specific storage format, so leader and followers must run compatible engine versions; you cannot upgrade a follower first and fail over to it.
 ## mistakes
@@ -44,11 +230,11 @@ related: hld-d07
   check: Both outcomes drawn, with the lost writes named.
 - [quiz 15] Answer "Check yourself" in writing
 
-=== 15 | sd-m3 | Replication lag and its anomalies
+=== 32 | sd-m5 | Replication lag and its anomalies
 goal: Recognize read-your-writes, monotonic-reads and consistent-prefix violations, and fix each.
 why: Asynchronous replication is everywhere; these anomalies are the bugs users report as "my post disappeared".
-prereq: sd-d14-t1
-related: hld-d10, hld-d11
+prereq: sd-d31-t1
+related: hld-d10, hld-d21
 ## objectives
 - Explain eventual consistency and why lag can grow to seconds or minutes.
 - Define read-your-writes, monotonic reads and consistent prefix reads, each with a timeline.
@@ -60,9 +246,9 @@ With asynchronous followers, a read from a follower can return stale data. If wr
 
 **Monotonic reads.** A user refreshes twice; the first read hits a fresh replica, the second a stale one: data moves backwards in time. Fix: route each user's reads to the same replica (by hashing the user id), failing over carefully.
 
-**Consistent prefix reads.** Causally related writes are seen out of order: the answer appears before the question. It happens with sharded data, where different partitions replicate independently. Fixes: write causally related data to the same partition, or track causal dependencies (Day 17).
+**Consistent prefix reads.** Causally related writes are seen out of order: the answer appears before the question. It happens with sharded data, where different partitions replicate independently. Fixes: write causally related data to the same partition, or track causal dependencies (Day 34).
 
-**Solutions in the database itself.** Some systems offer these guarantees as session options, or offer stronger models (linearizability, Day 29) at a cost. Application-level workarounds are error-prone, which is one argument for transactions and stronger guarantees in the database.
+**Solutions in the database itself.** Some systems offer these guarantees as session options, or offer stronger models (linearizability, Day 42) at a cost. Application-level workarounds are error-prone, which is one argument for transactions and stronger guarantees in the database.
 ## questions
 - A user edits their bio and the page after the redirect shows the old bio. Name the anomaly and two fixes.
   = Read-your-writes violation. Read the user's own profile from the leader; or record the log position of the write in the session and read only from a replica that has applied it.
@@ -89,12 +275,13 @@ With asynchronous followers, a read from a follower can return stale data. If wr
   check: Each anomaly reproduced at least once in 1,000 runs, then zero with its fix.
 - [read 10] Jepsen consistency map: read the descriptions of read-your-writes, monotonic reads and sequential consistency | https://jepsen.io/consistency | Jepsen
 - [quiz 10] Answer "Check yourself" in writing
+- [read 20] System Design School: Consistency models | https://systemdesignschool.io/domain-knowledge/consistency-models | System Design School
 
-=== 16 | sd-m3 | Multi-leader replication and conflict resolution
+=== 33 | sd-m5 | Multi-leader replication and conflict resolution
 goal: Explain when multiple leaders are worth their conflicts and how conflicts are detected and resolved.
 why: Offline-capable apps, multi-region writes and collaborative editors all face concurrent writes to the same data. This app's own sync engine is an example.
-prereq: sd-d15-t1
-related: hld-d17
+prereq: sd-d32-t1
+related: hld-d34
 ## objectives
 - Give the three main use cases for multi-leader replication.
 - Explain write conflicts and why last-write-wins loses data.
@@ -106,7 +293,7 @@ related: hld-d17
 
 **Handling them.**
 - *Avoid them*: route all writes for a given record through the same leader (the user's home region).
-- *Last write wins (LWW)*: attach a timestamp, keep the highest. Simple and convergent but silently discards writes, and with skewed clocks the "last" write may be the earlier one (Day 27).
+- *Last write wins (LWW)*: attach a timestamp, keep the highest. Simple and convergent but silently discards writes, and with skewed clocks the "last" write may be the earlier one (Day 40).
 - *Keep both*: record siblings and let the application or user merge (shopping-cart union; "conflicted copy" files, which this study platform creates for note text).
 - *CRDTs* (conflict-free replicated data types): data types whose merge function is commutative, associative and idempotent, so all replicas converge without coordination: grow-only counters, sets with add/remove tags, sequence CRDTs for text (Automerge, Yjs).
 - *Operational transformation*: transform concurrent edit operations against each other; used by Google Docs; needs a central server in practice.
@@ -140,11 +327,11 @@ related: hld-d17
 - [read 15] Local-first software: sections on CRDTs and the seven ideals | https://www.inkandswitch.com/local-first/ | Ink & Switch
   req: no
 
-=== 17 | sd-m3 | Leaderless replication, quorums and version vectors
+=== 34 | sd-m5 | Leaderless replication, quorums and version vectors
 goal: Compute quorum conditions and explain how leaderless stores detect concurrent writes.
 why: Dynamo-style stores (Cassandra, Riak, DynamoDB's heritage) are common in write-heavy, always-on designs, and quorum arithmetic is a favourite interview question.
-prereq: sd-d16-t1
-related: hld-d07
+prereq: sd-d33-t1
+related: hld-d39
 ## objectives
 - Explain writes and reads to n replicas with w and r and the condition w + r > n.
 - Explain read repair, anti-entropy, sloppy quorums and hinted handoff.
@@ -189,11 +376,11 @@ Version vectors: \(V \le V'\) iff \(V_i \le V'_i\) for all \(i\). If neither \(V
   2. Simulate two clients doing read-modify-write on a cart through two replicas, keeping siblings when concurrent and merging carts by union.
   check: A test where concurrent adds both survive.
 
-=== 18 | sd-m3 | Sharding I: by key range, by hash, and consistent hashing
+=== 35 | sd-m5 | Sharding I: by key range, by hash, and consistent hashing
 goal: Choose a sharding scheme from the query pattern, and measure what consistent hashing buys you.
 why: Every large store shards. The choice decides which queries are cheap, where hot spots appear, and how painful growth is.
-prereq: sd-d17-t1
-related: hld-d05, hld-d07, hld-d08
+prereq: sd-d34-t1
+related: hld-d05, hld-d39, hld-d07
 ## objectives
 - Compare key-range and hash sharding for point reads, range scans and hot spots.
 - Explain why `hash(key) mod N` is a bad rebalancing scheme.
@@ -263,12 +450,13 @@ class Ring:
   3. Plot or tabulate results.
   check: A table matching the theory: about 91% for mod N, about 9% for the others, and load spread improving with more vnodes.
 - [quiz 10] Answer "Check yourself" in writing
+- [read 15] System Design School: Consistent hashing | https://systemdesignschool.io/fundamentals/consistent-hashing | System Design School
 
-=== 19 | sd-m3 | Sharding II: secondary indexes, rebalancing and routing
+=== 36 | sd-m5 | Sharding II: secondary indexes, rebalancing and routing
 goal: Explain local vs global secondary indexes, rebalancing strategies, and how requests find the right shard.
 why: Real queries filter on more than the primary key, and clusters grow. These choices decide write cost, read fan-out and operational risk.
-prereq: sd-d18-t1
-related: hld-d07, hld-d18
+prereq: sd-d35-t1
+related: hld-d39, hld-d41
 ## objectives
 - Compare document-partitioned (local) and term-partitioned (global) secondary indexes.
 - Compare fixed-number-of-shards, dynamic splitting and proportional-to-nodes rebalancing.
@@ -285,7 +473,7 @@ related: hld-d07, hld-d18
 
 **Automatic vs manual.** Fully automatic rebalancing combined with automatic failure detection can cascade: an overloaded node is declared dead, its shards move, the movement overloads others. A human approving rebalances is often wiser.
 
-**Request routing.** Options: any node accepts and forwards; a routing tier that knows the assignment; clients that hold the assignment. All need an authoritative, consistent record of which shard lives where, often kept in a coordination service such as ZooKeeper or etcd (Day 31), or spread by gossip.
+**Request routing.** Options: any node accepts and forwards; a routing tier that knows the assignment; clients that hold the assignment. All need an authoritative, consistent record of which shard lives where, often kept in a coordination service such as ZooKeeper or etcd (Day 46), or spread by gossip.
 ## questions
 - A product catalogue is sharded by product id. Users search by category. Local or global index, and what does each cost?
   = Local: each category query fans out to every shard (scatter/gather, tail latency) but writes stay on one shard. Global: a category query reads one index shard, but each product write may update an index shard elsewhere, usually asynchronously, so new products may not appear in search immediately.
@@ -307,15 +495,15 @@ related: hld-d07, hld-d18
   check: Four queries, each with a choice, a fan-out number and its freshness caveat.
 - [quiz 15] Answer "Check yourself" in writing
 
-=== 20 | sd-m3 | Lab: a replicated, sharded key-value store
+=== 37 | sd-m5 | Lab: a replicated, sharded key-value store
 goal: Put replication and sharding together in a small in-process simulation and watch failures happen.
 why: Writing the coordinator logic once makes the failure cases unforgettable.
-prereq: sd-d19-t1
+prereq: sd-d36-t1
 ## objectives
 - Build an in-process cluster: consistent-hash sharding, n = 3 replicas per key, tunable w and r.
 - Inject node failures and network delays and observe stale reads and failed writes.
 ## explain
-Today is a build day. You will combine Day 17's quorum logic with Day 18's ring:
+Today is a build day. You will combine Day 34's quorum logic with Day 35's ring:
 
 - `Node`: a dict of key → (value, version vector), with an `up` flag and a random delay.
 - `Cluster`: a `Ring` with virtual nodes; `preference_list(key)` returns the first n distinct physical nodes clockwise.
@@ -338,10 +526,10 @@ Then run experiments. With n = 3: compare (w, r) = (1, 1), (2, 2), (3, 1). For e
   check: A results table for three (w, r) settings and two sentences interpreting it.
 - [quiz 15] Answer "Check yourself" from your own results
 
-=== 21 | sd-m3 | Checkpoint 3: replication and sharding
+=== 38 | sd-m5 | Checkpoint 3: replication and sharding
 goal: Test Module 3 closed-book and fix the weakest concept.
 why: Replication and sharding questions dominate system design interviews; gaps here are expensive later.
-prereq: sd-d20-t1
+prereq: sd-d37-t1
 ## objectives
 - Pass the Module 3 checkpoint closed-book.
 - Re-derive the two anomalies you found hardest, with timelines.

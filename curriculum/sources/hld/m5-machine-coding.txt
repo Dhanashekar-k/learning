@@ -1,10 +1,10 @@
-@module hld-m5 | Module 5: Machine coding and final mocks | Classic machine-coding problems built end to end with tests, then a combined HLD + LLD mock and a final readout.
-@gate Two machine-coding problems finished inside 90 minutes with tests, and a final combined mock scored at least 3 on every rubric line.
+@module hld-m5 | Module 5: Machine coding | Seven timed machine-coding problems with an extension requirement each.
+@gate Each problem runs, is tested, and absorbs its extension without rewriting existing classes.
 
-=== 32 | hld-m5 | Machine coding: parking lot
+=== 27 | hld-m5 | Machine coding: parking lot
 goal: Build a parking lot with spot types, allocation strategies, tickets and fees.
 why: The most common LLD prompt; it exercises enums, strategy, value objects and concurrency.
-prereq: hld-d31-t1
+prereq: hld-d19-t1
 ## objectives
 - Model levels, spots by type, vehicles, tickets and payments.
 - Make allocation a strategy and fees a policy.
@@ -55,15 +55,17 @@ class Lot:
 - What must happen atomically in `park`?
   = Choosing a free spot and marking it occupied; otherwise two gates can pick the same spot.
 ## tasks
-- [code 75] Build it (90-minute timer, following the Day 30 routine)
+- [code 75] Build it (90-minute timer, following the Day 18 routine)
   Include fee policy, display of free counts, and a concurrency test with 16 threads parking until full.
   check: Tests pass; no spot assigned twice; README lists strategies and their extension points.
 - [quiz 10] Answer "Check yourself" in writing
+- [code 30] Extension: add EV charging spots and hourly pricing tiers without editing existing classes
+  check: Only new classes and configuration changed.
 
-=== 33 | hld-m5 | Machine coding: elevator system
+=== 28 | hld-m5 | Machine coding: elevator system
 goal: Model elevators as state machines and dispatch requests with a pluggable scheduling strategy.
 why: Tests state modelling, event-driven simulation and algorithm choice under ambiguity.
-prereq: hld-d32-t1
+prereq: hld-d27-t1
 ## objectives
 - Model elevator state (idle, moving up/down, doors open) and requests (hall calls with direction, car calls).
 - Implement SCAN/LOOK-style servicing and a dispatcher strategy for multiple cars.
@@ -86,11 +88,13 @@ prereq: hld-d32-t1
 ## tasks
 - [code 75] Build it with a tick-based simulation, two dispatch strategies and a comparison of average wait
 - [quiz 10] Answer "Check yourself" in writing
+- [code 30] Extension: express elevators that serve only some floors, and a swappable dispatch strategy
+  check: The dispatcher choice is injected; tests cover both strategies.
 
-=== 34 | hld-m5 | Machine coding: expense sharing (Splitwise)
+=== 29 | hld-m5 | Machine coding: expense sharing (Splitwise)
 goal: Model groups, expenses with several split types, balances and debt simplification.
 why: Combines clean modelling with a real algorithm (minimizing transactions) and money arithmetic.
-prereq: hld-d33-t1
+prereq: hld-d28-t1
 ## objectives
 - Support equal, exact-amount and percentage splits with validation.
 - Maintain balances and produce a simplified settlement.
@@ -128,16 +132,18 @@ def simplify(balances: dict[str, int]):
 ## tasks
 - [code 75] Build it with three split types, balances, simplification and tests (including rounding)
 - [quiz 10] Answer "Check yourself" in writing
+- [code 30] Extension: percentage splits and "simplify debts" (minimum number of transfers, greedy on net balances)
+  check: Net balances are unchanged after simplification and the transfer count is printed.
 
-=== 35 | hld-m5 | Machine coding: vending machine and ATM (state machines)
+=== 30 | hld-m5 | Machine coding: vending machine and ATM (state machines)
 goal: Implement devices as explicit state machines with safe transitions and refunds.
 why: The State pattern under pressure; graders check illegal transitions and money handling.
-prereq: hld-d34-t1
+prereq: hld-d29-t1
 ## objectives
 - Design states, events and transitions as a table first, then code.
 - Handle cancellation, refunds, out-of-stock and change-making.
 ## explain
-**Transition table first.** For the vending machine: states Idle, HasMoney, Dispensing, OutOfService; events insert_coin, select, cancel, dispense_done, refill. Write which events are legal in which state and the next state; everything else is rejected with a clear error. Then implement with the State pattern (Day 28) or a dictionary-driven state machine.
+**Transition table first.** For the vending machine: states Idle, HasMoney, Dispensing, OutOfService; events insert_coin, select, cancel, dispense_done, refill. Write which events are legal in which state and the next state; everything else is rejected with a clear error. Then implement with the State pattern (Day 16) or a dictionary-driven state machine.
 
 **Money.** Track credit in cents; on cancel, return credit; on purchase, compute change with the available coin inventory (greedy works for canonical coin systems like 1/5/10/25 but not for arbitrary denominations, where you need a DP; refuse the sale if exact change is impossible).
 
@@ -151,12 +157,14 @@ prereq: hld-d34-t1
 - [code 70] Build the vending machine with a transition table, change-making with limited coin inventory, and tests for illegal transitions
 - [code 15] Sketch the ATM states and the debit/dispense failure handling as a short note
 - [quiz 10] Answer "Check yourself" in writing
+- [code 30] Extension: a maintenance state and an audit log through an observer
+  check: Every transition appears in the audit log; illegal events in maintenance are rejected.
 
-=== 36 | hld-m5 | Machine coding: in-memory key-value store with TTL and transactions
+=== 31 | hld-m5 | Machine coding: in-memory key-value store with TTL and transactions
 goal: Build a small database-like store: get/set/delete, TTL, nested transactions with rollback.
 why: Tests data-structure choice, undo logs and clean API design, and links directly to the System Design track.
-prereq: hld-d35-t1
-related: sd-d22, sd-d08
+prereq: hld-d30-t1
+related: sd-d28, sd-d08
 ## objectives
 - Implement BEGIN/COMMIT/ROLLBACK with nesting using undo logs or layered dictionaries.
 - Implement TTL with lazy expiry plus a heap for active expiry.
@@ -177,12 +185,14 @@ related: sd-d22, sd-d08
 ## tasks
 - [code 75] Build it with tests for nested rollback, commit, TTL expiry and counts after rollback
 - [quiz 10] Answer "Check yourself" in writing
+- [code 30] Extension: nested transactions (BEGIN inside BEGIN) and snapshot reads
+  check: Rolling back an inner transaction keeps the outer transaction's writes.
 
-=== 37 | hld-m5 | Machine coding: movie ticket booking with seat locks
+=== 32 | hld-m5 | Machine coding: movie ticket booking with seat locks
 goal: Build seat selection with temporary holds and confirmation, safe under concurrent users.
 why: The LLD counterpart of the HLD ticketing day: the same invariants inside one process.
-prereq: hld-d36-t1
-related: hld-d20
+prereq: hld-d31-t1
+related: hld-d36
 ## objectives
 - Model theatres, screens, shows, seats and bookings.
 - Implement holds with expiry and confirm/cancel, thread-safe.
@@ -201,11 +211,13 @@ related: hld-d20
 ## tasks
 - [code 75] Build it with a concurrency test of 50 users competing for 20 seats and an expiry test
 - [quiz 10] Answer "Check yourself" in writing
+- [code 30] Extension: seat holds that expire, tested with two concurrent users on the same seats
+  check: No seat is sold twice in 1,000 randomized concurrent runs.
 
-=== 38 | hld-m5 | Machine coding: chess (rules through polymorphism)
+=== 33 | hld-m5 | Machine coding: chess (rules through polymorphism)
 goal: Model a rule-heavy game cleanly: pieces, moves, validation and game state.
 why: Tests polymorphism, separation of rules from board state, and handling special cases without spaghetti.
-prereq: hld-d37-t1
+prereq: hld-d32-t1
 ## objectives
 - Model board, pieces and moves; generate legal moves per piece type.
 - Detect check, checkmate and stalemate; handle castling, en passant and promotion as special moves.
@@ -224,43 +236,5 @@ prereq: hld-d37-t1
 ## tasks
 - [code 75] Build legal-move generation for all pieces with check detection and tests (perft counts for depth 1–3 from the start position: 20, 400, 8,902)
 - [quiz 10] Answer "Check yourself" in writing
-
-=== 39 | hld-m5 | Final mock: one HLD and one LLD
-goal: Run a full HLD mock (45 minutes) and a full LLD round (90 minutes) on unseen prompts.
-why: The real test of the track: both rounds back to back, alone, timed.
-prereq: hld-d38-t1
-related: sd-d39
-## objectives
-- HLD: "Design Google Docs-style collaborative editing for documents of up to 100 pages and 50 simultaneous editors."
-- LLD: "Build a library management system with members, copies, loans, reservations queue, fines policy and notifications when a reserved book returns."
-- Score both with the rubrics.
-## explain
-**HLD reference points** (read after your attempt): operational transformation or CRDT for concurrent edits (SD Day 16); a session server per document holding the in-memory state and ordering operations; WebSockets; periodic snapshots plus an operation log in storage; presence and cursors as ephemeral state; offline edits merged on reconnect; access control; version history from the log.
-
-**LLD reference points:** entities from Day 25; `FinePolicy` strategy; reservations as a per-book FIFO queue; observer to notify the next reserver when a copy returns; holds that expire if not picked up.
-## tasks
-- [checkpoint 45] HLD mock: collaborative editor, 45 minutes, no notes
-- [checkpoint 90] LLD round: library system, 90 minutes, running code with tests
-- [review 20] Score both with the rubrics in a note on this page
-
-=== 40 | hld-m5 | Final readout
-goal: Assess the whole track, write your design playbook, and decide what to practise next.
-why: A written playbook is what you reread before real interviews.
-prereq: hld-d39-t1
-## objectives
-- Compare rubric scores across the three mocks.
-- Write a one-page HLD playbook and a one-page LLD playbook in your own words.
-## questions
-- What are the six steps of the HLD method?
-  = Requirements, estimates, API, data model, high-level design, deep dives and trade-offs (with a closing summary of bottlenecks and scaling).
-- Name three questions you always ask in the requirements step.
-  = For example: read/write ratio and scale; latency and availability targets; consistency and staleness tolerance (also data size, durability, compliance).
-- Which patterns did you use most in machine coding, and where?
-  = A personal answer: list each pattern with the problem where you used it (for example Strategy for parking allocation and pricing, State for vending machine, Command for undo).
-- Name the three failure modes you now check in every design.
-  = A personal answer; strong ones include retries without idempotency, hot keys or partitions, and cache or dependency failure cascading to the database.
-## tasks
-- [review 40] Write your two playbooks as notes on this page
-  check: Two one-page notes in your own words, each with a checklist you would use in an interview.
-- [quiz 15] Answer "Check yourself" in writing
-- [review 15] Move the three weakest case studies to Revision with a review date you choose
+- [code 30] Extension: undo and redo through the command pattern
+  check: Undo restores the exact previous position, including captures and castling.

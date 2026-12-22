@@ -4,13 +4,13 @@ why: Stage 0 ends when you know your starting point in both tracks and your firs
 gate: Diagnostic self-marked with a written list of weak areas; spending summarized by category; simulator includes a fee and passes its tests.
 prereq: fin-w01-t1
 ## explain
-Week 1 measured; Week 2 reads the measurements honestly.
+The first half of this week measured; the second half reads the measurements honestly.
 
 **Self-marking.** Open the Week 1 diagnostic in Assessments, reveal each model answer *after* rereading your own, and mark "Missed it", "Partly" or "Got it". The personal questions have no model answer; reread them and correct anything that has changed. Then write a three-line summary: strongest area, weakest area, the one you were avoiding.
 
 **Your spending.** Seven days of tracked expenses become categories: fixed (rent, phone), variable needs (groceries, transport), discretionary (eating out, subscriptions). The aim is not to judge but to see the shape: what share is fixed, and which discretionary category is largest. One week is noisy; you will keep tracking for a month.
 
-**Real returns.** Keep the habit from Week 1: every rate you see, convert to real terms with \((1+n)/(1+i) - 1\).
+**Real returns.** Keep the habit from the baseline: every rate you see, convert to real terms with \((1+n)/(1+i) - 1\).
 
 **Fees compound too.** A 1% annual fee looks small but compounds against you; over 30 years it takes roughly a quarter of the final balance. Your simulator should show this.
 ## math
@@ -104,7 +104,7 @@ goal: Turn your spending data into a budget and size an emergency fund, then tak
 why: A budget is the control system for everything else; the emergency fund is what stops a bad month becoming debt.
 gate: A written monthly budget that balances, an emergency-fund target with a date, and test 1 self-marked.
 prereq: fin-w03-t1
-assessment: Test 1 (weeks 1–4)
+assessment: Test 1 (weeks 1–2)
 ## explain
 **From tracking to a budget.** Two weeks of tracking show what you spend; a budget decides what you will spend. Simple frames: *50/30/20* (needs, wants, saving) as a starting heuristic; *zero-based* (every dollar of income assigned to a category, including saving, until nothing is unassigned). Choose one; what matters is that savings are planned first ("pay yourself first", automated on payday) rather than whatever is left.
 
@@ -178,7 +178,7 @@ prereq: fin-w04-t1
 
 **Student loans and others** each have their own rules (subsidized interest, income-driven plans, refinancing trade-offs); read the specific terms of any you hold.
 ## math
-Payment for principal \(P\), periodic rate \(i\), \(n\) payments (derive it from the present value of an annuity, Week 6):
+Payment for principal \(P\), periodic rate \(i\), \(n\) payments (derive it from the present value of an annuity, Week 3):
 $$A = P\,\frac{i(1+i)^n}{(1+i)^n - 1}.$$
 Example: \(P = \$20{,}000\), 6% APR monthly (\(i = 0.005\)), 60 months: \(A = 20000 \times \frac{0.005 \times 1.005^{60}}{1.005^{60}-1} \approx \$386.66\); total interest ≈ \(60 \times 386.66 - 20000 \approx \$3{,}200\).
 ## questions
@@ -307,7 +307,7 @@ goal: Read health, renters, auto, disability and life insurance in terms of expe
 why: Insurance is how a household handles the risks it cannot absorb; understanding deductibles and out-of-pocket maximums prevents expensive surprises.
 gate: You can read your health plan's premium, deductible, coinsurance and out-of-pocket maximum and compute your worst-case annual cost; test 2 self-marked.
 prereq: fin-w07-t1
-assessment: Test 2 (weeks 5–8)
+assessment: Test 2 (weeks 3–4)
 ## explain
 **Why insurance has negative expected value and still makes sense.** Premiums exceed expected payouts (insurers have costs and profit), so on average you lose money. You buy insurance for losses that would be catastrophic for you (large, rare), not for small ones you could absorb: insure the tail, self-insure the rest (higher deductibles, an emergency fund).
 
@@ -423,7 +423,7 @@ prereq: fin-w09-t1
 ## explain
 **Brackets are marginal.** Income is taxed in slices: each bracket's rate applies only to income within that slice. Moving into a higher bracket never reduces take-home pay; only the next dollars are taxed more. *Effective rate* = total tax / income. Brackets and the standard deduction change every year (IRS publishes them); nonresident aliens generally cannot take the standard deduction (treaty exceptions exist) and use different rules (Publication 519).
 
-**Payroll taxes** (FICA: Social Security and Medicare) are separate from income tax; some nonresident students are exempt for employment permitted by their visa (see Week 3 and Publication 519).
+**Payroll taxes** (FICA: Social Security and Medicare) are separate from income tax; some nonresident students are exempt for employment permitted by their visa (see Week 2 and Publication 519).
 
 **State and local.** Ohio has a state income tax, and many Ohio cities, including Columbus, levy a municipal income tax on wages. Check your pay stub.
 
@@ -476,7 +476,7 @@ prereq: fin-w10-t1
 **What goes on the page.**
 1. *Situation*: monthly take-home, essential spending, savings rate, net worth (totals or ranges only if you share it anywhere).
 2. *Goals* with dates: emergency fund target; debt payoff; retirement contributions; one or two medium-term goals.
-3. *Rules*: the order of operations (Week 4) adapted to you; automatic transfers and their amounts; the budget method.
+3. *Rules*: the order of operations (Week 2) adapted to you; automatic transfers and their amounts; the budget method.
 4. *Debt plan*: every debt with rate and payoff date; nothing above ~8% left without a plan.
 5. *Protection*: insurance in place and gaps to close.
 6. *Accounts*: which account holds what, and why (tax status, liquidity).
@@ -507,7 +507,7 @@ goal: Close Stage 1: refresh calculus for what comes next, check the gate, and t
 why: Stage 2's portfolio maths and later derivatives need derivatives, integrals and series; the gate decides whether to move on or revisit.
 gate: Stage 1 gate passed: written plan, debts planned, PV/FV/annuities by hand; test 3 at least "Partly" on every question.
 prereq: fin-w11-t1
-assessment: Test 3 (weeks 9–12, with Stage 1 review)
+assessment: Test 3 (weeks 5–6, with Stage 1 review)
 ## explain
 **Calculus you will use.** Derivatives (rules, chain rule, optimization by setting derivatives to zero), integrals (as areas and as expectations of continuous random variables), Taylor series (\(e^x\), \(\ln(1+x) \approx x - x^2/2\), the basis of the Rule of 72), and \(e^x\) as the limit of compounding: \(\lim_{m\to\infty}(1 + r/m)^m = e^r\).
 

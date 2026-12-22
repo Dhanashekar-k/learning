@@ -3,9 +3,9 @@
  "short": "SD",
  "color": "#1d6f8f",
  "icon": "SD",
- "description": "Forty days of the concepts underneath system design, anchored on Designing Data-Intensive Applications (2nd edition): storage engines, encoding, replication, sharding, transactions, failure, consensus, batch and stream processing, with small Python labs. The DDIA chapter links need the book or O'Reilly access; the other references are free.",
+ "description": "Fifty days of the concepts underneath system design, in the order of the System Design School roadmap: requirements and estimation, storage engines and encoding, load balancing, read/write separation, caching, push vs pull and fan-out, probabilistic data structures, synchronous and asynchronous microservices, batch and streams, choosing stores, transactions, replication, sharding, failure, consistency, sagas and consensus. Anchored on Designing Data-Intensive Applications (2nd edition) and the free System Design School primer and articles, with small Python labs. The DDIA chapter links need the book or O'Reilly access; everything else is free.",
  "nominal": {
-  "weeklyHours": 8.7,
-  "note": "About 75 minutes a day over 40 days (about 50 hours)."
+  "weeklyHours": 9.5,
+  "note": "About 80 minutes a day over 50 days (about 68 hours). With HLD + LLD this is about 22 hours a week of written work against your 25-hour budget; the rest is for revision and re-doing designs."
  }
 }

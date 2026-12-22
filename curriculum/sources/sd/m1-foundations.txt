@@ -1,5 +1,5 @@
-@module sd-m1 | Module 1: Vocabulary and trade-offs | DDIA 2e chapters 1–2. The words every later design argument uses: workloads, latency percentiles, faults, load, scaling, evolvability.
-@gate You can compute p99 from raw latencies, explain tail-latency amplification with the formula, and estimate a service's QPS and storage from a one-line product description.
+@module sd-m1 | Module 1: Foundations and requirements | DDIA 2e chapters 1–2 and the System Design School primer. Trade-offs, nonfunctional requirements, reliability, scalability and maintainability.
+@gate You can turn a vague product into measurable requirements (percentiles, availability, load parameters) and argue a trade-off in both directions.
 
 === 1 | sd-m1 | Trade-offs, not best practices
 goal: Read a system as a set of trade-offs: operational vs analytical work, cloud vs self-hosted, one node vs many.
@@ -45,6 +45,7 @@ A **data-intensive** application is one where the hard part is the data: how muc
   For five systems from your own work (for example your GraphRAG pipeline, Neo4j, an S3 bucket, a Postgres database, a dashboard), write one line each: workload shape, system of record or derived, and one thing it gives up.
   check: Five lines, each naming a concrete cost, not "it's scalable".
 - [quiz 15] Answer "Check yourself" in writing, then compare with the model answers
+- [read 20] System Design School primer: "What is system design?" and "Core design challenges" | https://systemdesignschool.io/primer | System Design School
 ## checklist
 - I can explain OLTP vs OLAP by access pattern
 - I can name the system of record in a design I know
@@ -233,6 +234,7 @@ Example: 50M DAU, 20 reads and 2 writes per user per day: reads \(\approx 50\tim
   2. Write your assumptions on one line before each calculation.
   check: Each estimate has assumptions, an average, a peak and a storage-per-year figure with replication.
 - [quiz 15] Answer "Check yourself" in writing
+- [read 20] System Design School primer: "Designing for scale" (estimating the load, decomposition, vertical and horizontal scaling) | https://systemdesignschool.io/primer | System Design School
 
 === 5 | sd-m1 | Maintainability, and checkpoint 1
 goal: Explain operability, simplicity and evolvability, then test Module 1 closed-book.
@@ -280,3 +282,4 @@ prereq: sd-d04-t1
   check: All eight answered before any model answer was opened.
 - [read 15] Out of the Tar Pit: sections 1–4 (optional depth) | https://curtclifton.net/papers/MoseleyMarks06a.pdf | Moseley and Marks
   req: no
+- [read 10] System Design School primer: "Adapting to changing business requirements" | https://systemdesignschool.io/primer | System Design School

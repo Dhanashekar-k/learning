@@ -1,11 +1,116 @@
-@module sd-m5 | Module 5: Derived data, streams and responsibility | DDIA 2e chapters 11–14. Batch and stream processing, change data capture, unbundled databases, and the ethics and law of data.
-@gate You have built a small log-based broker with consumer groups and offsets, can explain event time vs processing time with watermarks, and can choose a datastore for a scenario using the whole track's vocabulary.
+@module sd-m4 | Module 4: Services, messaging, batch and streams | Synchronous and asynchronous microservices, then DDIA 2e chapters 11–13: batch processing, streams and the philosophy of streaming systems.
+@gate You can make a call chain survive slow dependencies, build an idempotent consumer with an outbox, and explain event time, windows and exactly-once processing.
 
-=== 33 | sd-m5 | Batch processing: from Unix pipes to dataflow engines
+=== 20 | sd-m4 | Synchronous microservices: boundaries, calls and failure handling
+goal: Decide where to split services, and make synchronous calls between them survive slow and failing dependencies.
+why: Microservices turn function calls into network calls. Without timeouts, retries with backoff, and circuit breakers, one slow service takes down everything that calls it.
+prereq: sd-d12-t1, sd-d14-t1
+related: hld-d03, hld-d04
+## objectives
+- Split a system into services by business capability and data ownership, and name what you pay for it.
+- Compare REST, gRPC and GraphQL for service-to-service and client-facing calls.
+- Set timeouts and retries correctly: deadlines, budgets, exponential backoff with jitter, idempotency.
+- Explain circuit breakers, bulkheads, service discovery and the API gateway.
+## explain
+**Why split, and why not.** Services let teams deploy independently, scale hot paths separately and isolate failures. You pay with network calls (latency, partial failure), distributed data (no cross-service transactions), and operational load (deploys, monitoring, versioning). Split along business capabilities that own their data (orders, payments, inventory), not along technical layers. A service that must call three others synchronously to answer any request is a sign the boundary is wrong.
+
+**Protocols.** *REST over HTTP/JSON*: universal, cacheable, easy to debug; weak contracts unless you add a schema (OpenAPI). *gRPC*: Protocol Buffers over HTTP/2, strongly typed contracts, streaming, efficient; common between internal services. *GraphQL*: the client specifies the shape of the response, useful when many clients need different views of the same data; needs care with expensive queries.
+
+**Timeouts.** Every remote call needs a timeout shorter than the caller's own deadline. Propagate a deadline down the call chain (gRPC does this) so a downstream service stops working on a request nobody is waiting for. Set timeouts from the dependency's latency distribution (somewhat above its p99), not from a round number.
+
+**Retries.** Retry only failures that can succeed on retry (timeouts, 503s, connection resets), only for idempotent operations or with an idempotency key, with **exponential backoff and jitter**, and with a **retry budget** (for example at most 10% extra traffic). Retrying at every layer multiplies: three layers with three attempts each make 27 calls to the bottom service.
+
+**Circuit breakers.** Track failures per dependency; after too many, *open* the circuit and fail fast (or serve a fallback) without calling it; after a cool-down, let a few trial requests through (*half-open*) and close if they succeed. Protects the caller's threads and the struggling dependency.
+
+**Bulkheads.** Separate pools (threads, connections) per dependency, so a hang in one does not exhaust the resources needed to call the others.
+
+**Service discovery and gateways.** Instances come and go, so callers find them through a registry (DNS, Consul, Kubernetes services) or a service mesh sidecar that also handles retries, timeouts and TLS. An **API gateway** is the single entry point for clients: authentication, rate limiting, routing, request shaping; a *backend for frontend* is a gateway per client type (web, mobile).
+## math
+**Retry amplification.** With \(L\) layers each making up to \(a\) attempts, a failure at the bottom can cause \(a^L\) calls there. \(a = 3, L = 3\): 27.
+**Availability of a synchronous chain.** If a request needs \(n\) services each available with probability \(p\), the request succeeds with probability \(p^n\): ten services at 99.9% give \(0.999^{10} \approx 99.0\%\). Fan-out to many services multiplies failure.
+## questions
+- Service A (deadline 1 s) calls B, which calls C. C's p99 is 300 ms. What timeouts would you set, and why must B's be less than A's?
+  = Roughly 400–500 ms for B→C and about 800 ms for A→B, leaving A time to handle a failure. If B's timeout exceeded A's deadline, B would keep working after A had given up, wasting capacity during exactly the overload when it is scarce. Propagating the deadline does this automatically.
+- Why add jitter to exponential backoff?
+  = Without it, all clients that failed at the same moment retry at the same moments (1 s, 2 s, 4 s), creating synchronized waves that re-overload the service. Jitter spreads retries out.
+- Explain the three states of a circuit breaker.
+  = Closed: calls pass and failures are counted. Open: calls fail immediately (or use a fallback) for a cool-down. Half-open: a few trial calls pass; success closes the circuit, failure opens it again.
+- A checkout calls 8 services synchronously, each 99.9% available. What is checkout's availability, and two ways to raise it?
+  = About 0.999^8 ≈ 99.2%. Make non-essential calls asynchronous or optional with fallbacks (recommendations, loyalty points), and cache or replicate the data needed so fewer calls are on the critical path.
+## mistakes
+- Retrying a non-idempotent call after a timeout.
+  ! The payment service processed the charge but the response timed out; the retry charges again. Use an idempotency key so the second call returns the first result.
+- One shared thread pool for all outbound calls.
+  ! The recommendations service hangs; all threads wait on it; checkout, which never needed recommendations, stops responding.
+## refs
+- System Design School: Microservices (primer, Main components) | https://systemdesignschool.io/primer | System Design School
+- AWS Builders' Library: Timeouts, retries, and backoff with jitter | https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/ | AWS
+- Martin Fowler: Circuit breaker | https://martinfowler.com/bliki/CircuitBreaker.html | martinfowler.com
+## tasks
+- [read 25] AWS Builders' Library: Timeouts, retries, and backoff with jitter | https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/ | AWS
+- [read 10] Martin Fowler: Circuit breaker | https://martinfowler.com/bliki/CircuitBreaker.html | martinfowler.com
+- [lab 35] A resilient client
+  Write a Python client for a flaky fake service (30% errors, occasional 2 s hangs) with: a timeout, retries with exponential backoff and full jitter, a retry budget, and a circuit breaker with closed, open and half-open states. Log state changes.
+  check: Under a 100% failure period the breaker opens and calls fail fast; when the service recovers, half-open trials close it.
+- [quiz 15] Answer "Check yourself" in writing
+
+=== 21 | sd-m4 | Asynchronous microservices: queues, delivery guarantees and idempotency
+goal: Use queues and events between services, and make consumers correct under at-least-once delivery, retries and poison messages.
+why: Asynchronous messaging is how large systems absorb spikes and decouple teams. Interviewers probe the details: duplicates, ordering, dead letters and how a write and its event stay consistent.
+prereq: sd-d20-t1
+related: hld-d20, hld-d22, hld-d24
+## objectives
+- Compare a work queue with a publish-subscribe log, and say when each fits.
+- Explain at-most-once, at-least-once and effectively-once delivery, and why consumers must be idempotent.
+- Handle retries, dead-letter queues and poison messages.
+- Explain the dual-write problem and the transactional outbox.
+## explain
+**Why go asynchronous.** The caller hands work to a durable queue and returns: spikes are absorbed by the queue rather than by the slowest service, producers and consumers scale and deploy independently, and a consumer outage delays work instead of failing requests. The cost: no immediate result (the API returns "accepted" and a status to poll or a callback), harder debugging, and eventual consistency.
+
+**Two shapes.** A *work queue* (SQS, RabbitMQ queues): each message is processed by one consumer, then deleted; good for jobs (send this email, resize this image). A *log* (Kafka, Kinesis, Pulsar): messages are appended to partitions and retained; each consumer group tracks its own offset, so many independent consumers can read the same events and a new consumer can replay history; ordering is guaranteed per partition. Use a log when several services react to the same events or you need replay.
+
+**Delivery guarantees.** *At most once*: acknowledge before processing; a crash loses the message. *At least once*: acknowledge after processing; a crash after processing but before the acknowledgement redelivers it, so duplicates happen. Exactly-once delivery over a network is not achievable in general; what systems offer is *effectively once* processing: at-least-once delivery plus idempotent effects (or transactional consume-process-produce inside one system, such as Kafka transactions).
+
+**Idempotent consumers.** Give every message a unique id; the consumer records processed ids (in the same database transaction as its effect) and skips repeats, or makes the effect naturally idempotent (set status = shipped, upsert by key). "Increment a counter" is not idempotent; "set the counter for event 123" is.
+
+**Retries and dead letters.** A failing message is retried with backoff; after N attempts it moves to a dead-letter queue for inspection, so one malformed (poison) message does not block the partition or burn resources forever. Alert on DLQ growth.
+
+**Ordering.** Logs order messages within a partition: partition by the entity whose events must stay ordered (order id, account id). Retrying one message while later ones proceed breaks ordering; if order matters, retry in place or park the whole key.
+
+**The dual-write problem and the outbox.** A service updates its database and publishes an event. If it does both separately, a crash between them loses the event (or publishes an event for a write that rolled back). **Transactional outbox**: write the business change and an outbox row in the same database transaction; a relay (polling or change data capture) publishes outbox rows to the broker and marks them sent. Delivery is at-least-once, so consumers stay idempotent. Day 44 builds on this for multi-service workflows.
+## questions
+- Why can't a consumer get exactly-once delivery just by acknowledging carefully?
+  = There is always a window between performing the effect and recording the acknowledgement. A crash in that window means either redelivery (a duplicate) or loss, depending on the order. Idempotency makes duplicates harmless.
+- Design the idempotency for an "add loyalty points" consumer.
+  = Each event carries a unique id. In one transaction: insert the event id into a processed_events table (unique key) and add the points. A duplicate hits the unique-key violation and the transaction does nothing.
+- A Kafka topic for order events has 12 partitions. Which key would you partition by, and what ordering do you get?
+  = The order id: all events for one order land in one partition and are consumed in order. There is no ordering across different orders, which is usually fine.
+- A service writes an order and then publishes OrderCreated. The broker is down for 10 seconds. What happens without an outbox, and with one?
+  = Without: the order exists but the event is lost (or the write fails needlessly if you couple them), so downstream services never hear about it. With an outbox: the event row commits with the order and the relay publishes it when the broker returns.
+- What is a poison message, and what stops it from blocking a queue?
+  = A message that always fails (bad format, a bug triggered by its content). A maximum retry count with a dead-letter queue moves it aside so other messages proceed.
+## mistakes
+- Publishing an event inside a database transaction that later rolls back.
+  ! Consumers act on an order that does not exist: an email "your order is confirmed" for a failed checkout.
+- Assuming the broker's "exactly once" setting makes your database updates exactly once.
+  ! Kafka's transactions cover Kafka-to-Kafka processing; a consumer that writes to PostgreSQL and crashes before committing its offset will process the message again.
+## refs
+- System Design School: Message queue (fundamentals) | https://systemdesignschool.io/fundamentals/message-queue | System Design School
+- System Design School: Asynchronous jobs (pattern) | https://systemdesignschool.io/patterns/asynchronous-jobs | System Design School
+- microservices.io: Transactional outbox | https://microservices.io/patterns/data/transactional-outbox.html | microservices.io
+## tasks
+- [read 20] System Design School: Message queue | https://systemdesignschool.io/fundamentals/message-queue | System Design School
+- [read 15] System Design School: Asynchronous jobs | https://systemdesignschool.io/patterns/asynchronous-jobs | System Design School
+- [lab 40] Outbox and idempotent consumer
+  With SQLite: an orders service writes orders and outbox rows in one transaction; a relay publishes outbox rows to an in-memory queue at least once (inject duplicates and crashes); a consumer applies "reserve stock" idempotently using a processed-ids table.
+  check: After 1,000 orders with injected crashes and duplicate deliveries, stock reservations equal orders exactly.
+- [quiz 15] Answer "Check yourself" in writing
+
+=== 22 | sd-m4 | Batch processing: from Unix pipes to dataflow engines
 goal: Explain batch processing as pure functions over immutable inputs, and how distributed joins work.
 why: Pipelines, feature generation, model training data and warehouse loads are batch jobs; the join strategies show up in every big-data design.
-prereq: sd-d32-t1
-related: hld-d22
+prereq: sd-d21-t1
+related: hld-d25
 ## objectives
 - Explain the Unix philosophy (immutable inputs, composable steps) and how it maps to MapReduce.
 - Explain distributed filesystems and object stores as batch inputs and outputs.
@@ -45,10 +150,10 @@ related: hld-d22
   check: Largest reducer partition size before and after salting.
 - [quiz 10] Answer "Check yourself" in writing
 
-=== 34 | sd-m5 | Batch outputs, workflows and the lakehouse
+=== 23 | sd-m4 | Batch outputs, workflows and the lakehouse
 goal: Design how batch results reach users, how jobs are orchestrated, and what a lakehouse is.
 why: The serving side of batch work (indexes, features, aggregates) and its orchestration are where most pipeline incidents happen.
-prereq: sd-d33-t1
+prereq: sd-d22-t1
 ## objectives
 - Explain building serving artifacts (indexes, key-value files) in batch and swapping them in atomically.
 - Explain workflow schedulers (Airflow-style DAGs), backfills and idempotent tasks.
@@ -76,11 +181,11 @@ prereq: sd-d33-t1
   check: A DAG with five or more tasks and a written backfill procedure.
 - [quiz 10] Answer "Check yourself" in writing
 
-=== 35 | sd-m5 | Streams I: message brokers and logs
+=== 24 | sd-m4 | Streams I: message brokers and logs
 goal: Contrast traditional message brokers with partitioned logs, and build a tiny log-based broker.
 why: Kafka-style logs are the backbone of event-driven architectures; their semantics (ordering per partition, offsets, retention) decide correctness.
-prereq: sd-d34-t1
-related: hld-d12, hld-d23
+prereq: sd-d23-t1
+related: hld-d20, hld-d24
 ## objectives
 - Compare queue-style brokers (AMQP/JMS, deletes after ack) with log-based brokers (Kafka, retains, offsets).
 - Explain partitions, consumer groups, offsets and ordering guarantees.
@@ -147,12 +252,13 @@ class ConsumerGroup:
   check: A test demonstrating the duplicate and the idempotent handler absorbing it.
 - [read 15] The Log (Kreps): parts one and two | https://engineering.linkedin.com/distributed-systems/log-what-every-software-engineer-should-know-about-real-time-datas-unifying | Jay Kreps
   req: no
+- [read 15] System Design School: Message queue | https://systemdesignschool.io/fundamentals/message-queue | System Design School
 
-=== 36 | sd-m5 | Streams II: CDC, event time, windows, joins and exactly-once
+=== 25 | sd-m4 | Streams II: CDC, event time, windows, joins and exactly-once
 goal: Keep derived systems in sync with change data capture, and reason about time and correctness in stream processing.
 why: CDC, windowing and exactly-once claims appear in every real-time design; most bugs come from confusing event time with processing time.
-prereq: sd-d35-t1
-related: hld-d22
+prereq: sd-d24-t1
+related: hld-d25
 ## objectives
 - Explain change data capture and why it beats dual writes.
 - Distinguish event time from processing time; explain windows (tumbling, hopping, sliding, session) and watermarks.
@@ -196,10 +302,10 @@ related: hld-d22
   check: Event-time counts match the truth except for the late events you counted.
 - [quiz 10] Answer "Check yourself" in writing
 
-=== 37 | sd-m5 | A philosophy of streaming systems: unbundling the database
+=== 26 | sd-m4 | A philosophy of streaming systems: unbundling the database
 goal: See a whole organization's data systems as derived data flowing from logs, and reason about end-to-end correctness.
 why: This is the book's synthesis, and the frame senior engineers use to judge architectures.
-prereq: sd-d36-t1
+prereq: sd-d25-t1
 ## objectives
 - Explain "unbundling the database": indexes, caches and views as derived data maintained from logs.
 - Explain the end-to-end argument for idempotence and integrity.
@@ -233,123 +339,3 @@ prereq: sd-d36-t1
   Take a system with a database, cache, search index and warehouse that uses dual writes. Redraw it with one system of record and a change log, and write how each derived system is rebuilt from scratch.
   check: Every derived store has a named source log and a rebuild procedure.
 - [quiz 10] Answer "Check yourself" in writing
-
-=== 38 | sd-m5 | Doing the right thing: privacy, regulation and deletion
-goal: Treat privacy, consent and deletion as design requirements, and know the techniques for deleting data in log-based systems.
-why: Regulations (GDPR, CCPA) apply to most products, and "how do you delete a user's data from immutable logs and backups?" is a real design question.
-prereq: sd-d37-t1
-related: hld-d21
-## objectives
-- Discuss predictive analytics harms: bias, feedback loops, accountability.
-- Explain data minimization and purpose limitation.
-- Design deletion in systems with immutable logs and backups (crypto-shredding, compaction, retention).
-## explain
-**Data is about people.** Predictive systems decide loans, jobs and insurance. They can encode historical bias ("machine learning is like money laundering for bias"), create feedback loops (a person denied credit has a worse credit history), and make decisions no one can explain or appeal. Engineers share responsibility for those effects.
-
-**Surveillance and consent.** Many products collect far more than they need. Users rarely understand or meaningfully consent to what is collected. Principles that also appear in law: collect only what you need for a stated purpose (*data minimization*, *purpose limitation*), keep it only as long as needed, and be transparent.
-
-**Regulation.** The EU's GDPR gives rights of access, correction and erasure, and requires a legal basis for processing; California's CCPA/CPRA and other laws are similar in spirit. As an engineer, the practical consequences: know where personal data lives (lineage), be able to export and delete it across all derived systems, and record purposes and retention.
-
-**Deletion in immutable systems.** Logs, event stores and backups are designed never to change. Techniques: *crypto-shredding* (encrypt each user's data with a per-user key; delete the key to make all copies unreadable, including in backups); *log compaction* by key with tombstones (Kafka compacted topics remove older values); short retention for raw data; keeping personal data out of event payloads by referencing an id in a deletable store.
-## questions
-- A user asks to be deleted. Their data is in Postgres, a Kafka topic retained for 30 days, a search index, the warehouse, and nightly backups kept 90 days. Outline a plan.
-  = Delete in the system of record and emit a deletion event via CDC so search, warehouse and caches delete their copies; rely on 30-day retention or compaction for the topic; for backups, either crypto-shred (per-user keys) or document that restores re-apply deletions before use and that backups expire in 90 days; record completion.
-- What is crypto-shredding and its main operational risk?
-  = Encrypting each subject's data with their own key and deleting the key to erase all copies. Risk: key management becomes critical; losing the key store loses everyone's data, and keys must not leak into logs.
-- Why is data minimization also a security measure?
-  = Data you never collected cannot be breached, leaked or subpoenaed.
-## refs
-- DDIA 2e, Chapter 14: Doing the Right Thing | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch14.html | O'Reilly
-- Regulation (EU) 2016/679 (GDPR), official text | https://eur-lex.europa.eu/eli/reg/2016/679/oj | EUR-Lex
-## tasks
-- [read 40] DDIA 2e, Chapter 14 (whole chapter) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch14.html | DDIA 2e
-- [exercise 25] A deletion design
-  For the event-sourced cart from Day 7, add per-user encryption keys, implement "forget user" by key deletion, and show replay still works for other users while the forgotten user's events are unreadable.
-  check: A test that replays the store after one user is forgotten.
-- [quiz 10] Answer "Check yourself" in writing
-
-=== 39 | sd-m5 | Synthesis: choosing data systems
-goal: Use the whole track to choose and justify data systems for realistic requirements.
-why: The final skill is turning requirements into choices with stated trade-offs, which is exactly what design interviews and design reviews ask.
-prereq: sd-d38-t1
-related: hld-d01, hld-d39
-## objectives
-- Compare common systems along the track's axes: data model, storage engine, replication, sharding, transactions, consistency.
-- Choose stores for five scenarios and defend each choice against an alternative.
-## explain
-Use this comparison grid; verify specifics in each system's current documentation, because defaults and features change:
-
-| System | Model | Engine | Replication | Sharding | Transactions / consistency |
-|---|---|---|---|---|---|
-| PostgreSQL | relational (+JSON) | B-tree heap + WAL | single-leader, sync or async | none built in (extensions, or Citus) | serializable (SSI) available; read committed default |
-| Cassandra | wide-column | LSM | leaderless, tunable quorums | consistent hashing with vnodes | lightweight transactions (Paxos) per partition; otherwise eventual |
-| DynamoDB | key-value/document | managed | multi-AZ; global tables multi-region | hash partitions, adaptive | transactions within a region; strongly consistent reads optional |
-| Spanner / CockroachDB | relational | LSM-based (Cockroach) / proprietary | consensus per range | range splitting | serializable, strongly consistent; clocks with bounded uncertainty |
-| Kafka | log | append-only segments | leader per partition, ISR | partitions by key | transactions for atomic produce + offsets |
-| Redis | in-memory structures | in-memory + optional persistence | async replicas | cluster hash slots | single-threaded atomic commands; MULTI without rollback |
-| Elasticsearch | documents + inverted index | Lucene segments (log-structured) | primary-replica | fixed shards per index | near-real-time, no multi-document transactions |
-
-**How to choose.** Start from access patterns and invariants: what must never be wrong (integrity), what may be stale and for how long, read/write ratio and volume, query shapes (point, range, search, aggregation), and operational capacity. Choose the system of record first; then derived systems fed by change logs.
-## questions
-- A ledger for a payments startup: system of record?
-  = A relational database with serializable transactions (PostgreSQL), double-entry tables with constraints, idempotency keys; derived analytics in a warehouse via CDC.
-- 2M writes/s of IoT sensor readings, queried by sensor and time range, losing a few readings is acceptable.
-  = A wide-column/LSM store (Cassandra or a time-series database) with partition key (sensor_id, day) and clustering by timestamp; tunable consistency such as w = 1 or quorum depending on value; TTL for retention.
-- Product search with typo tolerance and facets over a catalogue whose system of record is PostgreSQL.
-  = Elasticsearch (or OpenSearch) as a derived index fed by CDC from PostgreSQL; accept near-real-time lag; rebuild by reindexing.
-- A global user-profile service needing strong consistency for username uniqueness across regions.
-  = A consensus-based distributed SQL database (Spanner or CockroachDB) or a single-region leader for the uniqueness table with global read replicas, accepting cross-region write latency.
-## refs
-- DDIA 2e (whole book) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ | O'Reilly
-## tasks
-- [exercise 45] Five scenarios, five decisions
-  For each of the four questions above plus one from your own work, write: requirements and invariants; system of record; derived systems; consistency choice; the strongest alternative and why you rejected it.
-  check: Five one-paragraph decisions, each naming an alternative and the reason.
-- [quiz 15] Answer "Check yourself" before reading the model answers
-- [review 15] Skim your notes from Days 1–38 and move anything still shaky to Revision
-
-=== 40 | sd-m5 | Final assessment: the whole track
-goal: Measure what you can do without notes across all five modules.
-why: A closed-book result tells you what is solid before you rely on it in the HLD track and interviews.
-prereq: sd-d39-t1
-## objectives
-- Pass the final assessment closed-book.
-- Write a one-page critique of a flawed architecture using the track's vocabulary.
-## explain
-**Part 1: questions.** Answer the twelve questions in "Check yourself" closed-book, then self-mark.
-
-**Part 2: critique.** Read this architecture and write a one-page critique: *An online marketplace stores orders in MongoDB with asynchronous replication across two regions and writes in both regions. Inventory counts are decremented by the application with read-modify-write. After saving an order, the service also writes it to Elasticsearch and publishes an event to RabbitMQ for shipping; consumers acknowledge before processing. Each service uses `time.time()` for timeouts and for last-write-wins conflict resolution. Payments are retried on timeout.* Name every problem you can find, the anomaly or failure it causes, and the fix. A strong answer finds at least eight.
-## questions
-- Explain how an LSM-tree serves a read for a key that does not exist.
-  = Check the memtable; for each SSTable from newest to oldest, consult its Bloom filter; almost all say "definitely not here" and are skipped; any "maybe" is checked via the sparse index and a block read.
-- What is the difference between backward and forward compatibility?
-  = Backward: new code reads old data. Forward: old code reads new data.
-- Give the read-your-writes anomaly and one fix.
-  = A user's own write is missing from a subsequent read served by a lagging replica. Read the user's own data from the leader, or track the write position and read from a caught-up replica.
-- When do quorums w + r > n still return stale data?
-  = Concurrent read and write, partially failed writes, sloppy quorums, restored stale replicas, clock-based conflict resolution.
-- Why is `hash mod N` bad for growing clusters, and what fixes it?
-  = Nearly all keys move when N changes. Consistent hashing with virtual nodes, rendezvous hashing, or many fixed shards assigned to nodes.
-- What anomaly does snapshot isolation not prevent?
-  = Write skew (and phantoms causing it).
-- What problem do fencing tokens solve?
-  = A former lock or lease holder that was paused acting after its lease expired; the storage rejects its stale token.
-- Define linearizability in one sentence.
-  = Every operation appears to take effect atomically at a single point between its start and end, consistent with real-time order, as if there were one copy.
-- Why does Raft need a majority?
-  = Any two majorities overlap, preventing two leaders in one term and guaranteeing committed entries survive into any future leader's log.
-- Why use change data capture instead of dual writes?
-  = Dual writes can fail partially or interleave differently across systems; CDC applies committed changes in one order to every derived system.
-- Event time vs processing time: which should a dashboard of hourly signups use, and why?
-  = Event time, so delayed or replayed events count in the hour they happened rather than when processed.
-- What is crypto-shredding?
-  = Encrypting each person's data with a per-person key and deleting the key to make every copy, including backups and logs, unreadable.
-## refs
-- DDIA 2e (whole book) | https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ | O'Reilly
-## tasks
-- [checkpoint 40] Final assessment part 1, closed-book
-  Answer all twelve questions before opening any model answer; self-mark strictly.
-- [exercise 40] Final assessment part 2: the architecture critique
-  Write the one-page critique described in "Explanation". Then compare: the issues include multi-leader conflicts on orders, lost updates on inventory, dual writes to Elasticsearch, acknowledge-before-process message loss, wall-clock timeouts, clock-based LWW, non-idempotent payment retries, and no idempotency keys end to end.
-  check: At least eight distinct issues, each with its failure and fix.
-- [review 10] Write the three topics you will revise first, as a note on this page

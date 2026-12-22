@@ -1,10 +1,10 @@
-@module hld-m4 | Module 4: Low-level design foundations | Object modelling, SOLID, design patterns, concurrency and the machine-coding workflow, in Python.
-@gate You can turn a one-paragraph spec into classes and interfaces with tests in 60 minutes, and you can name the pattern you used and the alternative you rejected.
+@module hld-m3 | Module 3: Low-level design foundations | Object modelling, SOLID with counterexamples, design patterns, concurrency and the machine-coding routine.
+@gate Checkpoint 2: a working, tested low-level design in 90 minutes.
 
-=== 25 | hld-m4 | Object modelling: from requirements to classes
+=== 13 | hld-m3 | Object modelling: from requirements to classes
 goal: Turn a written spec into entities, responsibilities, relationships and interfaces.
 why: Low-level design rounds grade modelling first; good classes make the rest easy, bad ones make every feature painful.
-prereq: hld-d24-t1
+prereq: hld-d12-t1
 ## objectives
 - Extract nouns (candidate classes) and verbs (candidate methods) from a spec, then prune.
 - Assign responsibilities so each class has one reason to change.
@@ -18,7 +18,7 @@ prereq: hld-d24-t1
 5. Add services for workflows spanning several entities (`LoanService.checkout(member, copy)`), and repositories for storage (`LoanRepository` with an in-memory implementation for tests).
 6. Draw a class diagram (boxes with key fields and methods, arrows for relationships) and a sequence diagram for the main use case.
 
-**Composition over inheritance.** Inherit only for a true "is-a" that respects substitution (Liskov, Day 26). Use composition to vary behaviour: a `Vehicle` has a `ParkingSpotType` rather than subclassing for every size.
+**Composition over inheritance.** Inherit only for a true "is-a" that respects substitution (Liskov, Day 14). Use composition to vary behaviour: a `Vehicle` has a `ParkingSpotType` rather than subclassing for every size.
 
 **Python specifics.** `@dataclass` for entities and value objects (`frozen=True` for values), `abc.ABC` or `typing.Protocol` for interfaces, `enum.Enum` for states.
 ## code
@@ -72,11 +72,13 @@ class Loan:
   check: A class diagram and a sequence diagram for "return a late book".
 - [code 30] Implement the core with an in-memory repository and five tests
 - [quiz 10] Answer "Check yourself" in writing
+- [design 35] Model an Amazon Locker system: classes, enums, relationships and the pickup-code flow
+  check: A class diagram (text is fine) and the sequence of calls for deliver, notify and pick up.
 
-=== 26 | hld-m4 | SOLID, with counterexamples
+=== 14 | hld-m3 | SOLID, with counterexamples
 goal: Apply each SOLID principle and recognize its violation in code.
 why: Interviewers use SOLID vocabulary to probe design judgement; knowing the counterexamples is what shows understanding.
-prereq: hld-d25-t1
+prereq: hld-d13-t1
 ## objectives
 - State each principle in one sentence and show a violation and a fix in Python.
 - Know when applying a principle is overkill.
@@ -122,11 +124,13 @@ class Checkout:                      # depends on the abstraction, open to new d
   Write (or take) a 100-line `OrderProcessor` that validates, prices with discounts, charges cards or wallets, saves to a database and emails a receipt in one class. Refactor it to respect SRP, OCP and DIP, with tests using fakes.
   check: Adding a new payment method requires a new class and one registration line only.
 - [quiz 15] Answer "Check yourself" in writing
+- [exercise 30] Refactor exercise: write a 60-line NotificationService that violates single responsibility and open-closed on purpose, then refactor it
+  check: Adding a new channel (push) needs no edit to existing classes.
 
-=== 27 | hld-m4 | Creational patterns: factory, builder, singleton (and DI)
+=== 15 | hld-m3 | Creational patterns: factory, builder, singleton (and DI)
 goal: Use factories and builders where object creation varies, and prefer dependency injection to singletons.
 why: Creation logic leaks everywhere if not contained; singletons are a common interview trap.
-prereq: hld-d26-t1
+prereq: hld-d14-t1
 ## objectives
 - Implement factory method / simple factory with a registry.
 - Implement a builder for objects with many optional parts and validation.
@@ -182,11 +186,14 @@ class QueryBuilder:
 - [code 35] Notifier factory and a validated order builder, with tests
 - [read 15] Refactoring Guru: Factory Method and Builder pages | https://refactoring.guru/design-patterns/creational-patterns | Refactoring Guru
 - [quiz 10] Answer "Check yourself" in writing
+- [code 30] A rate-limiter factory with dependency injection
+  Choose token bucket or sliding window from configuration; inject the clock so tests control time.
+  check: Tests that advance a fake clock and pass for both algorithms.
 
-=== 28 | hld-m4 | Behavioural and structural patterns
+=== 16 | hld-m3 | Behavioural and structural patterns
 goal: Recognize and apply strategy, observer, state, command, decorator, adapter and chain of responsibility.
 why: Machine-coding problems are mostly these patterns in disguise; naming them speeds design and communication.
-prereq: hld-d27-t1
+prereq: hld-d15-t1
 ## objectives
 - For each pattern, state the problem it solves and implement a minimal example.
 - Pick the right pattern for a described situation.
@@ -234,12 +241,15 @@ class Machine:
 ## tasks
 - [code 40] Implement a traffic light with State, a text editor with Command undo, and a retrying client with Decorator, each with tests
 - [quiz 15] Pattern-matching drill: answer "Check yourself", then classify five situations of your own
+- [code 35] Observer and strategy: a stock-price alert system
+  Subscribers register alert rules (threshold, percentage move, moving-average cross) as strategies; the price feed notifies observers.
+  check: Adding a new rule type touches one new class only.
 
-=== 29 | hld-m4 | Concurrency for low-level design
+=== 17 | hld-m3 | Concurrency for low-level design
 goal: Make shared objects thread-safe and reason about races, deadlocks and atomicity in Python.
 why: LLD rounds often add "now make it thread-safe" (rate limiters, booking, caches); the HLD track's contention problems reappear in one process.
-prereq: hld-d28-t1
-related: hld-d06, hld-d20
+prereq: hld-d16-t1
+related: hld-d09, hld-d36
 ## objectives
 - Identify critical sections and protect invariants with locks.
 - Use `threading.Lock`, `RLock`, `Condition` and thread-safe queues; know what the GIL does and does not guarantee.
@@ -295,18 +305,21 @@ def transfer(a, b, amount):
   3. Write the deadlocking transfer, observe it hang (with a timeout), then fix with lock ordering.
   check: Stress tests pass 20 times in a row; the deadlock is shown and fixed.
 - [quiz 15] Answer "Check yourself" in writing
+- [code 40] A thread-safe bounded blocking queue with tests
+  put blocks when full and take blocks when empty (threading.Condition); test with 4 producers and 4 consumers moving 100,000 items.
+  check: Every item consumed exactly once, no deadlock, and a timeout option on both operations.
 
-=== 30 | hld-m4 | The machine-coding workflow
+=== 18 | hld-m3 | The machine-coding workflow
 goal: Learn a step-by-step routine for a 60–90 minute machine-coding round.
 why: Machine-coding rounds reward working, extensible, tested code under time pressure; a routine prevents both over-design and spaghetti.
-prereq: hld-d29-t1
+prereq: hld-d17-t1
 ## objectives
 - Follow a time-boxed routine: clarify, model, interfaces, core flow, tests, extensions.
 - Keep code runnable at every stage.
 ## explain
 **Routine (90 minutes).**
 1. *Clarify (5 min)*: list features in scope, inputs/outputs (CLI commands or method calls), constraints, and what "done" means. Write them as comments at the top.
-2. *Model (10 min)*: entities, enums, interfaces (Day 25). Sketch on paper.
+2. *Model (10 min)*: entities, enums, interfaces (Day 13). Sketch on paper.
 3. *Skeleton (10 min)*: dataclasses, interfaces, an in-memory repository, a service class with method stubs; a `main()` or test that runs.
 4. *Core flow (30 min)*: implement the main use case end to end; run it often.
 5. *Tests (15 min)*: happy path, edge cases, one concurrency test if relevant.
@@ -325,11 +338,13 @@ prereq: hld-d29-t1
   Spec: rooms with capacities; book a room for a time range with attendees; reject overlaps; find free rooms for a range and size; cancel bookings; list a user's bookings. Follow the routine with timers.
   check: Running code with tests for overlap, capacity and cancellation, finished within 90 minutes, plus a five-line README of design choices.
 - [review 10] Write what took longer than planned and why, as a note
+- [code 45] Timed run of the routine: an LRU cache with TTL in 45 minutes
+  check: The cache passes eviction, expiry and update tests written before the code.
 
-=== 31 | hld-m4 | Checkpoint 3: LLD
+=== 19 | hld-m3 | Checkpoint 2: LLD
 goal: Test LLD knowledge closed-book and complete a short timed kata.
 why: Confirms the foundations before the machine-coding module.
-prereq: hld-d30-t1
+prereq: hld-d18-t1
 ## questions
 - State the five SOLID principles in one line each.
   = SRP: one reason to change. OCP: extend without modifying. LSP: subclasses honour the base contract. ISP: small, client-specific interfaces. DIP: depend on abstractions, inject concretions.
@@ -348,3 +363,5 @@ prereq: hld-d30-t1
 - [code 45] Timed kata: an LRU-backed in-memory cache with TTL and hit/miss statistics, thread-safe, with tests
   Note: the LRU mechanics are DSA material (DSA Day 26 and your write-up of LeetCode 146); here the focus is the class design, TTL and thread safety.
   check: Tests for eviction order, TTL expiry, stats and a concurrent stress test.
+- [design 40] Second LLD prompt: hotel booking (rooms, reservations, payments, cancellations) in 40 minutes
+  check: Entities, interfaces and the reservation state machine, with one concurrency issue named and handled.

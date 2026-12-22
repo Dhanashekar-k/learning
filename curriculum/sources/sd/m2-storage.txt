@@ -44,12 +44,13 @@ related: hld-d04
   3. For each of five queries (show a profile; find everyone who worked at company X; endorse a skill; list mutual connections; rename a company) say which model makes it easy.
   check: Both schemas written and each query assigned with a reason.
 - [quiz 10] Answer "Check yourself" in writing
+- [read 20] System Design School: Technology choices | https://systemdesignschool.io/technologies/technology-choices | System Design School
 
 === 7 | sd-m2 | Graph models, query languages and event sourcing
 goal: Recognize when relationships are the data, and when the history of changes is the data.
 why: Graph and event-sourced designs come up in recommendation, fraud, social and audit-heavy systems, including the GraphRAG work you have done.
 prereq: sd-d06-t1
-related: hld-d21
+related: hld-d37
 ## objectives
 - Describe property graphs and triple stores and the kind of query they make easy (variable-length traversal).
 - Contrast declarative and imperative query languages.
@@ -59,7 +60,7 @@ related: hld-d21
 
 **Declarative vs imperative.** Declarative languages (SQL, Cypher, SPARQL, Datalog) say what result you want; the engine chooses the algorithm, can parallelize, and can change its internals without breaking you. Imperative code fixes the algorithm. This is why query optimizers matter and why the same SQL gets faster across database versions.
 
-**Event sourcing.** Instead of storing current state and overwriting it, store the immutable sequence of events that happened (`ItemAdded`, `ItemRemoved`, `OrderPlaced`) and derive current state by replaying them. Benefits: full audit history, easy to build new views later by replaying, natural fit with streams (Module 5). Costs: events must be designed carefully because they are permanent; replay can be slow (so snapshots); deleting personal data needs special handling (Day 38).
+**Event sourcing.** Instead of storing current state and overwriting it, store the immutable sequence of events that happened (`ItemAdded`, `ItemRemoved`, `OrderPlaced`) and derive current state by replaying them. Benefits: full audit history, easy to build new views later by replaying, natural fit with streams (Module 5). Costs: events must be designed carefully because they are permanent; replay can be slow (so snapshots); deleting personal data needs special handling (Day 48).
 
 **CQRS** (command query responsibility segregation) separates the write model (accepts commands, appends events) from one or more read models (materialized views optimized for queries). It pairs naturally with event sourcing and makes the read side "derived data".
 ## questions
@@ -92,7 +93,7 @@ related: hld-d21
 goal: Build a log-structured key-value store and understand why it makes writes cheap.
 why: LSM-trees power Cassandra, RocksDB, LevelDB, Bigtable and many more. You will reason about their behaviour in every write-heavy design.
 prereq: sd-d07-t1
-related: hld-d07
+related: hld-d39
 ## objectives
 - Explain an append-only log with an in-memory hash index (Bitcask) and its limits.
 - Explain SSTables, the memtable, flushing, merging (compaction) and tombstones.
@@ -235,7 +236,7 @@ prereq: sd-d09-t1
 ## explain
 **Secondary indexes** map a non-key column to the rows that contain each value (values need not be unique, so either a list of row ids or a unique key made by appending the row id). A **clustered** index stores the row itself in the index order (InnoDB's primary key); a **heap file** stores rows separately and indexes point to them. A **covering** index includes extra columns so some queries are answered from the index alone. Every index speeds reads and slows writes, and costs space.
 
-**Multi-column indexes.** An index on `(last_name, first_name)` is sorted by last name, then first name, so it serves queries on `last_name` alone or both, but not on `first_name` alone (the leftmost-prefix rule). Multidimensional queries (latitude and longitude ranges) need different structures: R-trees, or space-filling curves such as geohash (used in the HLD track on Day 18).
+**Multi-column indexes.** An index on `(last_name, first_name)` is sorted by last name, then first name, so it serves queries on `last_name` alone or both, but not on `first_name` alone (the leftmost-prefix rule). Multidimensional queries (latitude and longitude ranges) need different structures: R-trees, or space-filling curves such as geohash (used in the HLD track on Day 41).
 
 **Column storage.** An analytics query reads a few columns of billions of rows. Row storage would read every column of every row. Column storage keeps each column's values together in its own file, in the same row order, so a query reads only the columns it needs. Columns compress very well: a column with few distinct values becomes a bitmap per value, then run-length encoded. Queries on compressed bitmaps can use bitwise AND/OR directly.
 
@@ -319,7 +320,7 @@ related: hld-d04
 goal: Explain the four ways data flows between processes and the compatibility and failure questions each raises.
 why: Every arrow in an architecture diagram is one of these; each has different guarantees about delivery, ordering and evolution.
 prereq: sd-d11-t1
-related: hld-d04, hld-d12
+related: hld-d04, hld-d20
 ## objectives
 - Compare dataflow through databases, services (REST/RPC), durable workflows and asynchronous messages.
 - Explain why RPC is not like a local function call.
@@ -356,6 +357,7 @@ related: hld-d04, hld-d12
   For an architecture you know (or the GraphRAG pipeline), label each arrow as database, service call, workflow step or message; for each, write what happens on a timeout or crash and whether the receiver is idempotent.
   check: Every arrow has a failure behaviour written down; at least one non-idempotent receiver is identified with a fix.
 - [quiz 15] Answer "Check yourself" in writing
+- [read 15] System Design School: Asynchronous jobs | https://systemdesignschool.io/patterns/asynchronous-jobs | System Design School
 
 === 13 | sd-m2 | Checkpoint 2 and storage-engine lab
 goal: Consolidate Module 2 with a closed-book checkpoint and a finished, tested storage engine.

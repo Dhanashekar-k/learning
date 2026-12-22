@@ -1,0 +1,220 @@
+@module hld-m7 | Module 7: Geospatial, search and crawling | Proximity search, ride-hailing, Google Maps, post search and a web crawler.
+@gate You can choose a geospatial index, design an inverted index with sharding, and explain a crawler's politeness and deduplication.
+
+=== 41 | hld-m7 | Design a proximity service (nearby places)
+goal: Index locations for fast "within radius" and "nearest k" queries.
+why: Geo indexing underpins maps, delivery and ride apps; the index choice is the whole design.
+prereq: hld-d34-t1
+related: sd-d10, sd-d36
+## objectives
+- Compare geohash, quadtrees and hexagonal grids (H3) for spatial indexing.
+- Answer radius queries using neighbouring cells.
+- Separate the read-heavy search path from business updates.
+## explain
+**Requirements.** Find businesses within a radius (0.5–20 km) of a location, sorted by distance or rating; 200M businesses; 5k search QPS; business data changes rarely (minutes of staleness fine).
+
+**Geohash.** Interleave latitude and longitude bits and encode in base32; nearby points share prefixes, and each extra character shrinks the cell. Store businesses in a table indexed by geohash; a radius query picks a precision whose cell is about the radius, queries the cell plus its 8 neighbours (points near a cell boundary have nearby points in adjacent cells with different prefixes), then filters by exact distance.
+
+**Quadtree.** Recursively split space into four until each leaf holds at most N businesses: dense cities get fine cells, empty areas coarse ones. Built in memory on each search server from the database (a few GB), rebuilt or updated periodically.
+
+**H3** (Uber): a hierarchy of hexagonal cells; all neighbours are equidistant, which simplifies radius rings and smoothing.
+
+**Architecture.** A location-search service with replicated in-memory indexes (read-heavy, rarely changing) and a business service backed by a database; changes propagate to the indexes asynchronously (CDC or periodic rebuild). Cache popular areas.
+## math
+Haversine distance between \((\phi_1,\lambda_1)\) and \((\phi_2,\lambda_2)\) on a sphere of radius \(R\):
+$$d = 2R \arcsin\sqrt{\sin^2\frac{\Delta\phi}{2} + \cos\phi_1\cos\phi_2\sin^2\frac{\Delta\lambda}{2}}.$$
+A geohash of length 6 is a cell of about 1.2 km × 0.6 km; length 5 about 4.9 km × 4.9 km.
+## questions
+- Why query the 8 neighbouring geohash cells?
+  = A point near the edge of its cell can have close neighbours in adjacent cells whose geohash prefixes differ entirely; checking only one cell misses them.
+- When is a quadtree better than fixed geohash precision?
+  = When density varies a lot (city vs countryside): it adapts cell sizes so each leaf has a bounded number of items, keeping query cost even.
+- Why can the search index be separate from the business database?
+  = Search is read-heavy and tolerates minutes of staleness; an in-memory, replicated index serves fast queries while the database remains the system of record.
+## refs
+- H3: Uber's hexagonal hierarchical spatial index | https://www.uber.com/blog/h3/ | Uber Engineering
+- Geohash | https://en.wikipedia.org/wiki/Geohash | Wikipedia
+## tasks
+- [design 30] Design it yourself first (timed)
+- [code 25] Geohash radius search
+  Implement geohash encoding and neighbour computation (or use the `pygeohash` package for encoding only), index 1M random points, and answer radius queries by cell + neighbours + haversine filter; compare with brute force.
+  check: Identical results to brute force on 100 random queries.
+- [quiz 10] Answer "Check yourself" in writing
+- [read 30] Compare with System Design School: Yelp (solution); list three differences and decide which you would keep | https://systemdesignschool.io/problems/yelp/solution | System Design School
+- [design 25] Sketch: Tinder in 25 minutes (requirements, estimates, diagram, one deep dive), then read the System Design School solution | https://systemdesignschool.io/problems/tinder/solution | System Design School
+
+=== 42 | hld-m7 | Design a ride-hailing service
+goal: Track millions of moving drivers and match riders to drivers reliably.
+why: Moves from static geo search (Day 41) to high-rate location updates, matching and a trip state machine.
+prereq: hld-d41-t1
+related: sd-d34, sd-d42
+## objectives
+- Ingest high-frequency driver locations into an in-memory geo index.
+- Design matching with offer, accept and timeout, avoiding double assignment.
+- Model the trip lifecycle as a state machine with durable transitions.
+## explain
+**Requirements.** Riders request trips; nearby available drivers get offers; a trip is assigned to exactly one driver; live location during the trip; 1M active drivers sending GPS every 4 s; match within seconds.
+
+**Location ingestion.** \(10^6 / 4 = 250\text{k}\) updates/s. Drivers send updates to a location service that keeps the latest position per driver in memory, indexed by geo cell (H3 or geohash), sharded by city/region. Positions are ephemeral (overwritten constantly); a history stream goes to storage for analytics and billing.
+
+**Matching.** On request: find available drivers in nearby cells, rank by ETA (not straight-line distance), send an offer to the best one with a timeout (10–15 s); on decline or timeout, try the next. Exactly-one assignment: assign with a conditional write on the driver's state (`available → offered(trip)`) and the trip's state, so two concurrent matchers cannot claim the same driver (compare-and-set, SD Day 42).
+
+**Trip state machine.** requested → matching → driver_assigned → arrived → in_progress → completed (or cancelled at defined points). Store transitions durably with timestamps; every transition is an idempotent, conditional update; side effects (charge on completion) are triggered by events from these transitions.
+
+**Regions.** Shard everything by city: matching is local, so each region can run independently and failures stay contained.
+## questions
+- Why keep driver locations in memory rather than in a database?
+  = They change every few seconds and only the latest matters; in-memory indexes absorb 250k updates/s cheaply. History goes to a log for later use.
+- How do you prevent two riders being matched to the same driver?
+  = Claim the driver with an atomic conditional update (available → offered for trip T); only one succeeds, the other matcher moves on.
+- Why rank by ETA rather than distance?
+  = Road networks, one-way streets and traffic make straight-line distance a poor predictor of pickup time.
+## refs
+- H3: Uber's hexagonal hierarchical spatial index | https://www.uber.com/blog/h3/ | Uber Engineering
+## tasks
+- [design 35] Design it yourself first (timed)
+- [code 20] Driver claim race
+  Simulate 1,000 concurrent match attempts over 100 drivers with a conditional claim; assert no driver is assigned twice.
+  check: Zero double assignments.
+- [quiz 10] Answer "Check yourself" in writing
+- [read 30] Compare with System Design School: Uber (solution); list three differences and decide which you would keep | https://systemdesignschool.io/problems/uber/solution | System Design School
+- [design 25] Sketch: Local delivery (Gopuff) in 25 minutes (requirements, estimates, diagram, one deep dive), then read the System Design School solution | https://systemdesignschool.io/problems/local-delivery/solution | System Design School
+
+=== 43 | hld-m7 | Design Google Maps (routing and ETA)
+goal: Serve map tiles to millions of users and compute fast routes with live-traffic ETAs on a road graph of hundreds of millions of edges.
+why: It joins geospatial indexing, precomputation, caching and graph algorithms you practised in DSA, at planetary scale.
+prereq: hld-d41-t1, hld-d42-t1
+related: dsa-d25, dsa-d39, sd-d35
+## objectives
+- Serve map tiles with pre-rendering, CDNs and zoom levels.
+- Explain why plain Dijkstra is too slow on a continental graph and how precomputation (contraction hierarchies, partitioning) fixes it.
+- Compute ETAs with live traffic and historical speeds.
+- Handle location search (geocoding) and map data updates.
+## explain
+**Requirements.** Show the map at any zoom; search for places and addresses; route between two points by car, walking or transit in well under a second; ETAs that reflect current traffic; reroute when the user deviates; hundreds of millions of daily users.
+
+**Tiles.** The world is cut into square tiles per zoom level (zoom z has \(4^z\) tiles). Vector or raster tiles are pre-rendered from map data and stored in object storage; served through a CDN with long cache lifetimes, since most users view the same popular areas. The client requests only the tiles in its viewport and caches them.
+
+**The road graph.** Intersections are nodes, road segments are directed edges with lengths, speed limits and turn restrictions; a continental graph has hundreds of millions of edges. Dijkstra from a source explores nodes in increasing distance: a cross-country query touches tens of millions of nodes, far too slow for interactive use.
+
+**Precomputation.** *Contraction hierarchies*: order nodes by importance, then "contract" unimportant nodes by adding shortcut edges that preserve shortest distances; queries run a bidirectional search that only moves upward in importance, touching thousands of nodes instead of millions (milliseconds). *Partition-based approaches* (customizable route planning) split the graph into cells and precompute distances across cell boundaries; when traffic changes edge weights, only the affected cells' "customization" is recomputed, which suits live traffic. A* with a good heuristic helps on small graphs.
+
+**ETA and traffic.** Edge travel time = historical speed for that segment, time of day and day of week, blended with live speed estimates aggregated from anonymized phone locations (a streaming pipeline maps GPS points to segments and computes current speeds). ETA = sum of predicted segment times along the route, often corrected by a learned model.
+
+**Geocoding and search.** Addresses and place names are indexed for text search (an inverted index with prefix matching) and spatial ranking (prefer results near the user's viewport), using geohash or S2 cells for the spatial part.
+
+**Updates.** Map edits (new roads, closures) flow through a data pipeline that rebuilds affected tiles and graph partitions; closures and incidents apply as live weight changes.
+## math
+Zoom 18 has \(4^{18} \approx 6.9\times 10^{10}\) tiles worldwide, but most are ocean or empty and are never requested; render lazily and cache. Query budget: if a Dijkstra search settles 10 million nodes at about 1 µs each, it takes 10 s; contraction hierarchies settle a few thousand nodes: a few milliseconds.
+## questions
+- Why can't you pre-compute routes for all pairs of intersections?
+  = With hundreds of millions of nodes, all pairs is of order \(10^{17}\) routes: impossible to store or compute. Precomputation must be structural (shortcuts, cell boundary distances) so any query combines a small amount of stored data.
+- Live traffic slows a highway segment. Why do contraction hierarchies struggle, and what handles it better?
+  = Shortcuts encode distances computed with old weights; changing a weight can invalidate many shortcuts, requiring a costly rebuild. Partition-based customizable route planning recomputes only the cells containing changed edges, in seconds.
+- How would you serve the same tile to a million users cheaply?
+  = Pre-render it, store it in object storage, and serve via a CDN with a long TTL and versioned URLs; clients cache tiles locally too.
+- Where do live speeds come from, and what is the main privacy measure?
+  = Aggregated GPS traces from users' phones matched to road segments. Anonymize and aggregate (drop identifiers, trim the start and end of trips, only publish segment speeds with enough contributors).
+## mistakes
+- Treating the road network as undirected.
+  ! One-way streets and turn restrictions are ignored; routes send drivers the wrong way down one-way roads.
+- Computing ETAs from speed limits only.
+  ! Rush-hour ETAs are wildly optimistic, and users stop trusting the product.
+## refs
+- System Design School: Google Maps (solution) | https://systemdesignschool.io/problems/google-map/solution | System Design School
+- Wikipedia: Contraction hierarchies | https://en.wikipedia.org/wiki/Contraction_hierarchies | Wikipedia
+## tasks
+- [design 40] Design Google Maps yourself (timed): tiles, routing, ETA, search
+- [read 30] Compare with System Design School: Google Maps (solution) | https://systemdesignschool.io/problems/google-map/solution | System Design School
+- [code 35] Bidirectional Dijkstra
+  Generate a grid road graph of 250,000 nodes with random weights. Implement Dijkstra and bidirectional Dijkstra; compare settled-node counts and times on 100 random queries, and verify equal distances.
+  check: Identical distances, and settled-node counts reported for both.
+- [quiz 15] Answer "Check yourself" in writing
+
+=== 44 | hld-m7 | Design post search (full-text search)
+goal: Make billions of posts searchable by keyword within seconds of being posted, ranked by relevance and recency.
+why: Search engine mechanics (inverted indexes, sharding by document or term, ranking, freshness) appear in many designs: product search, log search, tweet search.
+prereq: sd-d27-t1, sd-d25-t1
+related: hld-d08, hld-d10
+## objectives
+- Explain tokenization, the inverted index and posting lists.
+- Shard an index by document or by term, and explain the query fan-out each implies.
+- Rank results by text relevance (BM25), recency and engagement.
+- Keep the index fresh from the source of truth with change data capture.
+## explain
+**Requirements.** Search 10 billion posts by keywords, with filters (author, date range); results within 200 ms; new posts searchable within seconds; ranking by relevance, recency and engagement; deletions and privacy changes respected immediately.
+
+**Indexing.** Each post's text is **tokenized** (split into words, lowercased, normalized; optionally stemmed or with stop words removed). The **inverted index** maps each term to a posting list of document ids (with positions for phrase queries and term frequencies for ranking), sorted so lists can be intersected quickly. Queries for "red AND shoes" intersect two posting lists; OR unions them.
+
+**Sharding.** *By document*: each shard indexes a subset of posts and holds full posting lists for its documents; every query goes to every shard (scatter-gather), and results are merged by score. Simple and balanced; query cost grows with shard count. *By term*: each shard holds complete posting lists for some terms; a query touches only the shards of its terms, but popular terms make hot shards and multi-term queries need cross-shard intersection. Most systems (Elasticsearch, Twitter's Earlybird) shard by document, often also by time: recent posts in small, frequently updated "hot" indexes, older posts in larger, optimized ones, so most queries can stop early.
+
+**Freshness.** Posts are written to the primary database; change data capture or an outbox publishes them to an indexing pipeline that updates the real-time index within seconds. Segments are immutable: new documents go into small new segments that are merged in the background (as in Lucene). Deletes are marked in a bitmap and applied immediately at query time, and physically removed on merge.
+
+**Ranking.** First retrieve candidates cheaply (BM25 text relevance, filters), then re-rank the top few hundred with richer features (recency, author quality, engagement, personalization, possibly a learned model).
+
+**Serving.** Query service: parse, check a cache of popular queries, fan out to shards, merge top results, hydrate post content from a post store or cache.
+## math
+10 billion posts × about 30 terms = \(3\times 10^{11}\) postings; at about 4 bytes each after compression, about 1.2 TB of posting lists, plus positions. Spread across, say, 200 shards with 3 replicas: about 6 GB per shard copy, small enough to keep hot data in memory.
+## questions
+- Why do most systems shard search indexes by document rather than by term?
+  = Load is balanced (each shard gets similar documents), updates touch one shard per document, and shards are independent. Term sharding creates hot shards for common terms and requires cross-shard intersection for multi-term queries.
+- A user deletes a post. How do you make sure it never appears in search results again, immediately?
+  = Mark it deleted in each relevant shard's deletion bitmap (or a global blocklist checked at query time) as soon as the delete event arrives, and filter results against the source of truth when hydrating; the physical removal happens on segment merge.
+- Why split the index into a real-time part and a historical part?
+  = The real-time index is small and updated constantly; the historical index is large and can be optimized and compressed. Many queries (latest results) can be answered from the real-time part alone.
+- What does BM25 reward and penalize?
+  = It rewards terms that appear often in the document (with diminishing returns) and terms that are rare across the collection, and it normalizes for document length so long documents are not favoured just for being long.
+## mistakes
+- Making the search index the source of truth for posts.
+  ! An index corruption or a mapping change requires a full reindex, and without the database there is nothing to reindex from.
+- Updating the index synchronously in the post request.
+  ! The search cluster slows down and posting a message now times out; indexing must be asynchronous.
+## refs
+- System Design School: Post search (solution) | https://systemdesignschool.io/problems/post-search/solution | System Design School
+- Elastic: How Elasticsearch works (shards and segments) | https://www.elastic.co/guide/en/elasticsearch/reference/current/near-real-time.html | Elastic
+## tasks
+- [design 40] Design post search yourself (timed): indexing, sharding, freshness, ranking
+- [read 30] Compare with System Design School: Post search (solution) | https://systemdesignschool.io/problems/post-search/solution | System Design School
+- [code 35] A small inverted index with BM25
+  Index 50,000 short documents (any public text split into paragraphs): tokenization, posting lists with term frequencies, AND and OR queries by list intersection and union, and BM25 scoring. Shard by document into 4 shards and merge top 10 results.
+  check: Sharded and unsharded results agree; a query's top results are sensible for a test query you write.
+- [quiz 15] Answer "Check yourself" in writing
+
+=== 45 | hld-m7 | Design a web crawler
+goal: Crawl a billion pages a month politely, without duplicates or traps.
+why: Combines a distributed queue (the frontier), politeness constraints, deduplication and large-scale storage.
+prereq: hld-d12-t1
+related: sd-d08, sd-d22
+## objectives
+- Design the URL frontier with priority and per-host politeness.
+- Deduplicate URLs and near-duplicate content.
+- Handle robots.txt, DNS, traps and failures.
+## explain
+**Requirements.** Crawl 1B pages/month, revisit important pages more often, obey robots.txt and per-host rate limits, store raw HTML for indexing, avoid traps (infinite calendars, session ids in URLs).
+
+**Estimates.** \(10^9 / 2.5\times10^6 \approx 400\) pages/s; 100 KB average → 40 MB/s download, ~100 TB/month raw (compressed less).
+
+**Components.** Seed URLs → **URL frontier** → fetchers → DNS resolver (cached; DNS is a classic bottleneck) → HTML store (object storage) → parser/link extractor → URL filter and dedupe → back into the frontier.
+
+**Frontier design.** Two layers: *front queues* by priority (page importance, change frequency) and *back queues* one per host, with a heap of "next allowed fetch time" per host so each host gets at most one request every few seconds. Workers take a host whose time has come, fetch one URL, and reschedule the host. Persist the frontier (it is far too large for memory) in an on-disk queue with in-memory buffers.
+
+**Dedupe.** URLs: normalize (lowercase host, strip fragments and tracking parameters), then check a Bloom filter or a sharded set of URL hashes seen. Content: hash exact duplicates; use SimHash or MinHash for near-duplicates (mirrors, boilerplate changes).
+
+**Robustness.** Cache robots.txt per host; timeouts and size limits per fetch; depth and URL-length limits and per-host page caps against traps; checkpoint progress so crashes resume.
+## questions
+- How does the frontier enforce politeness?
+  = One back queue per host and a scheduler that only releases a host's next URL after its delay has passed (respecting robots.txt crawl-delay), so concurrent workers never hammer one host.
+- Why use a Bloom filter for seen URLs, and what does a false positive cost?
+  = Billions of URLs do not fit in memory exactly; a Bloom filter uses ~10 bits per URL. A false positive means a new URL is wrongly skipped, a small, acceptable loss.
+- What is a crawler trap and two defences?
+  = URL spaces that generate unlimited pages (calendars, session ids). Defences: per-host page and depth limits, URL normalization, detecting repetitive path patterns.
+## refs
+- The System Design Primer: design a web crawler | https://github.com/donnemartin/system-design-primer | GitHub
+## tasks
+- [design 35] Design it yourself first (timed)
+- [code 20] A polite scheduler
+  Implement the per-host heap scheduler in Python with 1,000 hosts and a 2 s per-host delay; assert no host is fetched twice within 2 s.
+  check: Assertion holds over a 10-minute simulation.
+- [quiz 10] Answer "Check yourself" in writing
+- [read 30] Compare with System Design School: Web crawler (solution); list three differences and decide which you would keep | https://systemdesignschool.io/problems/web-crawler/solution | System Design School
+- [design 25] Sketch: News aggregator in 25 minutes (requirements, estimates, diagram, one deep dive), then read the System Design School solution | https://systemdesignschool.io/problems/news-aggregator/solution | System Design School

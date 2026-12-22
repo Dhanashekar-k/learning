@@ -1,0 +1,307 @@
+@module hld-m4 | Module 4: Asynchronous, real-time and streaming systems | Notifications and webhooks, chat, a message queue, an online judge, a job scheduler, metrics and an ad click aggregator.
+@gate You can design a queue-centred system end to end, with delivery guarantees, idempotency and back pressure.
+
+=== 20 | hld-m4 | Design a notification system
+goal: Deliver multi-channel notifications reliably, without duplicates or spam.
+why: Tests queues, retries, idempotency, third-party integrations and user preferences.
+prereq: hld-d19-t1
+related: sd-d12, sd-d24
+## objectives
+- Design ingestion, preference checks, templating, per-channel workers and provider integration.
+- Make delivery retryable and deduplicated.
+- Add rate limits per user and priority levels.
+## explain
+**Requirements.** Services trigger notifications (push to iOS/Android, SMS, email, in-app); users set preferences and quiet hours; 10M notifications/day with peaks of 100k/minute for campaigns; transactional ones (password reset) must arrive quickly and never be dropped; no duplicates.
+
+**Flow.** Producer → notification API (validates, attaches an idempotency key) → event log → workers: load user preferences and contact info, apply opt-outs and quiet hours, render templates, then enqueue per channel → channel workers call providers (APNs, FCM, an SMS gateway, an email provider) → record status; provider callbacks (delivered, bounced) update it.
+
+**Reliability.** Persist before acknowledging the producer. Retries with exponential backoff and jitter on provider errors; dead-letter queue after N failures. Dedupe on the idempotency key so retries and duplicate producer calls send once. Separate queues per priority so a marketing campaign never delays password resets.
+
+**User protection.** Per-user rate limits per channel (no more than N pushes per hour), digesting low-priority messages, respecting time zones.
+
+**Observability.** Track sent, delivered, opened, failed per channel and provider; alert on provider error-rate spikes and fail over to a secondary provider.
+## questions
+- How do you ensure a password-reset email is not stuck behind a 5M-email campaign?
+  = Separate queues and worker pools by priority (transactional vs bulk), with reserved capacity for transactional traffic.
+- A worker crashes after the provider accepted an SMS but before marking it sent. What prevents a duplicate SMS?
+  = Idempotency: record intent with the key before sending and pass the key to providers that support it; on retry, check status first. Some duplicates are unavoidable with providers lacking idempotency, so keep the window small.
+- Where do user preferences get checked, and why there?
+  = In the worker before rendering and enqueueing per channel, so every producer gets consistent enforcement and preferences are read at send time (honouring recent changes).
+## refs
+- The System Design Primer (notification and queue patterns) | https://github.com/donnemartin/system-design-primer | GitHub
+## tasks
+- [design 35] Design it yourself first (timed)
+- [read 15] Compare with the reference; list the failure points and what happens at each
+- [quiz 10] Answer "Check yourself" in writing
+- [design 30] Sketch: Webhook delivery in 30 minutes (requirements, estimates, diagram, one deep dive), then read the System Design School solution | https://systemdesignschool.io/problems/webhook/solution | System Design School
+
+=== 21 | hld-m4 | Design a chat system
+goal: Design real-time messaging: connections, delivery, ordering, storage and presence.
+why: Combines long-lived connections, ordering per conversation, offline delivery and massive write volume.
+prereq: hld-d10-t1
+related: sd-d32, sd-d24
+## objectives
+- Choose WebSockets for real-time delivery and design the connection tier.
+- Guarantee per-conversation ordering and at-least-once delivery with client dedupe.
+- Design message storage for write-heavy, recent-first access.
+- Design presence and push notifications for offline users.
+## explain
+**Requirements.** 1:1 and group chats (up to 500 members); online delivery under 500 ms; offline users get messages on reconnect plus a push notification; history across devices; read receipts and presence. 50M DAU, 40 messages/user/day.
+
+**Estimates.** \(2\times10^9\) messages/day ≈ 23k/s average, 70k/s peak; 100 B–1 KB each; ~1 TB/day raw.
+
+**Connections.** Clients hold a WebSocket to a chat server (gateway). Gateways are stateful (they hold connections); a session registry (user → gateway) in a fast store lets any service find where a user is connected. Millions of connections need many gateways; each holds tens to hundreds of thousands of idle connections.
+
+**Send path.** Client sends message with a client-generated id over its WebSocket → gateway → chat service assigns a per-conversation sequence number (a counter per conversation, or ordering by the conversation's partition in a log) → persists → acknowledges to sender → looks up recipients' gateways and pushes; offline recipients get a push notification and fetch on reconnect.
+
+**Ordering and delivery.** Order within a conversation by sequence number; clients display by it and request gaps. Delivery is at-least-once (retries), so clients dedupe by message id. Each device tracks the last sequence it has seen per conversation and syncs from there.
+
+**Storage.** Wide-column/LSM store partitioned by conversation id, clustered by sequence descending (most reads are "latest 50"). Discord famously moved from Cassandra to ScyllaDB for this access pattern; large groups create hot partitions, so bucket by time within a conversation.
+
+**Presence.** Heartbeats over the connection; mark offline after missed heartbeats; publish changes only to interested users (friends who are online), and coalesce updates to avoid fan-out storms.
+## questions
+- Why does a chat system need a session registry?
+  = Connections are held by specific gateways; to deliver a message to user B, the service must know which gateway holds B's connection(s).
+- How do you guarantee ordering within a group chat?
+  = Assign a monotonically increasing sequence number per conversation at a single point (the conversation's partition leader or a counter), store with it, and have clients order and detect gaps by it.
+- A message is retried after a timeout and arrives twice. How do clients handle it?
+  = Each message carries a client-generated id; the server deduplicates on insert and clients ignore duplicates by id.
+- Why partition message storage by conversation and bucket by time?
+  = Reads are "recent messages of one conversation", which become one partition scan; time buckets keep very active conversations from creating unbounded partitions.
+## mistakes
+- Using global wall-clock timestamps to order messages.
+  ! Two members' clocks differ by a second; replies appear above the messages they answer.
+## refs
+- How Discord stores trillions of messages | https://discord.com/blog/how-discord-stores-trillions-of-messages | Discord
+- RFC 6455: The WebSocket Protocol | https://datatracker.ietf.org/doc/html/rfc6455 | IETF
+## tasks
+- [design 35] Design it yourself first (timed)
+- [read 20] Discord: how Discord stores trillions of messages | https://discord.com/blog/how-discord-stores-trillions-of-messages | Discord
+- [quiz 10] Answer "Check yourself" in writing
+- [read 30] Compare with System Design School: Chat app (solution); list three differences and decide which you would keep | https://systemdesignschool.io/problems/chatapp/solution | System Design School
+- [design 25] Sketch: Live comments in 25 minutes (requirements, estimates, diagram, one deep dive), then read the System Design School solution | https://systemdesignschool.io/problems/live-comments/solution | System Design School
+
+=== 22 | hld-m4 | Design a distributed message queue (pub-sub)
+goal: Design a Kafka-like log: partitions, replication, consumer groups, retention and delivery guarantees.
+why: Message queues sit inside half of all designs. Designing one shows you understand what you rely on: ordering, durability and offsets.
+prereq: sd-d21-t1, sd-d24-t1
+related: sd-d31, sd-d46, hld-d24
+## objectives
+- Specify producers, topics, partitions, consumer groups and retention.
+- Design the storage layout (segmented append-only logs with an index) and why it is fast.
+- Replicate partitions with a leader, followers and an in-sync replica set.
+- Explain offsets, rebalancing and delivery guarantees end to end.
+## explain
+**Requirements.** Producers publish messages to named topics; many independent consumer groups each receive every message; within a group each message goes to one consumer; ordering per key; durable once acknowledged; retention by time (7 days) or size; throughput of millions of messages per second; replay from any retained offset.
+
+**Data model.** A topic has P partitions. A message's key decides its partition (hash(key) mod P), so messages with the same key are ordered. Each partition is an append-only log; each message gets a monotonically increasing **offset**.
+
+**Storage.** The log is a sequence of segment files (say 1 GB each) plus a sparse index from offset to file position. Appends are sequential writes; reads are sequential scans served largely from the operating system's page cache; old segments are deleted whole when retention expires. Consumers fetch in batches; brokers can send file data to sockets without copying through user space (zero-copy). This is why a log on ordinary disks handles hundreds of MB/s per broker.
+
+**Replication.** Each partition has a leader broker and followers on other brokers (replication factor 3). Producers write to the leader; followers fetch from it. The **in-sync replica set** (ISR) is the followers that are caught up. With `acks=all` and `min.insync.replicas=2`, a write is acknowledged only when at least two replicas have it, so losing one broker loses no acknowledged message. A controller (elected through a consensus system: ZooKeeper historically, Kafka's KRaft today) assigns leaders and handles broker failure by promoting an in-sync follower.
+
+**Consumers.** A consumer group's members divide the partitions among them (at most one consumer per partition per group). Each group commits its offsets (to an internal topic). On a member joining or leaving, partitions are **rebalanced**. Consumers process then commit: at-least-once. Committing before processing gives at-most-once. Effectively-once needs idempotent processing or transactions.
+
+**Back pressure and lag.** Producers are never blocked by slow consumers: messages wait in the log. Consumer lag (latest offset minus committed offset) is the key metric; alert when it grows.
+
+**Partition count.** It caps consumer parallelism per group and cannot easily be reduced; adding partitions changes the key-to-partition mapping for new messages, breaking per-key ordering across the change. Over-provision moderately (tens to low hundreds per topic).
+## math
+Peak 2 million messages/s × 1 KB = 2 GB/s into the cluster; with replication factor 3, 6 GB/s of disk writes and 4 GB/s of replication traffic. Retention 7 days: 2 GB/s × 604,800 s ≈ 1.2 PB raw, × 3 replicas ≈ 3.6 PB (before compression). At 200 MB/s of writes per broker (including replication), about 30 brokers; storage needs more: with 100 TB per broker, about 36.
+## questions
+- Why is ordering only guaranteed within a partition, and how do you get ordering for one customer's events?
+  = Different partitions live on different brokers and are consumed in parallel by different consumers, so no global order exists without serializing everything. Use the customer id as the key: all of that customer's events go to one partition, in order.
+- With acks=all and min.insync.replicas=2, what happens if two of three replicas fail?
+  = The leader cannot satisfy min.insync.replicas, so producers with acks=all get errors and the partition becomes unavailable for writes: the system chooses consistency (no acknowledged message can be lost) over availability.
+- A consumer group has 12 partitions and 20 consumers. What happens?
+  = 12 consumers get one partition each and 8 sit idle: parallelism within a group is capped by the partition count.
+- Why is reading old messages from a log cheap, while a traditional queue deletes messages after delivery?
+  = The log only appends and deletes whole segments by retention, so keeping messages costs disk space, not work, and a consumer's position is just an offset. Queues track per-message acknowledgement state, which is costlier to keep.
+## mistakes
+- Using acks=1 for payment events "for speed".
+  ! The leader acknowledges, then dies before followers copy the message; a follower becomes leader without it and the payment event is gone.
+- Committing offsets before processing in a consumer that writes to a database.
+  ! The consumer crashes after committing; on restart it skips the uncommitted work, losing messages.
+## refs
+- System Design School: Pub-sub / message queue (solution) | https://systemdesignschool.io/problems/message-queue/solution | System Design School
+- Jay Kreps: The Log: What every software engineer should know about real-time data | https://engineering.linkedin.com/distributed-systems/log-what-every-software-engineer-should-know-about-real-time-datas-unifying | LinkedIn
+- Apache Kafka documentation: Design | https://kafka.apache.org/documentation/#design | Apache
+## tasks
+- [design 40] Design the message queue yourself (timed): API, storage layout, replication, consumer groups, two deep dives
+- [read 30] Compare with System Design School: Pub-sub / message queue (solution) | https://systemdesignschool.io/problems/message-queue/solution | System Design School
+- [read 20] Kafka documentation, Design section: persistence, efficiency, replication | https://kafka.apache.org/documentation/#design | Apache
+- [code 25] A segmented log
+  Write a single-partition log in Python: append to segment files, a sparse offset index, read from any offset, and delete segments older than a retention limit.
+  check: Reading from a random offset returns the right message after segments roll and old ones are deleted.
+- [quiz 15] Answer "Check yourself" in writing
+
+=== 23 | hld-m4 | Design an online judge (LeetCode)
+goal: Design a system that runs untrusted code at scale: queue-based execution, sandboxing, fair scheduling and contest spikes.
+why: It is the clearest example of the template where the queue does the work, and it adds security, isolation and resource limits.
+prereq: sd-d21-t1
+related: hld-d24, sd-d20
+## objectives
+- Separate the synchronous submission API from asynchronous execution.
+- Isolate untrusted code: containers, gVisor or Firecracker micro-VMs, resource limits and no network.
+- Schedule and autoscale workers for steady load and contest spikes.
+- Deliver results to the user and compute contest rankings.
+## explain
+**Requirements.** Users browse problems, submit code in about 10 languages, and get a verdict (accepted, wrong answer, time limit, memory limit, runtime error, compile error) within seconds; contests with 50,000 participants submitting in bursts; leaderboards during contests; no submitted code can affect other submissions or the platform.
+
+**Flow.** POST /submissions stores the submission (code, language, problem, user) with status PENDING and enqueues a job id; the API returns the id immediately. Workers pull jobs, fetch the code and the problem's test cases, compile and run in a sandbox against each test with time and memory limits, write the verdict, and publish a completion event. The client gets the result by polling GET /submissions/{id}, or over a WebSocket or server-sent events stream.
+
+**Sandboxing.** Run each submission in a fresh, isolated environment: a container with seccomp filters, no network, a read-only filesystem except a scratch directory, CPU and memory cgroup limits, a process limit (stop fork bombs) and a wall-clock timeout; stronger isolation with gVisor or Firecracker micro-VMs. Pre-warm pools of sandboxes per language so start-up does not dominate latency. Never run user code in the worker process itself.
+
+**Test data.** Test cases live in object storage, versioned per problem, and are cached on workers. Hidden tests never reach the client.
+
+**Scheduling and spikes.** Separate queues per priority (contest submissions before practice) or per language image. Autoscale workers on queue depth; before a scheduled contest, scale up in advance (autoscaling reacts in minutes; contests spike in seconds). Rate-limit submissions per user. Per-language worker pools avoid one slow compiler blocking others.
+
+**Fairness of timing.** Run the same problem on the same instance type, pin CPU, and compare against limits calibrated per language, so verdicts do not depend on which worker you got.
+
+**Leaderboards.** On each accepted contest submission, update the user's score and penalty in a sorted set (Redis ZADD with a composite score); reads take ranges; persist results to the database as the source of truth.
+## math
+Contest: 50,000 users, 4 problems, average 3 submissions each over 90 minutes, with a 3× spike in the first 10 minutes. 600,000 submissions / 5,400 s ≈ 111/s average, about 330/s peak. Each run: about 2 s of CPU across tests. Peak needs about 660 CPU-seconds per second: 660 cores, say 85 workers of 8 cores, before headroom.
+## questions
+- Why not run the code synchronously inside the API request?
+  = Runs take seconds of CPU and can hang; tying API threads to them exhausts the API under spikes and couples it to untrusted workloads. A queue absorbs spikes, isolates failures and lets workers scale separately.
+- List five limits the sandbox must enforce and the attack each stops.
+  = CPU time (infinite loops), memory (allocation bombs), process count (fork bombs), no network (data exfiltration, attacking internal services), read-only filesystem and a temp scratch dir (tampering with the image or other submissions), plus a wall-clock timeout (sleep-based hangs).
+- How do you keep verdicts consistent across workers?
+  = Identical hardware classes, CPU pinning, limits calibrated per language, and measuring CPU time rather than wall time, with some tolerance; re-run borderline time-limit verdicts.
+- The contest starts in 10 minutes. What do you do about capacity?
+  = Scale worker pools up ahead of time to the forecast peak, pre-warm sandboxes for each language, and prioritize contest queues over practice queues.
+## mistakes
+- Running submissions in a shared long-lived container.
+  ! One submission writes a file that the next submission reads, leaking another user's code or test outputs.
+- Autoscaling workers only on CPU.
+  ! At contest start the queue grows by thousands in seconds while existing workers are at 100%; new workers arrive minutes later. Scale on queue depth and pre-scale for scheduled contests.
+## refs
+- System Design School: LeetCode (solution) | https://systemdesignschool.io/problems/leetcode/solution | System Design School
+- System Design School: The template (LeetCode: the queue does the work) | https://systemdesignschool.io/template | System Design School
+- gVisor documentation: What is gVisor? | https://gvisor.dev/docs/ | gVisor
+## tasks
+- [design 40] Design the online judge yourself (timed), including the sandbox and the contest spike
+- [read 30] Compare with System Design School: LeetCode (solution) | https://systemdesignschool.io/problems/leetcode/solution | System Design School
+- [code 35] A toy judge
+  In Python: a queue of submissions, a worker that runs each in a subprocess with a CPU-time limit (resource.setrlimit on Linux or macOS) and a wall timeout, compares output with expected output, and records verdicts. Include an infinite loop and a memory hog among the submissions.
+  check: Correct verdicts for accepted, wrong answer, time limit and memory limit cases; the worker survives every submission.
+- [quiz 15] Answer "Check yourself" in writing
+
+=== 24 | hld-m4 | Design a distributed job scheduler
+goal: Run millions of scheduled and delayed jobs exactly when due, at least once, without double execution side effects.
+why: Cron at scale combines time-based queues, leases, fencing and idempotency.
+prereq: hld-d23-t1
+related: sd-d40, sd-d46
+## objectives
+- Store jobs and find due ones efficiently.
+- Assign jobs to workers with leases and heartbeats; recover from worker crashes.
+- Prevent duplicate side effects with idempotency and fencing tokens.
+## explain
+**Requirements.** Submit one-off delayed jobs and recurring (cron) jobs; 10M jobs/day; run within seconds of due time; at-least-once execution; retries with backoff; visibility into status.
+
+**Storage and due-time lookup.** Jobs table with `next_run_at` indexed; or time-bucketed partitions (one bucket per minute) so the scheduler reads "the bucket for now". For very high volume, shard jobs by id and run one scheduler loop per shard.
+
+**Dispatch.** A scheduler leader (elected via a coordination service, SD Day 46) moves due jobs to a ready queue. Workers lease a job: set `owner = worker, lease_expires_at = now + 60s, attempt = attempt + 1` with a conditional update; heartbeat to extend; on completion mark done. If a worker dies, the lease expires and another worker picks it up.
+
+**Duplicates.** A paused worker may resume after its lease expired while another worker runs the same job. Use the attempt number as a **fencing token** for side effects (downstream rejects stale attempts) and make jobs idempotent (keyed by job id and scheduled time).
+
+**Recurring jobs.** After each run, compute the next occurrence from the cron expression in the job's time zone (watch daylight-saving transitions) and insert it; never compute from "now" blindly or drift accumulates.
+## questions
+- A worker's lease expires while it is still running a long job. What happens and how do you keep it correct?
+  = Another worker may start the job; to avoid duplicate effects, the job's side effects carry the attempt number as a fencing token and are idempotent; long jobs must heartbeat to extend their lease.
+- Why is a single scheduler leader acceptable, and what protects against two leaders?
+  = Moving due jobs to a queue is cheap; a leader elected by consensus with fencing tokens (epoch numbers) prevents a deposed leader from dispatching after a new one takes over.
+- How do you avoid scanning the whole jobs table every second?
+  = Index by `next_run_at` and query a small window, or bucket jobs by due minute so each tick reads one bucket.
+## refs
+- Reliable Cron across the Planet (ACM Queue) | https://queue.acm.org/detail.cfm?id=2745840 | ACM Queue
+## tasks
+- [design 30] Design it yourself first (timed)
+- [read 20] Reliable Cron across the Planet | https://queue.acm.org/detail.cfm?id=2745840 | Štěpán Davidovič and Kavita Guliani
+- [quiz 15] Answer "Check yourself" in writing
+- [read 30] Compare with System Design School: Distributed job scheduler (solution); list three differences and decide which you would keep | https://systemdesignschool.io/problems/job-scheduler/solution | System Design School
+
+=== 25 | hld-m4 | Design a metrics and monitoring system
+goal: Ingest, store, query and alert on time series at millions of points per second.
+why: Every production system needs one; it exercises write-heavy storage, compression, downsampling and alerting semantics.
+prereq: hld-d24-t1
+related: sd-d22, sd-d25
+## objectives
+- Choose push vs pull collection.
+- Design time-series storage with compression and downsampling.
+- Design alerting that is reliable and not noisy.
+## explain
+**Requirements.** 100k hosts × 200 metrics every 10 s = 2M points/s; dashboards over the last hour (fast) and last year (downsampled); alerts within a minute; keep raw data 15 days and rollups 1 year.
+
+**Collection.** *Pull* (Prometheus scrapes endpoints): simple health checking, central control of rate. *Push* (agents send to collectors): works through firewalls and for short-lived jobs. Either way, buffer through a log (Kafka) before storage for durability and smoothing.
+
+**Data model.** A series = metric name + labels (host, region, status code); points = (timestamp, value). **Cardinality** (number of distinct label combinations) is the main cost driver: never put user ids or request ids in labels.
+
+**Storage.** Time-series databases write recent data to memory and compress blocks: delta-of-delta encoding for timestamps and XOR of consecutive float values (Facebook's Gorilla), reaching ~1.4 bytes per point. Shard by series. Downsample older data (5-minute and 1-hour averages, min, max, count) and expire raw data.
+
+**Alerting.** Rules evaluated on a schedule against recent data ("p99 latency > 500 ms for 5 minutes"); deduplicate and group alerts; route by severity; alert on symptoms users feel (SLO burn rate) rather than every cause; monitor the monitoring (a dead alerting pipeline must page someone).
+## math
+At 1.4 bytes/point: \(2\times10^6 \times 86\,400 \times 1.4 \approx 242\text{ GB/day}\) raw; 15 days ≈ 3.6 TB per replica.
+## questions
+- Why is high label cardinality dangerous?
+  = Each distinct label combination is a separate series with its own memory and index entries; user-level labels can create millions of series and exhaust memory.
+- Why do floats compress well with XOR of consecutive values?
+  = Consecutive values of a metric are usually equal or close, so their XOR has many leading and trailing zeros that encode in a few bits.
+- What is an SLO burn-rate alert and why prefer it?
+  = It fires when the error budget is being consumed faster than sustainable (for example 14× in the last hour); it tracks user impact and avoids paging on harmless noise.
+## refs
+- Gorilla: A Fast, Scalable, In-Memory Time Series Database (VLDB 2015) | https://www.vldb.org/pvldb/vol8/p1816-teller.pdf | paper
+- Prometheus overview | https://prometheus.io/docs/introduction/overview/ | Prometheus
+## tasks
+- [design 30] Design it yourself first (timed)
+- [read 20] Gorilla paper, section 4 (compression) | https://www.vldb.org/pvldb/vol8/p1816-teller.pdf | Pelkonen et al.
+- [quiz 10] Answer "Check yourself" in writing
+- [read 30] Compare with System Design School: Metrics monitoring (solution); list three differences and decide which you would keep | https://systemdesignschool.io/problems/metrics-monitoring/solution | System Design School
+
+=== 26 | hld-m4 | Design an ad click aggregator
+goal: Count billions of ad clicks per day by ad and time window with low latency for dashboards and exact numbers for billing.
+why: It is the canonical streaming design: idempotency, windowing, late data and reconciliation, with money attached.
+prereq: hld-d25-t1, sd-d25-t1
+related: hld-d11, sd-d22, sd-d19
+## objectives
+- Separate the click redirect (fast, user-facing) from counting (asynchronous).
+- Aggregate by ad and minute with a stream processor; handle late and duplicate events.
+- Store aggregates for fast queries by advertisers.
+- Reconcile streaming counts with a batch recount for billing.
+## explain
+**Requirements.** When a user clicks an ad, redirect them to the advertiser within about 100 ms; advertisers query clicks per ad per minute, hour and day, filtered by country and device, with data no more than a minute old; billing must be exact (no double counts, no losses); 10 billion clicks per day, peaks of about 300,000 per second; fraud filtering.
+
+**Click path.** The ad link points to a click service: it validates the request, logs a click event (click id, ad id, user or device id, timestamp, metadata) to a durable log (Kafka) and redirects (HTTP 302). Logging must not wait on any aggregation; the redirect must succeed even if the analytics pipeline is down.
+
+**Aggregation.** A stream processor (Flink) consumes the log, deduplicates by click id within a window (state keyed by click id with a TTL), filters invalid clicks, and aggregates counts per (ad, minute, country, device) in **event-time tumbling windows** with a watermark that allows late events for a few minutes. Results are upserted into an OLAP store optimized for time-series aggregates (Apache Druid, ClickHouse, Pinot), which serves the advertiser dashboards; coarser rollups (hour, day) are computed from the minute aggregates.
+
+**Hot ads.** One viral ad concentrates traffic on one key: pre-aggregate in a first stage keyed by (ad, random shard), then sum shards in a second stage.
+
+**Exactness.** Streaming results are fast but can be slightly off (late events past the watermark, processor restarts). The raw click log is also written to object storage; a daily batch job recomputes exact counts from it, and billing uses the batch result. Discrepancies between batch and streaming are monitored as a health signal.
+
+**Idempotency end to end.** Click ids generated at the click service; deduplication in the stream; idempotent upserts keyed by (ad, window) into the store; Flink checkpoints with exactly-once state, and transactional or idempotent sinks.
+## math
+10 billion clicks/day ≈ 116,000/s average, about 300,000/s peak. 200 bytes per event: about 2 TB/day raw. Minute aggregates: if 2 million ads are active and each has clicks in about 20% of minutes across, say, 50 country-device combinations used sparsely, store only non-zero cells: of the order of hundreds of millions of rows per day, which an OLAP column store handles with rollups.
+## questions
+- Why write the click to a log and redirect, rather than incrementing a counter in a database during the redirect?
+  = A database increment adds latency and a failure point to the user's redirect, and a hot ad's counter becomes a write hotspot. The log is a fast sequential append; counting happens asynchronously and can be replayed.
+- A processor restarts and re-reads the last 30 seconds of clicks. How do you avoid double counting?
+  = Checkpointed state and offsets together (exactly-once state in Flink), deduplication by click id, and idempotent sink writes keyed by (ad, window) that overwrite rather than add.
+- A click from a phone in a tunnel arrives 10 minutes late. What happens?
+  = If the watermark's allowed lateness is shorter, the streaming result misses it (or sends it to a side output for correction); the daily batch recount from the raw log includes it, and billing uses the batch numbers.
+- Why does billing use the batch recount instead of the streaming result?
+  = The batch job sees all events including very late ones, runs deterministically over an immutable log, and can be re-run after a bug fix: it is auditable. Streaming gives freshness for dashboards.
+## mistakes
+- Counting in processing time (when the event reaches the processor) rather than event time.
+  ! A backlog after an outage is processed in one minute, so the dashboard shows a huge spike in that minute and a hole during the outage.
+- Dropping the raw events after aggregation.
+  ! A bug in the fraud filter is found a week later; without raw events the counts cannot be corrected and invoices are wrong.
+## refs
+- System Design School: Ad click aggregator (solution) | https://systemdesignschool.io/problems/ad-click-aggregator/solution | System Design School
+- Tyler Akidau: Streaming 101 (O'Reilly Radar) | https://www.oreilly.com/radar/the-world-beyond-batch-streaming-101/ | O'Reilly
+## tasks
+- [design 40] Design the ad click aggregator yourself (timed): click path, pipeline, storage, exactness
+- [read 30] Compare with System Design School: Ad click aggregator (solution) | https://systemdesignschool.io/problems/ad-click-aggregator/solution | System Design School
+- [code 35] Event-time windows with lateness
+  In Python, process a stream of (click_id, ad_id, event_time) arriving out of order: tumbling one-minute windows, a watermark of max event time minus 2 minutes, deduplication by click id, and a side list of too-late events. Compare totals with an exact batch count.
+  check: Window totals plus the late list equal the batch count exactly; duplicates are not counted.
+- [quiz 15] Answer "Check yourself" in writing

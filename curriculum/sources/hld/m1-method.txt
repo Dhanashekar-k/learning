@@ -1,10 +1,10 @@
-@module hld-m1 | Module 1: The design method | A repeatable way to run a design discussion: requirements, estimates, building blocks and APIs. Concepts come from the System Design track; this module turns them into a procedure.
-@gate You can run the six-step method on a new prompt in 45 minutes, with written requirements, estimates, an API and a diagram.
+@module hld-m1 | Module 1: Method and building blocks | The six-step method on a 45-minute clock, estimation, building blocks and API design.
+@gate You can run the six steps on a fresh prompt in 45 minutes and produce estimates and an API without notes.
 
 === 1 | hld-m1 | The design method and the 45-minute clock
 goal: Learn a six-step procedure for any design prompt and practise its first two steps.
 why: Most weak design interviews fail on process (jumping to boxes, no requirements, no trade-offs), not on knowledge.
-related: sd-d01, sd-d02, sd-d39
+related: sd-d01, sd-d02, sd-d49
 ## objectives
 - Run the six steps: requirements, estimates, API, data model, high-level design, deep dives and trade-offs.
 - Separate functional from nonfunctional requirements and write both as checkable statements.
@@ -14,7 +14,7 @@ related: sd-d01, sd-d02, sd-d39
 1. **Requirements (5 min).** Functional: what the system does, as a short list of user actions ("post a photo", "see a feed of followed users' photos, newest first"). Nonfunctional: scale, latency targets, availability, consistency needs, durability, cost or compliance limits. Ask about the ones that change the design: read/write ratio, data size, acceptable staleness. Write them down; agree what is out of scope.
 2. **Estimates (3–5 min).** QPS (average and peak), storage per year with replication, bandwidth, and anything special (connections, fan-out). Only to the order of magnitude that changes decisions.
 3. **API (3–5 min).** The endpoints or RPCs for the functional requirements, with key parameters, pagination, idempotency for writes.
-4. **Data model (3–5 min).** Entities, keys, and which store holds each, chosen from access patterns (SD Day 39's way of choosing).
+4. **Data model (3–5 min).** Entities, keys, and which store holds each, chosen from access patterns (SD Day 49's way of choosing).
 5. **High-level design (10 min).** Boxes and arrows for the main read and write paths: clients, load balancers, services, caches, queues, stores. Walk one request through it.
 6. **Deep dives and trade-offs (15 min).** Pick the two or three hardest parts (often where the nonfunctional requirements bite): hot keys, fan-out, consistency, failure handling. For each, give options, choose, and say what you give up. End by listing bottlenecks and what you would change at 10× scale.
 
@@ -43,6 +43,7 @@ related: sd-d01, sd-d02, sd-d39
   For a photo-sharing app, a food-delivery app and a code-hosting site, write in 10 minutes each: five functional requirements, five nonfunctional requirements (with numbers), and the three estimates that matter most.
   check: Fifteen written requirements per prompt in total, with numbers in the nonfunctional ones.
 - [quiz 15] Answer "Check yourself" in writing
+- [read 25] System Design School primer: "Problem decomposition framework" and "Interview step-by-step" (Design Twitter) | https://systemdesignschool.io/primer | System Design School
 
 === 2 | hld-m1 | Estimation drills
 goal: Make back-of-the-envelope estimates fast, consistent and decision-relevant.
@@ -87,12 +88,14 @@ Example: a short-video app, 100M DAU, each watches 40 videos (avg 8 MB at the ch
   Estimate (traffic, storage per year with replication, bandwidth, and one decision) for: URL shortener, Twitter-like feed, WhatsApp-like chat, YouTube-like video, Google Drive-like storage, Uber-like location updates, ad-click counting, an email service, a stock-price ticker fan-out, and a web crawler (1B pages/month).
   check: Ten estimates, each ending in one stated decision.
 - [quiz 15] Answer "Check yourself" in writing
+- [exercise 30] Estimate three System Design School problems before reading them: Pastebin, Instagram, ad click aggregator (QPS, storage per year, bandwidth) | https://systemdesignschool.io/problems | System Design School
+  check: Three estimates with every assumption written down.
 
 === 3 | hld-m1 | Building blocks and when to use each
 goal: Know the standard components well enough to place them correctly and state what each costs.
 why: Case studies are combinations of these blocks; misplacing one (a cache in front of a write-heavy path, a queue where a synchronous answer is needed) is a common error.
 prereq: hld-d02-t1
-related: sd-d26, sd-d35
+related: sd-d39, sd-d24
 ## objectives
 - Explain L4 vs L7 load balancing, health checks and algorithms.
 - Choose a caching strategy (cache-aside, read-through, write-through, write-behind) and an eviction policy; handle stampedes.
@@ -107,11 +110,11 @@ related: sd-d26, sd-d35
 
 **Object storage** (S3 and similar): cheap, durable, effectively unlimited blobs; high per-request latency; the default place for media, backups and data-lake files. Upload large files directly from clients using pre-signed URLs.
 
-**Queues and logs** (SD Day 35): decouple producers and consumers, absorb spikes, enable retries; at-least-once delivery means idempotent consumers.
+**Queues and logs** (SD Day 24): decouple producers and consumers, absorb spikes, enable retries; at-least-once delivery means idempotent consumers.
 
 **Search indexes** (Elasticsearch/OpenSearch): full-text, faceting, fuzzy matching; derived from the system of record.
 
-**Protecting the system.** Rate limiting per client (Day 6), backpressure (bounded queues that slow producers), load shedding (reject low-priority work when overloaded, returning 429/503 quickly), timeouts and circuit breakers (stop calling a failing dependency for a while).
+**Protecting the system.** Rate limiting per client (Day 9), backpressure (bounded queues that slow producers), load shedding (reject low-priority work when overloaded, returning 429/503 quickly), timeouts and circuit breakers (stop calling a failing dependency for a while).
 ## questions
 - When is a cache harmful?
   = When the data is written far more than read (low hit rate, constant invalidation), when staleness violates correctness (account balances during transfers), or when its failure causes a stampede that takes down the database.
@@ -135,6 +138,7 @@ related: sd-d26, sd-d35
   For a news site with 5M DAU (article pages, comments, images, search), draw the architecture using every block from today at most once, and for each block write one sentence: why it is there and what happens when it fails.
   check: Each block has a reason and a failure behaviour.
 - [quiz 15] Answer "Check yourself" in writing
+- [read 30] System Design School primer: "Main components" and the master template | https://systemdesignschool.io/primer | System Design School
 
 === 4 | hld-m1 | API design: resources, pagination, idempotency, versioning
 goal: Design APIs that stay correct under retries, scale with large result sets, and evolve without breaking clients.
@@ -197,3 +201,6 @@ LIMIT %(limit)s"""
   3. Implement `POST /transfers` as a function with an idempotency key stored in the same transaction; show a retry returns the stored result.
   check: Timings showing cursor pages stay fast; an idempotency test that passes.
 - [quiz 15] Answer "Check yourself" in writing
+- [design 30] API design practice: an Amazon Locker service
+  Resources, endpoints, request and response bodies, error codes, idempotency for "reserve a locker" and "pick up with a code", and pagination for a courier's deliveries.
+  check: Every write endpoint is idempotent or says why not; every error has a status code.

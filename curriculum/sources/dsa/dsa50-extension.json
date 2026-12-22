@@ -1,0 +1,1726 @@
+{
+ "version": "2026-12-22",
+ "note": "DSA 50 extension: ten new days inserted after Day 35. The original Days 36-40 follow as Days 46-50, unchanged.",
+ "insertAfter": 35,
+ "phase": {
+  "id": 5,
+  "order": 3.5,
+  "name": "Advanced patterns",
+  "why": "Bits, strings, sweep lines, advanced graphs, range queries, advanced DP and design structures: what separates a strong pass on hard rounds from a borderline one."
+ },
+ "topics": [
+  {
+   "id": "bitmath",
+   "name": "Bits and number theory"
+  },
+  {
+   "id": "strings",
+   "name": "String algorithms"
+  },
+  {
+   "id": "sweep",
+   "name": "Sweep line and scheduling"
+  },
+  {
+   "id": "advgraph",
+   "name": "Advanced graphs"
+  },
+  {
+   "id": "rangeq",
+   "name": "Range queries"
+  },
+  {
+   "id": "advdp",
+   "name": "Advanced dynamic programming"
+  }
+ ],
+ "topicFiles": {
+  "bitmath": [
+   "kb-26-bit-manipulation",
+   "kb-27-math-number-theory"
+  ],
+  "strings": [
+   "kb-29-advanced-strings",
+   "kb-03-strings"
+  ],
+  "sweep": [
+   "11-heaps-intervals-complete",
+   "kb-28-advanced-data-structures"
+  ],
+  "advgraph": [
+   "kb-30-advanced-graphs",
+   "06-graphs-complete"
+  ],
+  "rangeq": [
+   "kb-28-advanced-data-structures"
+  ],
+  "advdp": [
+   "kb-24-dp-advanced",
+   "14-greedy-dp-complete"
+  ]
+ },
+ "notesOnOriginalDays": {
+  "1": "DSA 50: the final measurement is now Day 50, not Day 40. Everything else on this page is the original plan.",
+  "35": "DSA 50: Days 36 to 45 are the new advanced block; the original final week (repair, simulations, mocks, final assessment) is now Days 46 to 50. Your gate today sets your mode for Days 46 to 50."
+ },
+ "days": [
+  {
+   "n": 36,
+   "kind": "concept",
+   "phase": 5,
+   "topic": "bitmath",
+   "title": "Bits and number theory: what the representation gives you for free",
+   "goal": "Use XOR, masks and modular arithmetic as tools with invariants, not tricks, and know the four number-theory routines interviews expect.",
+   "blocks": [
+    {
+     "min": 40,
+     "label": "Warm-up: review queue",
+     "detail": "Re-solve what is due, from a blank editor. Say the invariant before you type."
+    },
+    {
+     "min": 20,
+     "label": "Discovery task",
+     "detail": "Attempt the task under \"Before the lesson\". Write your answer down, right or wrong."
+    },
+    {
+     "min": 50,
+     "label": "Lesson with your coach",
+     "detail": "Reveal the lesson card, then ask Claude for the lesson (Ask Claude button). One idea at a time."
+    },
+    {
+     "min": 150,
+     "label": "Core problems",
+     "detail": "Run the full seven-step loop on each. Start the timer, stop at the limit, log every attempt."
+    },
+    {
+     "min": 30,
+     "label": "Variation drill",
+     "detail": "Take two problems you solved. For each line under \"When the question changes\", say which approach you would switch to and why."
+    },
+    {
+     "min": 35,
+     "label": "Mixed problem",
+     "detail": "One unlabeled problem from an earlier topic. Timed. No hints before the limit."
+    },
+    {
+     "min": 25,
+     "label": "Debrief",
+     "detail": "Tag what broke, paste Claude's feedback into the attempts, write the day note."
+    }
+   ],
+   "lesson": {
+    "derive": "Every number in [3, 1, 3, 2, 1] appears twice except one. Without a hash map, find it in one pass and O(1) space. Then: what does x & (x - 1) do to 12 (binary 1100)? Write the bits before and after and say in one sentence what changed.",
+    "idea": "**XOR is addition without carry**: a ^ a = 0, a ^ 0 = a, and order does not matter, so pairs cancel and the odd one survives. **x & (x - 1)** clears the lowest set bit; **x & -x** isolates it. When counts are not pairs (every number three times), count each bit position modulo 3 instead. **Number theory**: gcd(a, b) = gcd(b, a mod b) in O(log min); fast power squares the base and halves the exponent, O(log n); the sieve of Eratosthenes crosses out multiples starting at p*p, O(n log log n); work modulo 10^9 + 7 by reducing after every multiplication, never only at the end.",
+    "invariant": "Fast power: after each step, answer * base^exp equals the original x^n. Bit counting mod 3: for every bit position, the count of numbers with that bit set, mod 3, is exactly the single number's bit.",
+    "cues": [
+     "\"Every element appears twice/three times except\", \"without extra space\".",
+     "\"Power\", \"modulo 10^9 + 7\", \"count primes below n\", \"divisible\", \"gcd\".",
+     "Values up to about 20 or a \"subset of a small set\": a bitmask can stand for the set."
+    ],
+    "switch": [
+     "Two odd ones out (Single Number III): XOR everything, split the numbers by any set bit of the result, XOR each group.",
+     "Counts other than 2: count bits mod k.",
+     "Range AND of [m, n]: the answer is the common binary prefix; shift both right until they meet.",
+     "Exponent can be negative: invert the base first; in Python watch float precision only at the end."
+    ],
+    "traps": [
+     "Python ints do not overflow: problems that assume 32-bit (Reverse Bits, Sum of Two Integers) need an explicit mask 0xFFFFFFFF and a sign fix.",
+     "Operator precedence: in C, Java and JavaScript x & 1 == 0 parses as x & (1 == 0); Python parses it as (x & 1) == 0. Write the parentheses anyway: interviewers read across languages.",
+     "Sieve starting at 2*p instead of p*p is correct but slow; starting at p is wrong (it crosses out p).",
+     "Reducing modulo only at the end lets intermediate values grow huge (slow in Python, wrong elsewhere)."
+    ],
+    "ref": "knowledge-base-2026-09/26-bit-manipulation.md"
+   },
+   "notes": "New in DSA 50. Your knowledge base has the full treatment in 26-bit-manipulation and 27-math-number-theory (Library).",
+   "sims": [],
+   "problems": [
+    {
+     "id": 268,
+     "title": "Missing Number",
+     "url": "https://leetcode.com/problems/missing-number/",
+     "diff": "Easy",
+     "role": "drill",
+     "topic": "bitmath",
+     "limit": 15
+    },
+    {
+     "id": 190,
+     "title": "Reverse Bits",
+     "url": "https://leetcode.com/problems/reverse-bits/",
+     "diff": "Easy",
+     "role": "drill",
+     "topic": "bitmath",
+     "limit": 15
+    },
+    {
+     "id": 137,
+     "title": "Single Number II",
+     "url": "https://leetcode.com/problems/single-number-ii/",
+     "diff": "Medium",
+     "role": "core",
+     "topic": "bitmath",
+     "limit": 30
+    },
+    {
+     "id": 260,
+     "title": "Single Number III",
+     "url": "https://leetcode.com/problems/single-number-iii/",
+     "diff": "Medium",
+     "role": "core",
+     "topic": "bitmath",
+     "limit": 30
+    },
+    {
+     "id": 201,
+     "title": "Bitwise AND of Numbers Range",
+     "url": "https://leetcode.com/problems/bitwise-and-of-numbers-range/",
+     "diff": "Medium",
+     "role": "core",
+     "topic": "bitmath",
+     "limit": 30
+    },
+    {
+     "id": 1922,
+     "title": "Count Good Numbers",
+     "url": "https://leetcode.com/problems/count-good-numbers/",
+     "diff": "Medium",
+     "role": "core",
+     "topic": "bitmath",
+     "limit": 30
+    },
+    {
+     "id": 204,
+     "title": "Count Primes",
+     "url": "https://leetcode.com/problems/count-primes/",
+     "diff": "Medium",
+     "role": "core",
+     "topic": "bitmath",
+     "limit": 30
+    },
+    {
+     "id": 371,
+     "title": "Sum of Two Integers",
+     "url": "https://leetcode.com/problems/sum-of-two-integers/",
+     "diff": "Medium",
+     "role": "more",
+     "topic": "bitmath",
+     "limit": 30
+    },
+    {
+     "id": 172,
+     "title": "Factorial Trailing Zeroes",
+     "url": "https://leetcode.com/problems/factorial-trailing-zeroes/",
+     "diff": "Medium",
+     "role": "more",
+     "topic": "bitmath",
+     "limit": 30
+    },
+    {
+     "id": 43,
+     "title": "Multiply Strings",
+     "url": "https://leetcode.com/problems/multiply-strings/",
+     "diff": "Medium",
+     "role": "more",
+     "topic": "bitmath",
+     "limit": 30
+    },
+    {
+     "id": 1071,
+     "title": "Greatest Common Divisor of Strings",
+     "url": "https://leetcode.com/problems/greatest-common-divisor-of-strings/",
+     "diff": "Easy",
+     "role": "more",
+     "topic": "bitmath",
+     "limit": 15
+    },
+    {
+     "id": 2275,
+     "title": "Largest Combination With Bitwise AND Greater Than Zero",
+     "url": "https://leetcode.com/problems/largest-combination-with-bitwise-and-greater-than-zero/",
+     "diff": "Medium",
+     "role": "stretch",
+     "topic": "bitmath",
+     "limit": 30
+    },
+    {
+     "id": 2958,
+     "title": "Length of Longest Subarray With at Most K Frequency",
+     "url": "https://leetcode.com/problems/length-of-longest-subarray-with-at-most-k-frequency/",
+     "diff": "Medium",
+     "role": "mixed",
+     "topic": "window",
+     "limit": 30
+    }
+   ],
+   "origin": "new"
+  },
+  {
+   "n": 37,
+   "kind": "concept",
+   "phase": 5,
+   "topic": "strings",
+   "title": "String algorithms: prefix function, rolling hash and Z",
+   "goal": "Find patterns in text in linear time, and know when hashing substrings is the honest answer.",
+   "blocks": [
+    {
+     "min": 40,
+     "label": "Warm-up: review queue",
+     "detail": "Re-solve what is due, from a blank editor. Say the invariant before you type."
+    },
+    {
+     "min": 20,
+     "label": "Discovery task",
+     "detail": "Attempt the task under \"Before the lesson\". Write your answer down, right or wrong."
+    },
+    {
+     "min": 50,
+     "label": "Lesson with your coach",
+     "detail": "Reveal the lesson card, then ask Claude for the lesson (Ask Claude button). One idea at a time."
+    },
+    {
+     "min": 150,
+     "label": "Core problems",
+     "detail": "Run the full seven-step loop on each. Start the timer, stop at the limit, log every attempt."
+    },
+    {
+     "min": 30,
+     "label": "Variation drill",
+     "detail": "Take two problems you solved. For each line under \"When the question changes\", say which approach you would switch to and why."
+    },
+    {
+     "min": 35,
+     "label": "Mixed problem",
+     "detail": "One unlabeled problem from an earlier topic. Timed. No hints before the limit."
+    },
+    {
+     "min": 25,
+     "label": "Debrief",
+     "detail": "Tag what broke, paste Claude's feedback into the attempts, write the day note."
+    }
+   ],
+   "lesson": {
+    "derive": "Pattern \"abab\" in text \"abababc\". The naive matcher fails at text index 4 after matching \"abab\" from index 0. How far can it safely shift the pattern, and which property of \"abab\" tells you? Write the longest proper prefix that is also a suffix for each prefix of \"abab\".",
+    "idea": "The naive matcher recomputes comparisons it has already made. The **prefix function** pi[i] (length of the longest proper prefix of s[:i+1] that is also its suffix) tells you where to resume after a mismatch, so **KMP** never moves backwards in the text: O(n + m). Build pi for pattern + \"#\" + text and every position where pi equals len(pattern) is a match. The **Z-array** z[i] = length of the longest substring starting at i that matches a prefix; same power, sometimes easier to reason about. **Rolling hash** turns \"compare two substrings\" into comparing two numbers in O(1) after O(n) preprocessing; combine it with binary search on the length when the question is \"the longest substring that ...\". Hashes can collide: use a large modulus (or two) and verify on match when correctness matters.",
+    "invariant": "While computing pi, j is always the length of the current border: the longest proper prefix of s[:i] that is also its suffix. On mismatch, the next candidate border is pi[j - 1], never anything in between.",
+    "cues": [
+     "\"Find the pattern\", \"repeated substring\", \"longest prefix that is also a suffix\", \"shortest palindrome by adding in front\".",
+     "\"Longest duplicate substring\", \"distinct substrings\": rolling hash plus binary search on length.",
+     "Comparing many substrings for equality."
+    ],
+    "switch": [
+     "One pattern, one text: KMP or Z. Many patterns: a trie (Aho-Corasick is beyond interviews).",
+     "Palindromes: expand around centres (O(n^2)) is usually enough; Manacher is rarely asked.",
+     "Anagram windows: counts and a sliding window, not string algorithms."
+    ],
+    "traps": [
+     "Python's s.find and slicing are fine in production but the interviewer asked for the algorithm; say both.",
+     "Building pi with i starting at 0 instead of 1.",
+     "Rolling hash with a small modulus: collisions give wrong answers on adversarial tests.",
+     "Slicing s[i:i+k] inside a loop costs O(k) each time; hashing exists to avoid that."
+    ],
+    "ref": "knowledge-base-2026-09/29-advanced-strings.md"
+   },
+   "notes": "New in DSA 50. Library: 29-advanced-strings and 03-strings from your knowledge base.",
+   "sims": [],
+   "problems": [
+    {
+     "id": 28,
+     "title": "Find the Index of the First Occurrence in a String",
+     "url": "https://leetcode.com/problems/find-the-index-of-the-first-occurrence-in-a-string/",
+     "diff": "Easy",
+     "role": "drill",
+     "topic": "strings",
+     "limit": 15
+    },
+    {
+     "id": 796,
+     "title": "Rotate String",
+     "url": "https://leetcode.com/problems/rotate-string/",
+     "diff": "Easy",
+     "role": "drill",
+     "topic": "strings",
+     "limit": 15
+    },
+    {
+     "id": 459,
+     "title": "Repeated Substring Pattern",
+     "url": "https://leetcode.com/problems/repeated-substring-pattern/",
+     "diff": "Easy",
+     "role": "core",
+     "topic": "strings",
+     "limit": 15
+    },
+    {
+     "id": 187,
+     "title": "Repeated DNA Sequences",
+     "url": "https://leetcode.com/problems/repeated-dna-sequences/",
+     "diff": "Medium",
+     "role": "core",
+     "topic": "strings",
+     "limit": 30
+    },
+    {
+     "id": 686,
+     "title": "Repeated String Match",
+     "url": "https://leetcode.com/problems/repeated-string-match/",
+     "diff": "Medium",
+     "role": "core",
+     "topic": "strings",
+     "limit": 30
+    },
+    {
+     "id": 1392,
+     "title": "Longest Happy Prefix",
+     "url": "https://leetcode.com/problems/longest-happy-prefix/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "strings",
+     "limit": 45
+    },
+    {
+     "id": 214,
+     "title": "Shortest Palindrome",
+     "url": "https://leetcode.com/problems/shortest-palindrome/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "strings",
+     "limit": 45
+    },
+    {
+     "id": 1910,
+     "title": "Remove All Occurrences of a Substring",
+     "url": "https://leetcode.com/problems/remove-all-occurrences-of-a-substring/",
+     "diff": "Medium",
+     "role": "more",
+     "topic": "strings",
+     "limit": 30
+    },
+    {
+     "id": 1044,
+     "title": "Longest Duplicate Substring",
+     "url": "https://leetcode.com/problems/longest-duplicate-substring/",
+     "diff": "Hard",
+     "role": "stretch",
+     "topic": "strings",
+     "limit": 45
+    },
+    {
+     "id": 2223,
+     "title": "Sum of Scores of Built Strings",
+     "url": "https://leetcode.com/problems/sum-of-scores-of-built-strings/",
+     "diff": "Hard",
+     "role": "stretch",
+     "topic": "strings",
+     "limit": 45
+    },
+    {
+     "id": 2799,
+     "title": "Count Complete Subarrays in an Array",
+     "url": "https://leetcode.com/problems/count-complete-subarrays-in-an-array/",
+     "diff": "Medium",
+     "role": "mixed",
+     "topic": "window",
+     "limit": 30
+    }
+   ],
+   "origin": "new"
+  },
+  {
+   "n": 38,
+   "kind": "concept",
+   "phase": 5,
+   "topic": "sweep",
+   "title": "Sweep line and scheduling: events in order, state in a heap",
+   "goal": "Turn interval problems into a sorted stream of events, and scheduling problems into \"process in time order, choose the best available with a heap\".",
+   "blocks": [
+    {
+     "min": 40,
+     "label": "Warm-up: review queue",
+     "detail": "Re-solve what is due, from a blank editor. Say the invariant before you type."
+    },
+    {
+     "min": 20,
+     "label": "Discovery task",
+     "detail": "Attempt the task under \"Before the lesson\". Write your answer down, right or wrong."
+    },
+    {
+     "min": 50,
+     "label": "Lesson with your coach",
+     "detail": "Reveal the lesson card, then ask Claude for the lesson (Ask Claude button). One idea at a time."
+    },
+    {
+     "min": 150,
+     "label": "Core problems",
+     "detail": "Run the full seven-step loop on each. Start the timer, stop at the limit, log every attempt."
+    },
+    {
+     "min": 30,
+     "label": "Variation drill",
+     "detail": "Take two problems you solved. For each line under \"When the question changes\", say which approach you would switch to and why."
+    },
+    {
+     "min": 35,
+     "label": "Mixed problem",
+     "detail": "One unlabeled problem from an earlier topic. Timed. No hints before the limit."
+    },
+    {
+     "min": 25,
+     "label": "Debrief",
+     "detail": "Tag what broke, paste Claude's feedback into the attempts, write the day note."
+    }
+   ],
+   "lesson": {
+    "derive": "Bookings [10, 20), [15, 25), [20, 30). Without drawing, what is the maximum number of overlapping bookings? Do it by listing events (time, +1 or -1), sorting them, and keeping a running sum. What must happen when an end and a start share time 20?",
+    "idea": "A **sweep line** replaces \"compare every pair of intervals\" (O(n^2)) with \"visit every endpoint once in sorted order\" (O(n log n)). Each event changes a small state: a counter (overlaps), a multiset of heights (skyline), or a heap of active items. **Scheduling** problems add a choice at each time: put the items that have become available into a heap keyed by what you want next (shortest job, earliest free server, largest profit) and pop. The heap holds exactly the candidates that are legal now. **Greedy with a heap and regret** (Course Schedule III): take every course in deadline order; when the total exceeds the deadline, drop the longest course taken so far. Exchange argument: dropping the longest frees the most time and never reduces the count.",
+    "invariant": "After processing all events with time <= t, the state describes exactly the intervals active at t. In the regret greedy, the heap always holds the largest set of courses that fits within the current deadline, with the smallest total duration among sets of that size.",
+    "cues": [
+     "\"Maximum overlap\", \"minimum rooms\", \"booking\", \"double booking\", \"merge or insert intervals online\".",
+     "\"Process tasks in order\", \"servers\", \"CPU\", \"earliest available\".",
+     "\"Maximise count subject to deadlines\", \"pick projects with capital\"."
+    ],
+    "switch": [
+     "Only need counts at query points: a difference array over sorted coordinates, then prefix sums.",
+     "Intervals arrive online with removals: a sorted container (or a balanced tree); a heap cannot delete arbitrary items cheaply.",
+     "Queries ask \"smallest interval containing x\": sort queries too and sweep both (offline)."
+    ],
+    "traps": [
+     "Tie order at the same time: decide whether an end at t frees space for a start at t (half-open intervals: ends first).",
+     "Lazy deletion from a heap: pop stale entries before reading the top.",
+     "Meeting Rooms III: when no room is free, the delayed meeting keeps its duration, not its end time.",
+     "Skyline: emitting a key point when the height does not change."
+    ],
+    "ref": "knowledge-base-2026-09/28-advanced-data-structures.md"
+   },
+   "notes": "New in DSA 50. Five hards in the core set: give each the full 45 minutes and log honestly; partial progress with a correct brute force is a result.",
+   "sims": [],
+   "problems": [
+    {
+     "id": 729,
+     "title": "My Calendar I",
+     "url": "https://leetcode.com/problems/my-calendar-i/",
+     "diff": "Medium",
+     "role": "drill",
+     "topic": "sweep",
+     "limit": 30
+    },
+    {
+     "id": 1834,
+     "title": "Single-Threaded CPU",
+     "url": "https://leetcode.com/problems/single-threaded-cpu/",
+     "diff": "Medium",
+     "role": "drill",
+     "topic": "sweep",
+     "limit": 30
+    },
+    {
+     "id": 731,
+     "title": "My Calendar II",
+     "url": "https://leetcode.com/problems/my-calendar-ii/",
+     "diff": "Medium",
+     "role": "core",
+     "topic": "sweep",
+     "limit": 30
+    },
+    {
+     "id": 2402,
+     "title": "Meeting Rooms III",
+     "url": "https://leetcode.com/problems/meeting-rooms-iii/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "sweep",
+     "limit": 45
+    },
+    {
+     "id": 630,
+     "title": "Course Schedule III",
+     "url": "https://leetcode.com/problems/course-schedule-iii/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "sweep",
+     "limit": 45
+    },
+    {
+     "id": 502,
+     "title": "IPO",
+     "url": "https://leetcode.com/problems/ipo/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "sweep",
+     "limit": 45
+    },
+    {
+     "id": 218,
+     "title": "The Skyline Problem",
+     "url": "https://leetcode.com/problems/the-skyline-problem/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "sweep",
+     "limit": 45
+    },
+    {
+     "id": 1851,
+     "title": "Minimum Interval to Include Each Query",
+     "url": "https://leetcode.com/problems/minimum-interval-to-include-each-query/",
+     "diff": "Hard",
+     "role": "more",
+     "topic": "sweep",
+     "limit": 45
+    },
+    {
+     "id": 352,
+     "title": "Data Stream as Disjoint Intervals",
+     "url": "https://leetcode.com/problems/data-stream-as-disjoint-intervals/",
+     "diff": "Hard",
+     "role": "more",
+     "topic": "sweep",
+     "limit": 45
+    },
+    {
+     "id": 732,
+     "title": "My Calendar III",
+     "url": "https://leetcode.com/problems/my-calendar-iii/",
+     "diff": "Hard",
+     "role": "stretch",
+     "topic": "sweep",
+     "limit": 45
+    },
+    {
+     "id": 1052,
+     "title": "Grumpy Bookstore Owner",
+     "url": "https://leetcode.com/problems/grumpy-bookstore-owner/",
+     "diff": "Medium",
+     "role": "mixed",
+     "topic": "window",
+     "limit": 30
+    }
+   ],
+   "origin": "new"
+  },
+  {
+   "n": 39,
+   "kind": "concept",
+   "phase": 5,
+   "topic": "advgraph",
+   "title": "Shortest paths beyond Dijkstra: counting, 0-1 BFS, all pairs",
+   "goal": "Choose the shortest-path algorithm from the edge weights and the question asked, and extend Dijkstra to count paths and find second-best paths.",
+   "blocks": [
+    {
+     "min": 40,
+     "label": "Warm-up: review queue",
+     "detail": "Re-solve what is due, from a blank editor. Say the invariant before you type."
+    },
+    {
+     "min": 20,
+     "label": "Discovery task",
+     "detail": "Attempt the task under \"Before the lesson\". Write your answer down, right or wrong."
+    },
+    {
+     "min": 50,
+     "label": "Lesson with your coach",
+     "detail": "Reveal the lesson card, then ask Claude for the lesson (Ask Claude button). One idea at a time."
+    },
+    {
+     "min": 150,
+     "label": "Core problems",
+     "detail": "Run the full seven-step loop on each. Start the timer, stop at the limit, log every attempt."
+    },
+    {
+     "min": 30,
+     "label": "Variation drill",
+     "detail": "Take two problems you solved. For each line under \"When the question changes\", say which approach you would switch to and why."
+    },
+    {
+     "min": 35,
+     "label": "Mixed problem",
+     "detail": "One unlabeled problem from an earlier topic. Timed. No hints before the limit."
+    },
+    {
+     "min": 25,
+     "label": "Debrief",
+     "detail": "Tag what broke, paste Claude's feedback into the attempts, write the day note."
+    }
+   ],
+   "lesson": {
+    "derive": "A grid where moving in the arrow's direction costs 0 and any other move costs 1. Plain BFS treats every move as cost 1: give a 2x2 example where it returns the wrong answer. Then: what single change to BFS's queue handling fixes it?",
+    "idea": "Pick by weights: **all equal** → BFS. **0 or 1** → 0-1 BFS with a deque (push 0-edges to the front, 1-edges to the back), O(V + E). **Non-negative** → Dijkstra, O(E log V). **Negative edges or \"at most k edges\"** → Bellman-Ford rounds (k + 1 rounds, copy the array each round). **All pairs with small V (<= ~400)** → Floyd-Warshall, O(V^3), three lines. Dijkstra extends: **count shortest paths** by adding counts when you find an equal distance and resetting when you find a shorter one; **second shortest** by keeping two distances per node and allowing each node to be settled twice.",
+    "invariant": "Dijkstra: when a node is popped with distance d and d equals its best known distance, no shorter path to it exists, because every other path must leave the settled set through an edge of non-negative weight. Floyd-Warshall: after processing intermediate k, dist[i][j] is the shortest path using only intermediates 0..k.",
+    "cues": [
+     "\"Minimum cost\", \"number of ways to arrive\", \"modulo\", \"second minimum time\".",
+     "Costs of 0 and 1 (\"change direction\", \"remove obstacle\").",
+     "Small number of cities and \"for every pair\", \"threshold distance\", \"is a prerequisite of\"."
+    ],
+    "switch": [
+     "Edge limit k: Bellman-Ford with k + 1 rounds, not Dijkstra (Dijkstra's greedy choice ignores edge counts).",
+     "Need paths from many sources to one target: run Dijkstra once from the target on the reversed graph.",
+     "Distances bounded and small: a bucket queue (Dial) instead of a heap."
+    ],
+    "traps": [
+     "Not skipping stale heap entries (if d > dist[u]: continue): correct but can blow up time.",
+     "Counting paths modulo 10^9 + 7 but comparing distances after taking the modulo.",
+     "Floyd-Warshall with k as the inner loop: wrong order, wrong answers.",
+     "Second Minimum Time: traffic-light waiting depends on the arrival time, so you must carry time, not edge count, through the search."
+    ],
+    "ref": "knowledge-base-2026-09/30-advanced-graphs.md"
+   },
+   "notes": "New in DSA 50. Day 25 introduced Dijkstra; today assumes it. If Day 25 is still marked hinted, re-solve 743 first.",
+   "sims": [],
+   "problems": [
+    {
+     "id": 1334,
+     "title": "Find the City With the Smallest Number of Neighbors at a Threshold Distance",
+     "url": "https://leetcode.com/problems/find-the-city-with-the-smallest-number-of-neighbors-at-a-threshold-distance/",
+     "diff": "Medium",
+     "role": "drill",
+     "topic": "advgraph",
+     "limit": 30
+    },
+    {
+     "id": 1976,
+     "title": "Number of Ways to Arrive at Destination",
+     "url": "https://leetcode.com/problems/number-of-ways-to-arrive-at-destination/",
+     "diff": "Medium",
+     "role": "core",
+     "topic": "advgraph",
+     "limit": 30
+    },
+    {
+     "id": 1368,
+     "title": "Minimum Cost to Make at Least One Valid Path in a Grid",
+     "url": "https://leetcode.com/problems/minimum-cost-to-make-at-least-one-valid-path-in-a-grid/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "advgraph",
+     "limit": 45
+    },
+    {
+     "id": 1462,
+     "title": "Course Schedule IV",
+     "url": "https://leetcode.com/problems/course-schedule-iv/",
+     "diff": "Medium",
+     "role": "core",
+     "topic": "advgraph",
+     "limit": 30
+    },
+    {
+     "id": 2045,
+     "title": "Second Minimum Time to Reach Destination",
+     "url": "https://leetcode.com/problems/second-minimum-time-to-reach-destination/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "advgraph",
+     "limit": 45
+    },
+    {
+     "id": 1786,
+     "title": "Number of Restricted Paths From First to Last Node",
+     "url": "https://leetcode.com/problems/number-of-restricted-paths-from-first-to-last-node/",
+     "diff": "Medium",
+     "role": "more",
+     "topic": "advgraph",
+     "limit": 30
+    },
+    {
+     "id": 882,
+     "title": "Reachable Nodes In Subdivided Graph",
+     "url": "https://leetcode.com/problems/reachable-nodes-in-subdivided-graph/",
+     "diff": "Hard",
+     "role": "more",
+     "topic": "advgraph",
+     "limit": 45
+    },
+    {
+     "id": 2203,
+     "title": "Minimum Weighted Subgraph With the Required Paths",
+     "url": "https://leetcode.com/problems/minimum-weighted-subgraph-with-the-required-paths/",
+     "diff": "Hard",
+     "role": "stretch",
+     "topic": "advgraph",
+     "limit": 45
+    },
+    {
+     "id": 2096,
+     "title": "Step-By-Step Directions From a Binary Tree Node to Another",
+     "url": "https://leetcode.com/problems/step-by-step-directions-from-a-binary-tree-node-to-another/",
+     "diff": "Medium",
+     "role": "mixed",
+     "topic": "tree",
+     "limit": 30
+    }
+   ],
+   "origin": "new"
+  },
+  {
+   "n": 40,
+   "kind": "concept",
+   "phase": 5,
+   "topic": "advgraph",
+   "title": "Graph structure: spanning trees, bridges and ordering with values",
+   "goal": "Build minimum spanning trees, find the edges a network cannot lose, and run DP over a topological order.",
+   "blocks": [
+    {
+     "min": 40,
+     "label": "Warm-up: review queue",
+     "detail": "Re-solve what is due, from a blank editor. Say the invariant before you type."
+    },
+    {
+     "min": 20,
+     "label": "Discovery task",
+     "detail": "Attempt the task under \"Before the lesson\". Write your answer down, right or wrong."
+    },
+    {
+     "min": 50,
+     "label": "Lesson with your coach",
+     "detail": "Reveal the lesson card, then ask Claude for the lesson (Ask Claude button). One idea at a time."
+    },
+    {
+     "min": 150,
+     "label": "Core problems",
+     "detail": "Run the full seven-step loop on each. Start the timer, stop at the limit, log every attempt."
+    },
+    {
+     "min": 30,
+     "label": "Variation drill",
+     "detail": "Take two problems you solved. For each line under \"When the question changes\", say which approach you would switch to and why."
+    },
+    {
+     "min": 35,
+     "label": "Mixed problem",
+     "detail": "One unlabeled problem from an earlier topic. Timed. No hints before the limit."
+    },
+    {
+     "min": 25,
+     "label": "Debrief",
+     "detail": "Tag what broke, paste Claude's feedback into the attempts, write the day note."
+    }
+   ],
+   "lesson": {
+    "derive": "Four cities with roads (cost): A-B 1, B-C 2, A-C 3, C-D 4. Which roads would you build to connect everything at minimum total cost? Now say the rule you used as a sentence about the cheapest edge that does not form a cycle, and why it is safe.",
+    "idea": "**Kruskal**: sort edges by weight, add an edge if union-find says its ends are in different components. Safe by the **cut property**: the cheapest edge crossing any cut belongs to some MST. **Critical and pseudo-critical edges**: an edge is critical if removing it raises the MST weight (or disconnects); pseudo-critical if forcing it in keeps the weight optimal. **Bridges** (Tarjan): in a DFS, edge (u, v) is a bridge when low[v] > disc[u], where low[v] is the earliest discovery time reachable from v's subtree using one back edge. **DP on a DAG**: compute a topological order (Kahn's algorithm), then relax values along it; longest paths and \"max colour count on any path\" are one pass. A cycle shows up as nodes never reaching in-degree zero.",
+    "invariant": "Kruskal: the chosen edges are always a subset of some minimum spanning tree. Kahn: every node is processed only after all its predecessors, so its DP value is final when it leaves the queue.",
+    "cues": [
+     "\"Connect all\", \"minimum cost to connect\", \"remove the maximum number of edges and stay connected\".",
+     "\"Critical connections\", \"single point of failure\".",
+     "\"Minimum time to finish all courses with durations\", \"largest value along any path\", \"detect a cycle and otherwise compute\"."
+    ],
+    "switch": [
+     "Dense graph given as points: Prim with a heap, or O(V^2) Prim without one.",
+     "Need ordering inside groups too (Sort Items by Groups): two levels of topological sort.",
+     "Undirected cycle detection only: union-find is simpler than DFS colouring."
+    ],
+    "traps": [
+     "Union-find without path compression or union by rank on large inputs.",
+     "Bridges: treating the edge back to the parent as a back edge (skip the parent edge, not the parent node, if multi-edges exist).",
+     "Kahn's algorithm: forgetting nodes with no edges at all.",
+     "Building a Matrix With Conditions: rows and columns are two independent orders; a cycle in either means no answer."
+    ],
+    "ref": "knowledge-base-2026-09/30-advanced-graphs.md"
+   },
+   "notes": "New in DSA 50. Heavy day: if the five hards do not fit, keep 1192 and 2050 and move the rest to your review queue yourself.",
+   "sims": [],
+   "problems": [
+    {
+     "id": 1061,
+     "title": "Lexicographically Smallest Equivalent String",
+     "url": "https://leetcode.com/problems/lexicographically-smallest-equivalent-string/",
+     "diff": "Medium",
+     "role": "drill",
+     "topic": "advgraph",
+     "limit": 30
+    },
+    {
+     "id": 1489,
+     "title": "Find Critical and Pseudo-Critical Edges in Minimum Spanning Tree",
+     "url": "https://leetcode.com/problems/find-critical-and-pseudo-critical-edges-in-minimum-spanning-tree/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "advgraph",
+     "limit": 45
+    },
+    {
+     "id": 1192,
+     "title": "Critical Connections in a Network",
+     "url": "https://leetcode.com/problems/critical-connections-in-a-network/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "advgraph",
+     "limit": 45
+    },
+    {
+     "id": 2050,
+     "title": "Parallel Courses III",
+     "url": "https://leetcode.com/problems/parallel-courses-iii/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "advgraph",
+     "limit": 45
+    },
+    {
+     "id": 1857,
+     "title": "Largest Color Value in a Directed Graph",
+     "url": "https://leetcode.com/problems/largest-color-value-in-a-directed-graph/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "advgraph",
+     "limit": 45
+    },
+    {
+     "id": 2392,
+     "title": "Build a Matrix With Conditions",
+     "url": "https://leetcode.com/problems/build-a-matrix-with-conditions/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "advgraph",
+     "limit": 45
+    },
+    {
+     "id": 1203,
+     "title": "Sort Items by Groups Respecting Dependencies",
+     "url": "https://leetcode.com/problems/sort-items-by-groups-respecting-dependencies/",
+     "diff": "Hard",
+     "role": "more",
+     "topic": "advgraph",
+     "limit": 45
+    },
+    {
+     "id": 1579,
+     "title": "Remove Max Number of Edges to Keep Graph Fully Traversable",
+     "url": "https://leetcode.com/problems/remove-max-number-of-edges-to-keep-graph-fully-traversable/",
+     "diff": "Hard",
+     "role": "stretch",
+     "topic": "advgraph",
+     "limit": 45
+    },
+    {
+     "id": 2033,
+     "title": "Minimum Operations to Make a Uni-Value Grid",
+     "url": "https://leetcode.com/problems/minimum-operations-to-make-a-uni-value-grid/",
+     "diff": "Medium",
+     "role": "mixed",
+     "topic": "greedy",
+     "limit": 30
+    }
+   ],
+   "origin": "new"
+  },
+  {
+   "n": 41,
+   "kind": "concept",
+   "phase": 5,
+   "topic": "rangeq",
+   "title": "Range queries: Fenwick trees and segment trees",
+   "goal": "Answer range queries under updates in O(log n), and recognise \"count smaller elements so far\" as a Fenwick tree over values.",
+   "blocks": [
+    {
+     "min": 40,
+     "label": "Warm-up: review queue",
+     "detail": "Re-solve what is due, from a blank editor. Say the invariant before you type."
+    },
+    {
+     "min": 20,
+     "label": "Discovery task",
+     "detail": "Attempt the task under \"Before the lesson\". Write your answer down, right or wrong."
+    },
+    {
+     "min": 50,
+     "label": "Lesson with your coach",
+     "detail": "Reveal the lesson card, then ask Claude for the lesson (Ask Claude button). One idea at a time."
+    },
+    {
+     "min": 150,
+     "label": "Core problems",
+     "detail": "Run the full seven-step loop on each. Start the timer, stop at the limit, log every attempt."
+    },
+    {
+     "min": 30,
+     "label": "Variation drill",
+     "detail": "Take two problems you solved. For each line under \"When the question changes\", say which approach you would switch to and why."
+    },
+    {
+     "min": 35,
+     "label": "Mixed problem",
+     "detail": "One unlabeled problem from an earlier topic. Timed. No hints before the limit."
+    },
+    {
+     "min": 25,
+     "label": "Debrief",
+     "detail": "Tag what broke, paste Claude's feedback into the attempts, write the day note."
+    }
+   ],
+   "lesson": {
+    "derive": "nums = [5, 2, 6, 1]. For each element, count the smaller elements to its right, by hand. The brute force is O(n^2). Walk the array from the right while keeping a table count[value]: what question do you ask the table at each step, and why is a plain prefix-sum array too slow when the table changes?",
+    "idea": "Prefix sums answer range sums in O(1) but an update costs O(n). A **Fenwick tree** (binary indexed tree) stores partial sums so both update and prefix query are O(log n): i += i & -i to update, i -= i & -i to query. Use it over **positions** (range sums with updates) or over **values** after coordinate compression (\"how many seen so far are smaller than x\", inversion counts). A **segment tree** generalises to any associative operation (min, max, gcd, sum) and to range updates with lazy propagation; it is the tool when the query is not a prefix (range max) or the update is a range assignment. Merge sort can answer offline counting questions too (Reverse Pairs, Count of Range Sum): count during the merge, while both halves are sorted.",
+    "invariant": "Fenwick: tree[i] holds the sum of the range (i - lowbit(i), i]; a prefix query adds disjoint such ranges that exactly cover [1, i]. Segment tree: each node's value is the operation applied to its children's ranges, and a lazy tag means \"this pending update applies to the whole subtree\".",
+    "cues": [
+     "\"Update and query ranges many times\", \"mutable\".",
+     "\"Count smaller after self\", \"reverse pairs\", \"inversions\", \"number of elements less than x inserted so far\".",
+     "\"Max over a range with updates\", \"falling squares\", \"booking with capacity per row\"."
+    ],
+    "switch": [
+     "No updates: prefix sums (sum) or a sparse table (min/max), O(1) queries.",
+     "Values are huge: coordinate-compress to ranks first.",
+     "Only need intervals added/removed and coverage queries: a sorted list of disjoint intervals (Range Module) can be simpler than a segment tree."
+    ],
+    "traps": [
+     "Fenwick trees are 1-indexed: index 0 loops forever.",
+     "Compressing coordinates but forgetting the query values (Count of Range Sum needs prefix - upper and prefix - lower too).",
+     "Segment tree arrays sized 2n for the iterative version, 4n for recursive.",
+     "Lazy propagation: pushing the tag down before reading children, every time."
+    ],
+    "ref": "knowledge-base-2026-09/28-advanced-data-structures.md"
+   },
+   "notes": "New in DSA 50. Range structures are asked less often than the core topics; the value today is the Fenwick-over-values idea, which turns several hards into mediums.",
+   "sims": [],
+   "problems": [
+    {
+     "id": 307,
+     "title": "Range Sum Query - Mutable",
+     "url": "https://leetcode.com/problems/range-sum-query-mutable/",
+     "diff": "Medium",
+     "role": "drill",
+     "topic": "rangeq",
+     "limit": 30
+    },
+    {
+     "id": 315,
+     "title": "Count of Smaller Numbers After Self",
+     "url": "https://leetcode.com/problems/count-of-smaller-numbers-after-self/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "rangeq",
+     "limit": 45
+    },
+    {
+     "id": 493,
+     "title": "Reverse Pairs",
+     "url": "https://leetcode.com/problems/reverse-pairs/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "rangeq",
+     "limit": 45
+    },
+    {
+     "id": 699,
+     "title": "Falling Squares",
+     "url": "https://leetcode.com/problems/falling-squares/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "rangeq",
+     "limit": 45
+    },
+    {
+     "id": 2407,
+     "title": "Longest Increasing Subsequence II",
+     "url": "https://leetcode.com/problems/longest-increasing-subsequence-ii/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "rangeq",
+     "limit": 45
+    },
+    {
+     "id": 327,
+     "title": "Count of Range Sum",
+     "url": "https://leetcode.com/problems/count-of-range-sum/",
+     "diff": "Hard",
+     "role": "more",
+     "topic": "rangeq",
+     "limit": 45
+    },
+    {
+     "id": 1649,
+     "title": "Create Sorted Array through Instructions",
+     "url": "https://leetcode.com/problems/create-sorted-array-through-instructions/",
+     "diff": "Hard",
+     "role": "more",
+     "topic": "rangeq",
+     "limit": 45
+    },
+    {
+     "id": 715,
+     "title": "Range Module",
+     "url": "https://leetcode.com/problems/range-module/",
+     "diff": "Hard",
+     "role": "more",
+     "topic": "rangeq",
+     "limit": 45
+    },
+    {
+     "id": 2286,
+     "title": "Booking Concert Tickets in Groups",
+     "url": "https://leetcode.com/problems/booking-concert-tickets-in-groups/",
+     "diff": "Hard",
+     "role": "stretch",
+     "topic": "rangeq",
+     "limit": 45
+    },
+    {
+     "id": 2563,
+     "title": "Count the Number of Fair Pairs",
+     "url": "https://leetcode.com/problems/count-the-number-of-fair-pairs/",
+     "diff": "Medium",
+     "role": "mixed",
+     "topic": "twoptr",
+     "limit": 30
+    }
+   ],
+   "origin": "new"
+  },
+  {
+   "n": 42,
+   "kind": "concept",
+   "phase": 5,
+   "topic": "advdp",
+   "title": "Dynamic programming V: intervals and bitmasks",
+   "goal": "Recognise problems whose state is a range [i, j] or a subset, and derive the transition from the last decision.",
+   "blocks": [
+    {
+     "min": 40,
+     "label": "Warm-up: review queue",
+     "detail": "Re-solve what is due, from a blank editor. Say the invariant before you type."
+    },
+    {
+     "min": 20,
+     "label": "Discovery task",
+     "detail": "Attempt the task under \"Before the lesson\". Write your answer down, right or wrong."
+    },
+    {
+     "min": 50,
+     "label": "Lesson with your coach",
+     "detail": "Reveal the lesson card, then ask Claude for the lesson (Ask Claude button). One idea at a time."
+    },
+    {
+     "min": 150,
+     "label": "Core problems",
+     "detail": "Run the full seven-step loop on each. Start the timer, stop at the limit, log every attempt."
+    },
+    {
+     "min": 30,
+     "label": "Variation drill",
+     "detail": "Take two problems you solved. For each line under \"When the question changes\", say which approach you would switch to and why."
+    },
+    {
+     "min": 35,
+     "label": "Mixed problem",
+     "detail": "One unlabeled problem from an earlier topic. Timed. No hints before the limit."
+    },
+    {
+     "min": 25,
+     "label": "Debrief",
+     "detail": "Tag what broke, paste Claude's feedback into the attempts, write the day note."
+    }
+   ],
+   "lesson": {
+    "derive": "Balloons [3, 1, 5]: bursting balloon i earns left * nums[i] * right with its current neighbours. Try \"which balloon do I burst first?\" as the recursion and say why the subproblems stop being independent. Then try \"which balloon do I burst last in the range (l, r)?\" and write what its neighbours are.",
+    "idea": "**Interval DP**: dp[i][j] = best answer for the range i..j, built from smaller ranges, iterating by length. The key move is choosing the **last** (or first) action in the range so the two sides become independent: Burst Balloons picks the last balloon, polygon triangulation picks the triangle on edge (i, j), Minimum Cost to Cut a Stick picks the first cut. O(n^3) is normal. **Bitmask DP**: when n <= ~20 and the state is \"which items are used\", dp[mask] (plus maybe the last item) replaces the set; transitions add one item. 2^n * n states with an O(n) transition is the budget: about 20 million at n = 20.",
+    "invariant": "Interval DP: when computing dp[i][j], every strictly shorter range is final, so iterating by length (or i downward, j upward) is a valid order. Bitmask DP: masks are processed in increasing numeric order, and adding an item only increases the mask, so every predecessor is final.",
+    "cues": [
+     "\"Burst\", \"merge stones\", \"cut a stick\", \"triangulate\", \"palindromic subsequence\", \"strange printer\": operations that split a range.",
+     "n <= 15 to 20 and \"assign each\", \"visit all\", \"partition into k groups\", \"smallest team covering all skills\"."
+    ],
+    "switch": [
+     "Operations only at the ends of the array: a smaller dp on (left taken, right taken) or a sliding window.",
+     "Visiting all nodes of a small graph with shortest paths: BFS over (node, mask), not DP over masks alone.",
+     "n around 40: meet in the middle; around 100+: the state is not a subset."
+    ],
+    "traps": [
+     "Iterating i upward in interval DP reads ranges that are not computed yet.",
+     "Burst Balloons without padding the array with 1 at both ends.",
+     "Bitmask loops written as for mask in range(1 << n) with a nested subset loop: O(3^n), check it fits.",
+     "Partition to K Equal Sum Subsets without first checking total % k and sorting descending for pruning."
+    ],
+    "ref": "knowledge-base-2026-09/24-dp-advanced.md"
+   },
+   "notes": "New in DSA 50. Derive every recurrence from the brute-force recursion first, as on Day 29; the memoised version is the answer, the table is optional.",
+   "sims": [],
+   "problems": [
+    {
+     "id": 516,
+     "title": "Longest Palindromic Subsequence",
+     "url": "https://leetcode.com/problems/longest-palindromic-subsequence/",
+     "diff": "Medium",
+     "role": "drill",
+     "topic": "advdp",
+     "limit": 30
+    },
+    {
+     "id": 526,
+     "title": "Beautiful Arrangement",
+     "url": "https://leetcode.com/problems/beautiful-arrangement/",
+     "diff": "Medium",
+     "role": "drill",
+     "topic": "advdp",
+     "limit": 30
+    },
+    {
+     "id": 1039,
+     "title": "Minimum Score Triangulation of Polygon",
+     "url": "https://leetcode.com/problems/minimum-score-triangulation-of-polygon/",
+     "diff": "Medium",
+     "role": "core",
+     "topic": "advdp",
+     "limit": 30
+    },
+    {
+     "id": 312,
+     "title": "Burst Balloons",
+     "url": "https://leetcode.com/problems/burst-balloons/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "advdp",
+     "limit": 45
+    },
+    {
+     "id": 1547,
+     "title": "Minimum Cost to Cut a Stick",
+     "url": "https://leetcode.com/problems/minimum-cost-to-cut-a-stick/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "advdp",
+     "limit": 45
+    },
+    {
+     "id": 698,
+     "title": "Partition to K Equal Sum Subsets",
+     "url": "https://leetcode.com/problems/partition-to-k-equal-sum-subsets/",
+     "diff": "Medium",
+     "role": "core",
+     "topic": "advdp",
+     "limit": 30
+    },
+    {
+     "id": 847,
+     "title": "Shortest Path Visiting All Nodes",
+     "url": "https://leetcode.com/problems/shortest-path-visiting-all-nodes/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "advdp",
+     "limit": 45
+    },
+    {
+     "id": 375,
+     "title": "Guess Number Higher or Lower II",
+     "url": "https://leetcode.com/problems/guess-number-higher-or-lower-ii/",
+     "diff": "Medium",
+     "role": "more",
+     "topic": "advdp",
+     "limit": 30
+    },
+    {
+     "id": 664,
+     "title": "Strange Printer",
+     "url": "https://leetcode.com/problems/strange-printer/",
+     "diff": "Hard",
+     "role": "more",
+     "topic": "advdp",
+     "limit": 45
+    },
+    {
+     "id": 1986,
+     "title": "Minimum Number of Work Sessions to Finish the Tasks",
+     "url": "https://leetcode.com/problems/minimum-number-of-work-sessions-to-finish-the-tasks/",
+     "diff": "Medium",
+     "role": "more",
+     "topic": "advdp",
+     "limit": 30
+    },
+    {
+     "id": 1125,
+     "title": "Smallest Sufficient Team",
+     "url": "https://leetcode.com/problems/smallest-sufficient-team/",
+     "diff": "Hard",
+     "role": "more",
+     "topic": "advdp",
+     "limit": 45
+    },
+    {
+     "id": 943,
+     "title": "Find the Shortest Superstring",
+     "url": "https://leetcode.com/problems/find-the-shortest-superstring/",
+     "diff": "Hard",
+     "role": "stretch",
+     "topic": "advdp",
+     "limit": 45
+    },
+    {
+     "id": 2401,
+     "title": "Longest Nice Subarray",
+     "url": "https://leetcode.com/problems/longest-nice-subarray/",
+     "diff": "Medium",
+     "role": "mixed",
+     "topic": "window",
+     "limit": 30
+    }
+   ],
+   "origin": "new"
+  },
+  {
+   "n": 43,
+   "kind": "concept",
+   "phase": 5,
+   "topic": "advdp",
+   "title": "Dynamic programming VI: trees, LIS in n log n, and digits",
+   "goal": "Run DP over a tree with one DFS (and rerooting), compute LIS-style answers in O(n log n), and count numbers by their digits.",
+   "blocks": [
+    {
+     "min": 40,
+     "label": "Warm-up: review queue",
+     "detail": "Re-solve what is due, from a blank editor. Say the invariant before you type."
+    },
+    {
+     "min": 20,
+     "label": "Discovery task",
+     "detail": "Attempt the task under \"Before the lesson\". Write your answer down, right or wrong."
+    },
+    {
+     "min": 50,
+     "label": "Lesson with your coach",
+     "detail": "Reveal the lesson card, then ask Claude for the lesson (Ask Claude button). One idea at a time."
+    },
+    {
+     "min": 150,
+     "label": "Core problems",
+     "detail": "Run the full seven-step loop on each. Start the timer, stop at the limit, log every attempt."
+    },
+    {
+     "min": 30,
+     "label": "Variation drill",
+     "detail": "Take two problems you solved. For each line under \"When the question changes\", say which approach you would switch to and why."
+    },
+    {
+     "min": 35,
+     "label": "Mixed problem",
+     "detail": "One unlabeled problem from an earlier topic. Timed. No hints before the limit."
+    },
+    {
+     "min": 25,
+     "label": "Debrief",
+     "detail": "Tag what broke, paste Claude's feedback into the attempts, write the day note."
+    }
+   ],
+   "lesson": {
+    "derive": "A binary tree 3 → (2 → right 3), (3 → right 1). You cannot rob two directly linked houses. For each node, which two numbers do you need from each child to decide the node's best? Write them as a pair (rob this node, skip this node).",
+    "idea": "**Tree DP**: return a small tuple from each subtree (with node / without node, or the best path ending here) and combine at the parent in O(1); one post-order DFS. **Rerooting** (Sum of Distances in Tree): compute the answer for the root, then move the root to a child in O(1): ans[child] = ans[parent] - size[child] + (n - size[child]). **LIS in O(n log n)**: tails[k] = the smallest possible tail of an increasing subsequence of length k + 1; for each x, binary-search the first tail >= x and replace it. Russian Doll Envelopes is LIS after sorting width ascending and height descending. **Digit DP**: count numbers <= N with a property by walking N's digits with state (position, tight, any extra state); tight means \"so far equal to N's prefix\".",
+    "invariant": "tails is strictly increasing, and tails[k] is the minimum tail among all increasing subsequences of length k + 1 seen so far. Digit DP: the count for (position, tight = False, state) does not depend on N's remaining digits, so it can be memoised.",
+    "cues": [
+     "\"Houses on a tree\", \"cameras\", \"longest path with a condition\" on a tree.",
+     "\"Sum of distances from every node\": rerooting.",
+     "\"Nest\", \"chain\", \"longest increasing\" with n up to 10^5.",
+     "\"How many numbers from 1 to N have/avoid digit property\"."
+    ],
+    "switch": [
+     "n <= 2000: O(n^2) LIS is fine and easier to extend (counting LIS needs it).",
+     "Path through a node (diameter-like): return the best single branch, update a global with the best two branches.",
+     "Counting numbers in [L, R]: f(R) - f(L - 1)."
+    ],
+    "traps": [
+     "Russian dolls: sorting heights ascending for equal widths lets equal widths nest.",
+     "tails does not hold an actual subsequence; reconstructing needs parent pointers.",
+     "Binary Tree Cameras: the three states (covered without camera, has camera, not covered) are all needed; two states fail on a chain of three.",
+     "Digit DP: leading zeros count as digits unless you track \"started\"."
+    ],
+    "ref": "knowledge-base-2026-09/24-dp-advanced.md"
+   },
+   "notes": "New in DSA 50.",
+   "sims": [],
+   "problems": [
+    {
+     "id": 337,
+     "title": "House Robber III",
+     "url": "https://leetcode.com/problems/house-robber-iii/",
+     "diff": "Medium",
+     "role": "drill",
+     "topic": "advdp",
+     "limit": 30
+    },
+    {
+     "id": 1048,
+     "title": "Longest String Chain",
+     "url": "https://leetcode.com/problems/longest-string-chain/",
+     "diff": "Medium",
+     "role": "drill",
+     "topic": "advdp",
+     "limit": 30
+    },
+    {
+     "id": 968,
+     "title": "Binary Tree Cameras",
+     "url": "https://leetcode.com/problems/binary-tree-cameras/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "advdp",
+     "limit": 45
+    },
+    {
+     "id": 834,
+     "title": "Sum of Distances in Tree",
+     "url": "https://leetcode.com/problems/sum-of-distances-in-tree/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "advdp",
+     "limit": 45
+    },
+    {
+     "id": 354,
+     "title": "Russian Doll Envelopes",
+     "url": "https://leetcode.com/problems/russian-doll-envelopes/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "advdp",
+     "limit": 45
+    },
+    {
+     "id": 673,
+     "title": "Number of Longest Increasing Subsequence",
+     "url": "https://leetcode.com/problems/number-of-longest-increasing-subsequence/",
+     "diff": "Medium",
+     "role": "core",
+     "topic": "advdp",
+     "limit": 30
+    },
+    {
+     "id": 2246,
+     "title": "Longest Path With Different Adjacent Characters",
+     "url": "https://leetcode.com/problems/longest-path-with-different-adjacent-characters/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "advdp",
+     "limit": 45
+    },
+    {
+     "id": 233,
+     "title": "Number of Digit One",
+     "url": "https://leetcode.com/problems/number-of-digit-one/",
+     "diff": "Hard",
+     "role": "more",
+     "topic": "advdp",
+     "limit": 45
+    },
+    {
+     "id": 902,
+     "title": "Numbers At Most N Given Digit Set",
+     "url": "https://leetcode.com/problems/numbers-at-most-n-given-digit-set/",
+     "diff": "Hard",
+     "role": "more",
+     "topic": "advdp",
+     "limit": 45
+    },
+    {
+     "id": 1012,
+     "title": "Numbers With Repeated Digits",
+     "url": "https://leetcode.com/problems/numbers-with-repeated-digits/",
+     "diff": "Hard",
+     "role": "stretch",
+     "topic": "advdp",
+     "limit": 45
+    },
+    {
+     "id": 1609,
+     "title": "Even Odd Tree",
+     "url": "https://leetcode.com/problems/even-odd-tree/",
+     "diff": "Medium",
+     "role": "mixed",
+     "topic": "tree",
+     "limit": 30
+    }
+   ],
+   "origin": "new"
+  },
+  {
+   "n": 44,
+   "kind": "concept",
+   "phase": 5,
+   "topic": "design",
+   "title": "Design problems II: composing structures for O(1) and O(log n) operations",
+   "goal": "Design classes whose every operation meets a stated bound by combining a hash map with the right ordered structure, and justify each bound.",
+   "blocks": [
+    {
+     "min": 40,
+     "label": "Warm-up: review queue",
+     "detail": "Re-solve what is due, from a blank editor. Say the invariant before you type."
+    },
+    {
+     "min": 20,
+     "label": "Discovery task",
+     "detail": "Attempt the task under \"Before the lesson\". Write your answer down, right or wrong."
+    },
+    {
+     "min": 50,
+     "label": "Lesson with your coach",
+     "detail": "Reveal the lesson card, then ask Claude for the lesson (Ask Claude button). One idea at a time."
+    },
+    {
+     "min": 150,
+     "label": "Core problems",
+     "detail": "Run the full seven-step loop on each. Start the timer, stop at the limit, log every attempt."
+    },
+    {
+     "min": 30,
+     "label": "Variation drill",
+     "detail": "Take two problems you solved. For each line under \"When the question changes\", say which approach you would switch to and why."
+    },
+    {
+     "min": 35,
+     "label": "Mixed problem",
+     "detail": "One unlabeled problem from an earlier topic. Timed. No hints before the limit."
+    },
+    {
+     "min": 25,
+     "label": "Debrief",
+     "detail": "Tag what broke, paste Claude's feedback into the attempts, write the day note."
+    }
+   ],
+   "lesson": {
+    "derive": "LFU cache with capacity 2: put(1), put(2), get(1), put(3). Which key is evicted, and what extra information did you need beyond what an LRU cache keeps? Sketch the data you would store so that finding the key to evict is O(1).",
+    "idea": "Design questions are about **invariants across two or more structures**. Write the operations and their required costs first, then pick one structure per need: a hash map for lookup by key, a doubly linked list (or OrderedDict) for recency, a frequency → ordered-set map plus a min-frequency pointer for LFU, a heap with lazy deletion or a sorted container for \"current max/min with updates\", an array plus index map for O(1) random choice. **Snapshots** store per-index history as (snap_id, value) lists and binary-search them. For each operation, say aloud which structures it touches and why each stays consistent.",
+    "invariant": "After every public method returns, all structures describe the same set of keys and values (for LFU: every key is in exactly one frequency bucket, buckets keep recency order, and min_freq is the smallest non-empty bucket).",
+    "cues": [
+     "\"Design a class\", \"implement\", every method with a required complexity.",
+     "\"Most/least frequently\", \"latest price that can be corrected\", \"snapshot\", \"iterator\", \"random element\"."
+    ],
+    "switch": [
+     "Max/min that never needs deletion: a heap. With deletion or updates: lazy-deletion heap or a sorted container.",
+     "Iterators over trees: an explicit stack of the left spine, amortised O(1) next().",
+     "Duplicates in RandomizedCollection: map value → set of indices, not a single index."
+    ],
+    "traps": [
+     "Updating one structure and forgetting the other on overwrite (put on an existing key).",
+     "LFU: forgetting to reset min_freq to 1 on inserting a new key.",
+     "Lazy deletion: the top of the heap may be stale; check it against the source of truth before returning.",
+     "Removing from the middle of a Python list is O(n): swap with the last element and pop."
+    ],
+    "ref": "knowledge-base-2026-09/28-advanced-data-structures.md"
+   },
+   "notes": "New in DSA 50. These also feed the LLD track: the same habit (state invariants, then structures) is what machine-coding rounds grade.",
+   "sims": [],
+   "problems": [
+    {
+     "id": 706,
+     "title": "Design HashMap",
+     "url": "https://leetcode.com/problems/design-hashmap/",
+     "diff": "Easy",
+     "role": "drill",
+     "topic": "design",
+     "limit": 15
+    },
+    {
+     "id": 641,
+     "title": "Design Circular Deque",
+     "url": "https://leetcode.com/problems/design-circular-deque/",
+     "diff": "Medium",
+     "role": "drill",
+     "topic": "design",
+     "limit": 30
+    },
+    {
+     "id": 1146,
+     "title": "Snapshot Array",
+     "url": "https://leetcode.com/problems/snapshot-array/",
+     "diff": "Medium",
+     "role": "core",
+     "topic": "design",
+     "limit": 30
+    },
+    {
+     "id": 2034,
+     "title": "Stock Price Fluctuation",
+     "url": "https://leetcode.com/problems/stock-price-fluctuation/",
+     "diff": "Medium",
+     "role": "core",
+     "topic": "design",
+     "limit": 30
+    },
+    {
+     "id": 2353,
+     "title": "Design a Food Rating System",
+     "url": "https://leetcode.com/problems/design-a-food-rating-system/",
+     "diff": "Medium",
+     "role": "core",
+     "topic": "design",
+     "limit": 30
+    },
+    {
+     "id": 460,
+     "title": "LFU Cache",
+     "url": "https://leetcode.com/problems/lfu-cache/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "design",
+     "limit": 45
+    },
+    {
+     "id": 432,
+     "title": "All O`one Data Structure",
+     "url": "https://leetcode.com/problems/all-oone-data-structure/",
+     "diff": "Hard",
+     "role": "core",
+     "topic": "design",
+     "limit": 45
+    },
+    {
+     "id": 284,
+     "title": "Peeking Iterator",
+     "url": "https://leetcode.com/problems/peeking-iterator/",
+     "diff": "Medium",
+     "role": "more",
+     "topic": "design",
+     "limit": 30
+    },
+    {
+     "id": 341,
+     "title": "Flatten Nested List Iterator",
+     "url": "https://leetcode.com/problems/flatten-nested-list-iterator/",
+     "diff": "Medium",
+     "role": "more",
+     "topic": "design",
+     "limit": 30
+    },
+    {
+     "id": 173,
+     "title": "Binary Search Tree Iterator",
+     "url": "https://leetcode.com/problems/binary-search-tree-iterator/",
+     "diff": "Medium",
+     "role": "more",
+     "topic": "design",
+     "limit": 30
+    },
+    {
+     "id": 381,
+     "title": "Insert Delete GetRandom O(1) - Duplicates allowed",
+     "url": "https://leetcode.com/problems/insert-delete-getrandom-o1-duplicates-allowed/",
+     "diff": "Hard",
+     "role": "more",
+     "topic": "design",
+     "limit": 45
+    },
+    {
+     "id": 1206,
+     "title": "Design Skiplist",
+     "url": "https://leetcode.com/problems/design-skiplist/",
+     "diff": "Hard",
+     "role": "stretch",
+     "topic": "design",
+     "limit": 45
+    },
+    {
+     "id": 2780,
+     "title": "Minimum Index of a Valid Split",
+     "url": "https://leetcode.com/problems/minimum-index-of-a-valid-split/",
+     "diff": "Medium",
+     "role": "mixed",
+     "topic": "hash",
+     "limit": 30
+    }
+   ],
+   "origin": "new"
+  },
+  {
+   "n": 45,
+   "kind": "checkpoint",
+   "phase": 5,
+   "topic": null,
+   "origin": "new",
+   "title": "Checkpoint 6: the advanced topics, and simulation",
+   "goal": "Measure Days 36 to 44 on unseen problems under exam conditions, then decide which advanced topics deserve repair time in the final week.",
+   "blocks": [
+    {
+     "min": 30,
+     "label": "Warm-up: review queue",
+     "detail": "Clear what is due before you start the clock."
+    },
+    {
+     "min": 165,
+     "label": "Cold set, exam conditions",
+     "detail": "Five problems at their limits. No hints, no notes, no searching. Classify each one before you code: which day's tool is it?"
+    },
+    {
+     "min": 70,
+     "label": "Online-assessment simulation 6",
+     "detail": "Start the 70-minute clock. Two problems. No help until the clock stops."
+    },
+    {
+     "min": 60,
+     "label": "Post-mortem",
+     "detail": "Tag the first failed step for every miss. Ask Claude to review both sets."
+    },
+    {
+     "min": 15,
+     "label": "Read your gate",
+     "detail": "Open Progress. Pick at most two advanced topics to repair on Days 46 and 49; the core topics come first."
+    }
+   ],
+   "lesson": null,
+   "notes": "New in DSA 50. Advanced topics are asked less often than the core ones: a miss here is information, not a reason to skip the final week's core review.",
+   "sims": [
+    {
+     "kind": "oa",
+     "label": "Online-assessment simulation 6",
+     "minutes": 70
+    }
+   ],
+   "problems": [
+    {
+     "id": 1371,
+     "title": "Find the Longest Substring Containing Vowels in Even Counts",
+     "url": "https://leetcode.com/problems/find-the-longest-substring-containing-vowels-in-even-counts/",
+     "diff": "Medium",
+     "role": "cold",
+     "topic": "bitmath",
+     "limit": 30
+    },
+    {
+     "id": 1882,
+     "title": "Process Tasks Using Servers",
+     "url": "https://leetcode.com/problems/process-tasks-using-servers/",
+     "diff": "Medium",
+     "role": "cold",
+     "topic": "sweep",
+     "limit": 30
+    },
+    {
+     "id": 2092,
+     "title": "Find All People With Secret",
+     "url": "https://leetcode.com/problems/find-all-people-with-secret/",
+     "diff": "Hard",
+     "role": "cold",
+     "topic": "advgraph",
+     "limit": 45
+    },
+    {
+     "id": 1043,
+     "title": "Partition Array for Maximum Sum",
+     "url": "https://leetcode.com/problems/partition-array-for-maximum-sum/",
+     "diff": "Medium",
+     "role": "cold",
+     "topic": "advdp",
+     "limit": 30
+    },
+    {
+     "id": 1310,
+     "title": "XOR Queries of a Subarray",
+     "url": "https://leetcode.com/problems/xor-queries-of-a-subarray/",
+     "diff": "Medium",
+     "role": "cold",
+     "topic": "bitmath",
+     "limit": 30
+    },
+    {
+     "id": 1915,
+     "title": "Number of Wonderful Substrings",
+     "url": "https://leetcode.com/problems/number-of-wonderful-substrings/",
+     "diff": "Medium",
+     "role": "oa",
+     "topic": "bitmath",
+     "limit": 30
+    },
+    {
+     "id": 2276,
+     "title": "Count Integers in Intervals",
+     "url": "https://leetcode.com/problems/count-integers-in-intervals/",
+     "diff": "Hard",
+     "role": "oa",
+     "topic": "rangeq",
+     "limit": 45
+    }
+   ]
+  }
+ ]
+}
