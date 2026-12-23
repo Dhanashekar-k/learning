@@ -18,9 +18,11 @@ pre-built in the curriculum pack; nothing is generated when you open the app. Da
 finishing half of Day 1's required work leaves 49.5 days, however many calendar days pass. Calendar time and the original
 target dates are shown for reference only; nothing is ever rescheduled, compressed, extended or marked overdue.
 
-**Asking Claude** (doubts, explanations, hints, reviews of your work) is optional. Each Ask Claude button copies a
-self-contained prompt (rules plus the relevant course material) and opens a new Claude chat, where you choose Claude
-Opus 4.8 with High effort. No API key or paid API is involved.
+**Asking Claude** (doubts, explanations, hints, reviews of your work) is optional. **Chat with Claude** on any study
+page, day, week or task opens the Claude tutor (`tutor/`, a private page in your Claude account) at that lesson: Claude
+gets the lesson's course material with every question, answers with Opus 4.8 at high effort on your Claude plan, and
+each chat is saved with its lesson on all your devices (docs/TUTOR.md). Prompt for a new chat copies a self-contained
+prompt for an ordinary Claude chat instead. No API key or paid API is involved.
 
 ## Repository
 

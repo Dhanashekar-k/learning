@@ -9,7 +9,7 @@ import { attemptIndex, modeFor, MODES, txDay, txLesson } from '../../core/dsa';
 import type { Task, Topic, Unit } from '../../core/types';
 import { Bar, copyText, Empty, Icon, Markdown, Origin, StatusChip, TrackChip, useData, plural, openTask } from '../lib';
 import { AnswerBox, NoteItem, TaskRow } from './task';
-import { AskButton, DoubtsBox, SaveReply } from '../ask';
+import { AskButton, DoubtsBox, SaveReply, TutorButton } from '../ask';
 import { PositionLine, PositionPanel } from '../position';
 import { pAnswer, pDsa } from '../../core/ask';
 import { localDate } from '../../core/store';
@@ -150,6 +150,7 @@ export function UnitView({ id }: { id: string }) {
     <div class="page-head"><div><h1>{u.label}: {u.title}</h1>{u.goal && <p>{u.goal}</p>}{u.why && <p class="small">{u.why}</p>}
       <div class="row small muted" style={{ marginTop: 6 }}><Origin o={u.origin} /><span>{fmtUnits(unitFraction(cur, id))} of this {u.label.split(' ')[0].toLowerCase()} done · {up.reqDone}/{up.reqTotal} required tasks · {fmtMin(up.reqMin)} of required work</span>{u.nominalDates && <span>· originally dated {u.nominalDates} (reference only)</span>}</div></div>
       <div class="row">{u.topicIds.map((tp, j) => <a class="btn primary" href={`#/topic/${tp}`}>{u.topicIds.length > 1 ? `Study page ${j + 1}: ${cur.topic.get(tp)?.title}` : 'Open study page'}</a>)}
+        <TutorButton id={id} label={`Chat with Claude about this ${u.label.split(' ')[0].toLowerCase()}`} />
         <button class="btn" onClick={() => setUnitDone(id, u.trackId, !us?.doneAt)}>{us?.doneAt ? `Completed ${us.doneAt} · Reopen` : `Mark ${u.label.toLowerCase()} complete`}</button></div>
     </div>
     {u.note && <div class="note-box small" style={{ marginBottom: 12 }}>{u.note}</div>}
@@ -214,6 +215,7 @@ export function TopicView({ id }: { id: string }) {
     <div class="crumbs"><a href={`#/track/${t.id}`}>{t.name}</a>›<a href={`#/unit/${u.id}`}>{u.label}</a></div>
     <div class="page-head"><div><h1>{tp.title}</h1>
       <div class="row small" style={{ marginTop: 6 }}><Origin o={tp.origin} />
+        <TutorButton id={id} small primary />
         <button class={'btn sm' + (ts?.bookmarked ? ' primary' : '')} onClick={() => patchTopic(id, { bookmarked: !ts?.bookmarked })}><Icon n="star" s={14} />{ts?.bookmarked ? 'Bookmarked' : 'Bookmark'}</button>
         <button class={'btn sm' + (ts?.revision ? ' primary' : '')} onClick={() => patchTopic(id, { revision: !ts?.revision })}>{ts?.revision ? 'Marked for revision' : 'Mark for revision'}</button>
         {ts?.revision && <label class="row">Review on <input type="date" value={ts?.reviewOn || ''} onChange={(e) => patchTopic(id, { reviewOn: (e.target as HTMLInputElement).value || undefined })} /></label>}

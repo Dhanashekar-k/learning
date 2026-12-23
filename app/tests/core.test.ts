@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, beforeAll } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
-import { StateStore, store, newer } from '../src/core/store';
+import { StateStore, store, newer, localDate } from '../src/core/store';
 import { closeDb, wipeLocal } from '../src/core/idb';
 import { Curriculum, validatePack, saveLocalPack, loadLocalPack, libraryText } from '../src/core/pack';
 import { progressOf, setStatus, statusOf, trackProgress, overallProgress, moduleProgress, unitProgress, assessmentStats, saveAnswer, positionOf } from '../src/core/progress';
@@ -182,13 +182,14 @@ describe('analytics', () => {
     let done = 0;
     for (const t of [...day1].sort((a, b) => a.minutes - b.minutes)) { if (done >= total / 2) break; setStatus(t, 'done'); done += t.minutes; }
     const share = done / total;
-    const p = positionOf(cur, 'sd', '2026-12-22');
+    const today = localDate(); const plus5 = localDate(Date.now() + 5 * 864e5 + 3600e3);
+    const p = positionOf(cur, 'sd', today);
     expect(p.total).toBe(50);
     expect(p.done).toBeCloseTo(share, 10);
     expect(p.remaining).toBeCloseTo(50 - share, 10);
     expect(p.pct).toBeCloseTo((100 * share) / 50, 10);
     // five calendar days later with no study: material figures unchanged, only calendar time moves
-    const later = positionOf(cur, 'sd', '2026-12-27');
+    const later = positionOf(cur, 'sd', plus5);
     expect(later.done).toBe(p.done); expect(later.remaining).toBe(p.remaining);
     expect(later.elapsedDays! - p.elapsedDays!).toBe(5);
     expect(later.targetEnd).toBe(p.targetEnd);
@@ -306,5 +307,30 @@ describe('sync retry policy (free quotas, permissions, outages)', () => {
     expect(retryPolicy('unavailable', 0).delayMs).toBe(60_000);
     expect(retryPolicy('unavailable', 10).delayMs).toBe(15 * 60_000);
     expect(retryPolicy('unavailable', 0, false).state).toBe('offline');
+  });
+});
+
+describe('Claude tutor', () => {
+  beforeEach(fresh);
+  it('links each lesson to the tutor by its id, and uses a link you set', async () => {
+    const { tutorLink, TUTOR_URL } = await import('../src/core/tutor');
+    expect(tutorLink('sd-d16-t1')).toBe(TUTOR_URL + '#sd-d16-t1');
+    store.put('settings:main', { tutorUrl: 'https://claude.ai/artifact/other#old' });
+    expect(tutorLink('dsa-p1')).toBe('https://claude.ai/artifact/other#dsa-p1');
+  });
+  it('imports downloaded chats as answered questions on their lessons, once', async () => {
+    const { importTutorExport } = await import('../src/core/tutor');
+    const cur = new Curriculum(pack);
+    const file = { kind: 'claude-tutor-export', version: 1, threads: [
+      { id: 'th1', lesson: 'sd-d16-t1', track: 'sd', msgs: [{ r: 'u', t: 'Why delete on write?', ts: 1 }, { r: 'a', t: 'Because…', ts: 2 }, { r: 'u', t: 'And TTLs?', ts: 3 }] },
+      { id: 'th2', lesson: 'dsa-p1', msgs: [{ r: 'u', t: 'Hint 1', ts: 4 }, { r: 'a', t: 'Think complement.', ts: 5 }] }] };
+    expect(importTutorExport(cur, file)).toEqual({ added: 3, updated: 0, same: 0 });
+    const qs = store.list<any>('doubt');
+    const a = qs.find(([id]) => id === 'tutor-th1-0')![1];
+    expect(a).toMatchObject({ text: 'Why delete on write?', answer: 'Because…', status: 'answered', target: { type: 'topic', id: 'sd-d16-t1' } });
+    expect(qs.find(([id]) => id === 'tutor-th1-2')![1].status).toBe('open');
+    expect(qs.find(([id]) => id === 'tutor-th2-0')![1]).toMatchObject({ trackId: 'dsa', target: { type: 'task', id: 'dsa-p1' } });
+    expect(importTutorExport(cur, file)).toEqual({ added: 0, updated: 0, same: 3 });
+    expect(() => importTutorExport(cur, { threads: [] })).toThrow();
   });
 });

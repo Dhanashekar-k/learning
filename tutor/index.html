@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude tutor</title>
+<meta name="claude:search" content="A personal study tutor: pick a lesson from a fixed self-study curriculum (LLM research, data structures and algorithms, finance, system design, interview design practice) and chat with Claude about it. Each chat is saved with its lesson. Dark, two-column chat app with a lesson card, saved chats and quick prompts for hints, quizzes and reviews.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#121418;--panel:#171a1f;--raise:#1d2127;--line:#2a2e35;--ink:#e9e7e2;--mute:#a3a9b1;--faint:#80868e;--accent:#a9b6ff;--ok:#3fbf86;--bad:#ff8a7a}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.55 "Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+a{color:var(--accent)}button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.55}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #363b43;background:transparent;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.btn:hover{background:var(--raise)}.btn.main{background:var(--ink);color:#121418;border-color:var(--ink);font-weight:600}.btn.main:hover{background:#fff}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px;border-radius:8px}
+.muted{color:var(--mute)}.small{font-size:14px}.tiny{font-size:13px}
+.dot{width:9px;height:9px;border-radius:3px;display:inline-block;flex:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(8px);z-index:5}
+.brand{font-weight:600;font-size:18px;display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink)}
+.brand i{width:26px;height:26px;border-radius:7px;background:var(--ink);color:#121418;display:grid;place-items:center;font-style:normal;font-size:13px;font-weight:700}
+.find{position:relative;flex:1 1 280px;max-width:560px}
+.find input{width:100%;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #363b43;background:var(--panel);font-size:16px}
+.hits{position:absolute;left:0;right:0;top:calc(100% + 6px);background:var(--raise);border:1px solid #363b43;border-radius:12px;max-height:60vh;overflow:auto;padding:6px;display:none;box-shadow:0 18px 40px rgba(0,0,0,.45)}
+.hits.on{display:block}
+.hits button{display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;border:0;background:none;padding:10px;border-radius:8px}
+.hits button:hover,.hits button.on{background:#262b33}
+.top select{min-height:44px;border-radius:10px;border:1px solid #363b43;background:var(--panel);padding:0 10px;font-size:15px;max-width:100%}
+.tog{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute);min-height:44px}
+.tog input{width:18px;height:18px}
+@media (max-width:700px){.top{position:static;padding:10px 14px}.top select{flex:1 1 auto}}
+</style>
+<header class="top">
+  <a class="brand" href="#" id="home"><i>S</i>Claude tutor</a>
+  <div class="find" role="search">
+    <label for="q" class="tiny muted" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Find a lesson</label>
+    <input id="q" type="search" autocomplete="off" placeholder="Find a lesson: “Week 12”, “sliding window”, “caching”">
+    <div class="hits" id="hits" role="listbox" aria-label="Lessons"></div>
+  </div>
+  <label class="tiny muted" for="model" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Model</label>
+  <select id="model" title="Which Claude answers">
+    <option value="opus48">Opus 4.8, high effort</option>
+    <option value="opus55">Opus 5.5, high effort</option>
+    <option value="best">Most capable on your plan</option>
+  </select>
+  <label class="tog" id="webwrap" hidden><input type="checkbox" id="web">Search the web</label>
+</header>
+
+<style>
+.wrap{display:flex;flex-wrap:wrap;gap:0;max-width:1400px;margin:0 auto;min-height:calc(100dvh - 69px)}
+.side{flex:1 1 300px;max-width:100%;padding:22px 20px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:18px}
+.chat{flex:999 1 520px;display:flex;flex-direction:column;min-height:70vh}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.lesson h1{font-size:26px;line-height:1.15;margin:6px 0 4px;font-weight:600;letter-spacing:-.01em}
+.where{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+details.ctx summary{cursor:pointer;color:var(--mute);font-size:14px;padding:8px 0;display:list-item}
+details.ctx pre{white-space:pre-wrap;font:13px/1.5 ui-monospace,Menlo,monospace;color:#c9ccd1;background:var(--bg);border-radius:10px;padding:12px;max-height:340px;overflow:auto;margin:6px 0 0}
+.threads{display:flex;flex-direction:column;gap:4px}
+.threads button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;width:100%;border:1px solid transparent;background:none;padding:10px 12px;border-radius:10px;min-height:44px}
+.threads button:hover{background:var(--raise)}.threads button.on{background:var(--raise);border-color:#363b43}
+.threads .t{font-weight:500;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.side h2{font-size:15px;margin:0;color:var(--mute);font-weight:600}
+@media (max-width:860px){.side{border-right:0;border-bottom:1px solid var(--line)}}
+</style>
+<div class="wrap">
+<aside class="side" id="side">
+  <section class="card lesson" id="lessonCard" hidden>
+    <div class="where" id="where"></div>
+    <h1 id="ltitle"></h1>
+    <div class="tiny muted" id="lmeta"></div>
+    <details class="ctx"><summary>Course material Claude gets with each question</summary><pre id="lctx"></pre></details>
+  </section>
+  <section id="threadBox" hidden>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><h2>Chats about this lesson</h2><button class="btn sm" id="newChat" type="button">New chat</button></div>
+    <div class="threads" id="threads"></div>
+  </section>
+  <section id="recentBox">
+    <h2 style="margin-bottom:8px">Recent chats</h2>
+    <div class="threads" id="recent"></div>
+  </section>
+  <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px">
+    <button class="btn sm" id="export" type="button" hidden>Download all chats</button>
+    <p class="tiny muted" id="status" style="margin:0" aria-live="polite">Loading your course…</p>
+  </div>
+</aside>
+
+<style>
+.log{flex:1;padding:22px clamp(16px,3vw,36px);display:flex;flex-direction:column;gap:18px;max-width:900px;width:100%}
+.msg{display:flex;flex-direction:column;gap:6px}
+.msg.u{align-items:flex-end}
+.msg.u .b{background:var(--raise);border:1px solid #30353d;border-radius:14px 14px 4px 14px;padding:10px 14px;max-width:min(680px,92%);white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.a .b{max-width:100%}
+.md-wrap{contain:paint;overflow:auto}
+.meta{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:13px;color:var(--faint)}
+.meta button{border:0;background:none;color:var(--mute);min-height:36px;padding:0 4px;text-decoration:underline;text-underline-offset:3px}
+.src{display:flex;flex-wrap:wrap;gap:6px}.src a{font-size:13px;padding:4px 10px;border:1px solid #363b43;border-radius:999px;text-decoration:none;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.empty{margin:auto 0;padding:40px 0;display:flex;flex-direction:column;gap:14px;max-width:640px}
+.empty h2{font-size:30px;line-height:1.1;margin:0;font-weight:600;letter-spacing:-.01em}
+.warn{border:1px solid #5a3b36;background:#2a1c1a;color:#ffd2ca;border-radius:12px;padding:12px 14px;font-size:14px}
+.think{color:var(--mute);font-size:15px}
+</style>
+<main class="chat" id="chat">
+  <div class="log" id="log" aria-live="polite">
+    <div class="empty" id="empty">
+      <h2>Ask Claude about any lesson in your course</h2>
+      <p class="muted" style="margin:0">Open a lesson from the study app’s Chat with Claude button, or find one above. Claude gets that lesson’s course material with every question, and each chat is saved with its lesson in your Claude account, so it is there on your Mac, iPad and iPhone.</p>
+      <p class="tiny muted" style="margin:0">Answers use your Claude plan’s usage, like any chat. Opus at high effort uses more of it. With usage credits off, reaching a limit pauses answers until it resets; nothing is charged.</p>
+    </div>
+  </div>
+
+<style>
+.compose{position:sticky;bottom:0;background:linear-gradient(transparent,var(--bg) 22%);padding:16px clamp(16px,3vw,36px) calc(16px + env(safe-area-inset-bottom));max-width:900px;width:100%}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.chips button{min-height:36px;padding:0 12px;border-radius:999px;border:1px solid #363b43;background:var(--panel);font-size:14px;color:var(--mute)}
+.chips button:hover{color:var(--ink);background:var(--raise)}
+.box{background:var(--panel);border:1px solid #363b43;border-radius:16px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.box textarea{width:100%;border:0;background:transparent;resize:none;font-size:16px;line-height:1.5;min-height:52px;max-height:40vh;outline:none;padding:4px 6px}
+.box .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.attach{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+.attach input{position:absolute;width:1px;height:1px;opacity:0}
+.attach label{min-height:36px;padding:0 12px;border-radius:8px;border:1px solid #363b43;display:inline-flex;align-items:center;cursor:pointer}
+.attach input:focus-visible+label{outline:2px solid var(--ink);outline-offset:2px}
+</style>
+  <form class="compose" id="compose" hidden>
+    <div class="chips" id="chips"></div>
+    <div class="box">
+      <label for="msg" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Your question</label>
+      <textarea id="msg" rows="2" placeholder="Ask about this lesson. Paste your attempt if you want it reviewed."></textarea>
+      <div class="row">
+        <div class="attach" id="attachWrap" hidden><input type="file" id="img"><label for="img">Add a photo</label><span id="imgName"></span></div>
+        <span class="tiny muted" id="hint">Enter to send, Shift+Enter for a new line</span>
+        <div style="display:flex;gap:8px;margin-left:auto"><button class="btn sm" type="button" id="stop" hidden>Stop</button><button class="btn main sm" type="submit" id="send">Send</button></div>
+      </div>
+    </div>
+  </form>
+</main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/marked@18.4.0/lib/marked.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.0/dist/purify.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js"></script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const LS = { get(k, d) { try { const v = localStorage.getItem('tutor.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('tutor.' + k, JSON.stringify(v)); } catch {} } };
+const MODELS = {
+  opus48: { opts: { model: 'claude-opus-4-8', effort: 'high', modelTier: 'complex' }, id: 'claude-opus-4-8', name: 'Opus 4.8' },
+  opus55: { opts: { model: 'claude-opus-5-5', effort: 'high', modelTier: 'complex' }, id: 'claude-opus-5-5', name: 'Opus 5.5' },
+  best: { opts: { modelTier: 'complex', effort: 'high' }, id: null, name: 'the most capable model on your plan' },
+};
+const CHUNK_MAX = 180000, SEND_MAX = 230000;
+const EMPTY = $('empty').cloneNode(true);
+const S = { meta: null, tracks: new Map(), units: new Map(), topics: new Map(), tasks: new Map(), list: [],
+  cur: null, all: [], thread: null, busy: false, ctl: null, img: null, uid: null, db: null, sample: null, limits: null, dl: null, loaded: false };
+
+// ---------------------------------------------------------------- status and helpers
+const status = (t) => { $('status').textContent = t; };
+const fmtDate = (ms) => { const d = new Date(ms), n = new Date(); return d.toDateString() === n.toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
+const bright = (hex) => { const n = parseInt(hex.slice(1), 16); const m = (c) => Math.round(c + (255 - c) * 0.35); return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };
+const enc = new TextEncoder();
+
+// ---------------------------------------------------------------- the course
+function lessonOf(id) {
+  const tp = S.topics.get(id), tk = S.tasks.get(id), un = S.units.get(id);
+  if (tk) { const t = S.topics.get(tk.topic); return { kind: 'task', id, track: tk.track, unit: tk.unit, title: tk.title, rec: tk, ctx: tk.lines + (t ? '\n\n' + t.ctx : '') }; }
+  if (tp) return { kind: 'topic', id, track: tp.track, unit: tp.unit, title: tp.title, rec: tp, ctx: tp.ctx };
+  if (un) { const per = Math.floor(12000 / Math.max(1, un.topics.length)); return { kind: 'unit', id, track: un.track, unit: un.id, title: un.title, rec: un, ctx: un.topics.map((x) => (S.topics.get(x)?.ctx || '').slice(0, per)).join('\n\n') }; }
+  return null;
+}
+function instructions(L) {
+  const tr = S.tracks.get(L.track), u = S.units.get(L.unit);
+  return `[Study platform tutor · ${tr.name} · ${u.label}: ${u.title}]\n\n${tr.rules}\n\n${S.meta.style}\n\nFormatting: write Markdown. Put maths in $...$ or $$...$$ (rendered with KaTeX) and code in fenced blocks that name the language. Answer the question I asked; do not pad.\n\nCourse material for ${L.kind === 'task' ? 'this task and its study page' : L.kind === 'unit' ? 'this whole ' + tr.unitLabel.toLowerCase() : 'this study page'} (fixed; already in my course):\n"""\n${L.ctx}\n"""\n\nThis is an ongoing chat about this lesson. The earlier turns follow; answer my latest message.`;
+}
+function chipsFor(L) {
+  const c = [['Explain it', 'Explain the main idea of this lesson in plain words first, then rigorously, with one worked example.'],
+    ['Quiz me', 'Quiz me on this lesson: three questions, one at a time. Wait for my answer before the next one, and mark each.']];
+  if (L.kind === 'task' && L.rec.type === 'problem') {
+    c.push(['Hint 1', 'Give me hint level 1 (a nudge only) for this problem. My thinking so far:\n'],
+      ['Hint 2', 'Give me hint level 2 (name the bottleneck) for this problem. What I tried:\n'],
+      ['Hint 3', 'Give me hint level 3 (the key idea, no code) for this problem. What I tried:\n'],
+      ['Hint 4', 'Give me hint level 4 (pseudocode only) for this problem. What I tried:\n'],
+      ['Review my attempt', 'Review my attempt at this problem as my coach: classify it, find the first step of the loop that failed, check my complexity, name missed edge cases, and end with COACH FEEDBACK.\n\nMy code and reasoning:\n']);
+  } else if (L.kind === 'task') {
+    c.push(['Give me a hint', 'I am stuck on this task. Give me the smallest hint that unblocks me, not the answer. Where I am:\n'],
+      ['Review my work', 'Review my work on this task. Be specific: what is wrong or missing, what a reviewer would object to, and what to change.' + (L.rec.answer ? '\n\nCompare with the course\u2019s model answer, but judge my reasoning, not my wording:\n' + L.rec.answer : '') + '\n\nMy work:\n']);
+  } else c.push(['What should I be able to do?', 'After this lesson, what exactly should I be able to do or explain? Give me a short checklist, then test me on the hardest item.']);
+  return c;
+}
+
+// ---------------------------------------------------------------- lesson search
+function search(q) {
+  q = q.trim().toLowerCase(); if (!q) return [];
+  const words = q.split(/\s+/);
+  const out = [];
+  for (const r of S.list) { const hay = r.hay; if (words.every((w) => hay.includes(w))) { out.push(r); if (out.length >= 40) break; } }
+  return out;
+}
+function showHits() {
+  const box = $('hits'); box.replaceChildren();
+  const res = search($('q').value);
+  box.classList.toggle('on', !!res.length);
+  res.forEach((r, i) => {
+    const b = el('button'); b.type = 'button'; b.setAttribute('role', 'option'); if (i === 0) b.classList.add('on');
+    const tr = S.tracks.get(r.track), u = S.units.get(r.unit);
+    const d = el('span', 'dot'); d.style.background = bright(tr.color);
+    const t = el('span', null, r.title); t.style.flex = '1';
+    b.append(d, t, el('span', 'tiny muted', `${tr.short} ${u.label}${r.kind === 'task' ? ', task' : r.kind === 'unit' ? ', whole ' + tr.unitLabel.toLowerCase() : ''}`));
+    b.onclick = () => { go(r.id); };
+    box.append(b);
+  });
+}
+$('q').addEventListener('input', showHits);
+$('q').addEventListener('keydown', (e) => {
+  const opts = [...$('hits').querySelectorAll('button')]; let i = opts.findIndex((b) => b.classList.contains('on'));
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!opts.length) return; opts[i]?.classList.remove('on'); i = (i + (e.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length; opts[i].classList.add('on'); opts[i].scrollIntoView({ block: 'nearest' }); }
+  else if (e.key === 'Enter') { e.preventDefault(); opts[Math.max(i, 0)]?.click(); }
+  else if (e.key === 'Escape') { $('hits').classList.remove('on'); }
+});
+document.addEventListener('click', (e) => { if (!e.target.closest('.find')) $('hits').classList.remove('on'); });
+
+// ---------------------------------------------------------------- markdown, maths and code, sanitized
+DOMPurify.addHook('afterSanitizeAttributes', (n) => { if (n.tagName === 'INPUT') { if (n.getAttribute('type') !== 'checkbox') n.remove(); else n.setAttribute('disabled', ''); } if (n.tagName === 'A') { const h = n.getAttribute('href') || ''; if (!/^https:\/\//i.test(h)) n.removeAttribute('href'); else { n.setAttribute('target', '_blank'); n.setAttribute('rel', 'noopener noreferrer'); } } });
+const SHADOW_CSS = `<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github-dark.min.css"><style>
+:host{display:block;color:#e9e7e2;font:16px/1.62 "Instrument Sans",system-ui,sans-serif}
+*{box-sizing:border-box}p,ul,ol,pre,table,blockquote{margin:0 0 .85em}h1,h2,h3,h4{line-height:1.25;margin:1.1em 0 .45em;font-weight:600}h1{font-size:1.35em}h2{font-size:1.2em}h3{font-size:1.06em}
+a{color:#a9b6ff}code{font:.88em/1.45 ui-monospace,Menlo,monospace;background:#22262d;border-radius:5px;padding:.1em .35em;overflow-wrap:anywhere}
+pre{position:relative;background:#0d0f12;border:1px solid #2a2e35;border-radius:12px;padding:14px 16px;overflow:auto}pre code{background:none;padding:0;font-size:13.5px;overflow-wrap:normal}
+pre button{position:absolute;top:8px;right:8px;font:13px system-ui;color:#a3a9b1;background:#1d2127;border:1px solid #363b43;border-radius:7px;padding:4px 10px;cursor:pointer}
+table{border-collapse:collapse;display:block;overflow:auto}th,td{border:1px solid #2a2e35;padding:6px 10px;text-align:left}th{background:#1d2127}
+blockquote{border-left:3px solid #363b43;padding-left:12px;color:#c9ccd1}hr{border:0;border-top:1px solid #2a2e35}
+.katex-display{overflow-x:auto;overflow-y:hidden;padding:4px 0}li>p{margin:0}
+</style>`;
+function splitMath(md) {
+  const math = []; let out = ''; let i = 0;
+  const put = (src, display) => { math.push({ src, display }); return `KTXM${math.length - 1}KTX`; };
+  while (i < md.length) {
+    if (md.startsWith('```', i) || md.startsWith('~~~', i)) { const fence = md.slice(i, i + 3); const end = md.indexOf('\n' + fence, i + 3); const stop = end < 0 ? md.length : md.indexOf('\n', end + 4) < 0 ? md.length : md.indexOf('\n', end + 4); out += md.slice(i, stop); i = stop; continue; }
+    if (md[i] === '`') { const m = /^`+/.exec(md.slice(i))[0]; const end = md.indexOf(m, i + m.length); if (end > 0) { out += md.slice(i, end + m.length); i = end + m.length; continue; } }
+    if (md.startsWith('$$', i)) { const end = md.indexOf('$$', i + 2); if (end > 0) { out += put(md.slice(i + 2, end), true); i = end + 2; continue; } }
+    if (md.startsWith('\\[', i)) { const end = md.indexOf('\\]', i + 2); if (end > 0) { out += put(md.slice(i + 2, end), true); i = end + 2; continue; } }
+    if (md.startsWith('\\(', i)) { const end = md.indexOf('\\)', i + 2); if (end > 0) { out += put(md.slice(i + 2, end), false); i = end + 2; continue; } }
+    if (md[i] === '$' && md[i - 1] !== '\\' && md[i + 1] && !/\s|\d/.test(md[i + 1])) { const m = /^\$([^\n$]*?[^\s\\$])\$(?!\d)/.exec(md.slice(i)); if (m) { out += put(m[1], false); i += m[0].length; continue; } }
+    out += md[i]; i++;
+  }
+  return { text: out, math };
+}
+function renderMd(host, md) {
+  let root = host.shadowRoot || host.attachShadow({ mode: 'open' });
+  const { text, math } = splitMath(md);
+  let html = '';
+  try { html = marked.parse(text, { gfm: true }); } catch { html = ''; }
+  const clean = DOMPurify.sanitize(html, { FORBID_TAGS: ['style', 'form', 'button', 'select', 'textarea', 'option', 'iframe', 'object', 'embed', 'img', 'video', 'audio', 'source', 'picture'], FORBID_ATTR: ['style', 'color', 'bgcolor', 'id'] });
+  root.innerHTML = SHADOW_CSS + clean;
+  if (math.length) {
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); const hits = [];
+    while (walk.nextNode()) if (walk.currentNode.nodeValue.includes('KTXM')) hits.push(walk.currentNode);
+    for (const node of hits) {
+      const parts = node.nodeValue.split(/KTXM(\d+)KTX/); const frag = document.createDocumentFragment();
+      parts.forEach((p, j) => { if (j % 2 === 0) { if (p) frag.append(p); return; } const m = math[+p]; const s = document.createElement(m.display ? 'div' : 'span');
+        try { katex.render(m.src, s, { displayMode: m.display, throwOnError: false, trust: false }); } catch { s.textContent = m.src; } frag.append(s); });
+      node.replaceWith(frag);
+    }
+  }
+  root.querySelectorAll('pre code').forEach((c) => { try { if (window.hljs) hljs.highlightElement(c); } catch {}
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Copy'; b.onclick = () => navigator.clipboard.writeText(c.textContent).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = 'Select and copy'; }); c.parentElement.append(b); });
+}
+
+// ---------------------------------------------------------------- saved chats (your private part of this page's database)
+const base = () => `data/users/${S.uid}`;
+const threadRef = (id) => S.db.doc(`${base()}/${id}`);
+const chunkRef = (id, n) => threadRef(id).collection('chunks').doc(String(n));
+const queue = new Map();
+function write(ref, data, how = 'set') {
+  const prev = queue.get(ref.path) || Promise.resolve();
+  const p = prev.catch(() => {}).then(() => (how === 'update' ? ref.update(data) : ref.set(data)));
+  queue.set(ref.path, p);
+  return p.catch((e) => { status(e?.code === 'quota_exceeded' ? 'Saved-chat storage is full: delete old chats to save new ones.' : 'A chat could not be saved just now; it stays on screen.'); throw e; });
+}
+function watchThreads() {
+  const timer = setTimeout(() => { if (!S.loaded) status('Your saved chats can\u2019t be reached yet. New chats still work and save when the connection returns.'); }, 10000);
+  S.db.collection(base()).onSnapshot((snap) => {
+    S.all = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((t) => t.kind === 'thread').sort((a, b) => b.updated - a.updated);
+    if (!snap.metadata.fromCache) { S.loaded = true; clearTimeout(timer); status(S.all.length ? `${S.all.length} saved chat${S.all.length === 1 ? '' : 's'}.` : 'No saved chats yet.'); }
+    drawThreads();
+  }, () => { clearTimeout(timer); status('Saved chats are unavailable in this view; new chats are not saved.'); });
+}
+async function openThread(meta) {
+  stopAll();
+  S.thread = { meta, msgs: [], loading: true }; drawLog(); drawThreads();
+  try {
+    const parts = await Promise.all(Array.from({ length: meta.parts || 1 }, (_, n) => chunkRef(meta.id, n).get()));
+    if (S.thread?.meta.id !== meta.id) return;
+    const lists = parts.map((p) => (p.exists ? p.data().msgs || [] : []));
+    S.thread.msgs = lists.flat(); S.thread.chunkStart = lists.slice(0, -1).reduce((a, l) => a + l.length, 0); S.thread.loading = false;
+  } catch { if (S.thread) { S.thread.loading = false; S.thread.err = 'This chat could not be loaded. Try again in a moment.'; } }
+  drawLog();
+}
+async function saveMsgs(T = S.thread) {
+  if (!S.db || !S.uid || !T || String(T.meta.id).startsWith('local-')) return;
+  const m = T.meta; let n = (m.parts || 1) - 1;
+  const start = T.chunkStart ?? 0;
+  let msgs = T.msgs.slice(start);
+  if (JSON.stringify(msgs).length > CHUNK_MAX && msgs.length > 1) { n += 1; T.chunkStart = T.msgs.length - 1; msgs = T.msgs.slice(T.chunkStart); m.parts = n + 1; }
+  const last = [...T.msgs].reverse().find((x) => x.r === 'a');
+  m.updated = Date.now(); m.count = T.msgs.length; m.preview = (last?.t || T.msgs[0]?.t || '').slice(0, 140);
+  const metaData = { kind: 'thread', lesson: m.lesson, track: m.track, title: m.title, created: m.created, updated: m.updated, count: m.count, parts: m.parts || 1, preview: m.preview };
+  await write(chunkRef(m.id, n), { msgs });
+  await write(threadRef(m.id), metaData);
+}
+
+// ---------------------------------------------------------------- drawing
+function drawLesson() {
+  const L = S.cur;
+  $('lessonCard').hidden = !L; $('threadBox').hidden = !L; $('compose').hidden = !L; $('recentBox').hidden = !!L;
+  if (!L) return;
+  const tr = S.tracks.get(L.track), u = S.units.get(L.unit);
+  const d = el('span', 'dot'); d.style.background = bright(tr.color);
+  $('where').replaceChildren(d, `${tr.name}, ${u.label}: ${u.title}`);
+  $('ltitle').textContent = L.kind === 'unit' ? `${u.label}, all of it` : L.title;
+  $('lmeta').textContent = L.kind === 'task' ? `Task, ${L.rec.type}, ${L.rec.min} min${L.rec.req ? '' : ', optional'}` : L.kind === 'topic' ? 'Study page' : `${u.topics.length} study page${u.topics.length === 1 ? '' : 's'}`;
+  $('lctx').textContent = L.ctx;
+  const chips = $('chips'); chips.replaceChildren();
+  for (const [label, text] of chipsFor(L)) { const b = el('button', null, label); b.type = 'button'; b.onclick = () => { const box = $('msg'); box.value = text + (box.value ? '\n' + box.value : ''); box.focus(); box.setSelectionRange(box.value.length, box.value.length); autosize(); }; chips.append(b); }
+  document.title = `${L.title}: Claude tutor`;
+}
+function threadButton(t, on, showLesson) {
+  const b = el('button'); b.type = 'button'; if (on) b.classList.add('on');
+  const top = el('span', 'tiny muted');
+  if (showLesson) { const L = lessonOf(t.lesson); const tr = L && S.tracks.get(L.track); const d = el('span', 'dot'); d.style.background = tr ? bright(tr.color) : '#666'; d.style.marginRight = '6px'; top.append(d, L ? `${tr.short} ${S.units.get(L.unit).label}: ${L.title}` : 'A lesson no longer in the course'); }
+  else top.append(`${fmtDate(t.updated)}, ${t.count || 0} message${t.count === 1 ? '' : 's'}`);
+  b.append(top, el('span', 't', t.title || 'Untitled chat'));
+  b.onclick = () => { if (showLesson) { go(t.lesson, t.id); } else openThread(t); };
+  return b;
+}
+function drawThreads() {
+  const box = $('threads'); box.replaceChildren();
+  if (S.cur) {
+    const mine = S.all.filter((t) => t.lesson === S.cur.id);
+    if (!mine.length) box.append(el('p', 'tiny muted', S.db ? 'No chats about this lesson yet. Your first question starts one.' : 'Chats can\u2019t be saved in this view.'));
+    for (const t of mine) box.append(threadButton(t, S.thread?.meta.id === t.id, false));
+  }
+  const rec = $('recent'); rec.replaceChildren();
+  if (!S.all.length) rec.append(el('p', 'tiny muted', S.db ? 'Chats you start appear here, newest first.' : 'Saved chats are unavailable in this view.'));
+  for (const t of S.all.slice(0, 30)) rec.append(threadButton(t, false, true));
+  $('export').hidden = !(S.all.length && S.dl);
+}
+function msgView(m, i) {
+  const w = el('div', 'msg ' + m.r);
+  if (m.r === 'u') { w.append(el('div', 'b', m.t)); if (m.img) w.append(el('div', 'tiny muted', `With a photo: ${m.img}`)); return w; }
+  const b = el('div', 'b'); const wrap = el('div', 'md-wrap'); const host = el('div'); wrap.append(host); b.append(wrap); w.append(b);
+  renderMd(host, m.t);
+  if (m.src?.length) { const s = el('div', 'src'); for (const x of m.src) if (/^https?:\/\//.test(x.url)) { const a = el('a', null, x.title || x.url); a.href = x.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; s.append(a); } w.append(s); }
+  const meta = el('div', 'meta');
+  if (m.by) meta.append(el('span', null, m.by));
+  if (m.cut) meta.append(el('span', null, 'Cut short: ask for less at a time.'));
+  if (m.int) meta.append(el('span', null, 'Interrupted.'));
+  const copy = el('button', null, 'Copy'); copy.type = 'button'; copy.onclick = () => navigator.clipboard.writeText(m.t).then(() => { copy.textContent = 'Copied'; }, () => { copy.textContent = 'Select the text to copy'; });
+  meta.append(copy);
+  if (i === S.thread.msgs.length - 1 && !S.busy) { const re = el('button', null, 'Ask again'); re.type = 'button'; re.onclick = () => retry(); meta.append(re); }
+  w.append(meta); return w;
+}
+function drawLog() {
+  const log = $('log'); log.replaceChildren();
+  if (!S.cur) { log.append(EMPTY.cloneNode(true)); return; }
+  const T = S.thread;
+  if (!T || (!T.msgs.length && !T.loading)) {
+    const e = el('div', 'empty');
+    e.append(el('h2', null, S.cur.kind === 'unit' ? 'Ask anything about this ' + S.tracks.get(S.cur.track).unitLabel.toLowerCase() : 'Ask anything about this lesson'),
+      el('p', 'muted', 'Claude has the course material on the left. Use a quick prompt below, or ask in your own words. For a review, paste your attempt.'));
+    if (!S.sample) e.append(el('p', 'warn', 'Claude can\u2019t be reached in this view. Open this page in the Claude app or at claude.ai, signed in.'));
+    log.append(e);
+  }
+  if (T?.loading) log.append(el('p', 'think', 'Loading this chat\u2026'));
+  if (T?.err) log.append(el('p', 'warn', T.err));
+  T?.msgs.forEach((m, i) => log.append(msgView(m, i)));
+  if (S.busy) { const w = el('div', 'msg a'); const b = el('div', 'b'); const wrap = el('div', 'md-wrap'); const host = el('div'); host.id = 'live'; wrap.append(host); b.append(wrap); w.append(b, el('div', 'think', S.liveText ? '' : 'Thinking\u2026')); log.append(w); if (S.liveText) renderMd(host, S.liveText); }
+  if (S.error) log.append(el('p', 'warn', S.error));
+  $('send').disabled = S.busy || !S.sample; $('stop').hidden = !S.busy;
+  requestAnimationFrame(() => { if (S.busy || S.stick) window.scrollTo({ top: document.body.scrollHeight }); S.stick = false; });
+}
+
+// ---------------------------------------------------------------- asking
+const ERR = {
+  not_granted: 'Claude was not allowed for this page. Reopen the page and choose Allow to ask questions.',
+  sampling_disabled: 'Claude isn\u2019t available for this account here.',
+  session_expired: 'Your Claude sign-in has expired. Sign in again, then ask again.',
+  refused: 'Claude declined to answer this. Rephrase the question.',
+  prompt_too_large: 'This chat is now too long to send. Start a new chat for this lesson.',
+  empty_completion: 'Claude returned no text. Ask in a different way.',
+  images_unavailable: 'Photos can\u2019t be sent from this view. Describe it in words instead.',
+  image_rejected: 'That photo can\u2019t be used. Try a JPEG or PNG under 20 MB.',
+};
+function errText(e) {
+  if (e?.code === 'rate_limited') return e.reason === 'usage_limit' ? 'You have reached your Claude usage limit. It resets on its own, and nothing is charged while usage credits are off. Your question is saved; ask again after the reset.' : 'Too many questions at once. Wait a minute, then ask again.';
+  return ERR[e?.code] || 'The answer was interrupted. Ask again in a moment.';
+}
+function turnsFor(L, msgs) {
+  const instr = { role: 'user', content: instructions(L) };
+  let budget = SEND_MAX - enc.encode(instr.content).length;
+  const out = [];
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const m = msgs[i]; if (!m.t) continue;
+    const size = enc.encode(m.t).length; if (size > budget && out.length) break;
+    budget -= size; out.unshift({ role: m.r === 'u' ? 'user' : 'assistant', content: m.t });
+  }
+  while (out.length && out[0].role !== 'user') out.shift();
+  return [instr, ...out];
+}
+async function ask(text, img) {
+  const L = S.cur; if (!L || !S.sample || S.busy) return;
+  if (!S.thread || S.thread.loading) {
+    const id = S.db && S.uid ? S.db.collection(base()).doc().id : 'local-' + Date.now();
+    S.thread = { meta: { id, lesson: L.id, track: L.track, title: text.replace(/\s+/g, ' ').slice(0, 80), created: Date.now(), updated: Date.now(), parts: 1, count: 0 }, msgs: [] };
+  }
+  const T = S.thread;
+  T.msgs.push({ r: 'u', t: text, ts: Date.now(), ...(img ? { img: img.name } : {}) });
+  saveMsgs(T).catch(() => {});
+  await answer(img);
+}
+async function answer(img) {
+  const T = S.thread, L = S.cur, choice = MODELS[$('model').value] || MODELS.opus48;
+  const ctl = new AbortController();
+  S.busy = true; S.error = ''; S.liveText = ''; S.ctl = ctl; drawLog();
+  const web = !$('webwrap').hidden && $('web').checked;
+  const opts = { ...choice.opts, cache: false, signal: ctl.signal, onText: ({ text }) => { if (S.ctl === ctl) { S.liveText = text; paintLive(); } } };
+  if (img) opts.images = [img];
+  if (web) opts.webSearch = true;
+  try {
+    const r = await S.sample(turnsFor(L, T.msgs), opts);
+    const by = r.modelApplied ? `Answered by ${choice.name}` : choice.id ? `${choice.name} wasn\u2019t available here, so ${r.modelTierApplied === 'complex' ? 'the most capable model on your plan' : 'a lighter model'} answered` : `Answered by ${r.modelTierApplied === 'complex' ? 'the most capable model on your plan' : 'a lighter model'}`;
+    T.msgs.push({ r: 'a', t: r.text, ts: Date.now(), by, ...(r.truncated ? { cut: true } : {}), ...(r.sources?.length ? { src: r.sources.slice(0, 8).map((s) => ({ url: String(s.url), title: String(s.title || '') })) } : {}) });
+  } catch (e) {
+    if (e?.text) T.msgs.push({ r: 'a', t: e.text, ts: Date.now(), int: true, by: 'Partial answer' });
+    if (e?.code !== 'cancelled' && S.thread === T) S.error = errText(e);
+  }
+  if (S.ctl === ctl) { S.busy = false; S.liveText = ''; S.ctl = null; S.stick = true; }
+  drawLog(); drawThreads();
+  saveMsgs(T).catch(() => {});
+}
+let liveQueued = false;
+function paintLive() { if (liveQueued) return; liveQueued = true; setTimeout(() => { liveQueued = false; const h = $('live'); if (h && S.liveText) { renderMd(h, S.liveText); h.closest('.msg')?.querySelector('.think')?.remove(); window.scrollTo({ top: document.body.scrollHeight }); } }, 180); }
+function retry() { const T = S.thread; if (!T || S.busy) return; if (T.msgs.at(-1)?.r === 'a') T.msgs.pop(); if (T.msgs.at(-1)?.r === 'u') answer(null); }
+$('stop').onclick = () => S.ctl?.abort();
+$('compose').addEventListener('submit', (e) => { e.preventDefault(); const t = $('msg').value.trim(); if (!t) return; const img = S.img; $('msg').value = ''; LS.set('draft.' + S.cur.id, ''); clearImg(); autosize(); ask(t, img); });
+$('msg').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); $('compose').requestSubmit(); } });
+function autosize() { const b = $('msg'); b.style.height = 'auto'; b.style.height = Math.min(b.scrollHeight, innerHeight * 0.4) + 'px'; }
+$('msg').addEventListener('input', () => { autosize(); if (S.cur) LS.set('draft.' + S.cur.id, $('msg').value); });
+function clearImg() { S.img = null; $('img').value = ''; $('imgName').textContent = ''; }
+$('img').addEventListener('change', () => { const f = $('img').files?.[0]; S.img = f || null; $('imgName').textContent = f ? f.name : ''; });
+function stopAll() { S.ctl?.abort(); S.ctl = null; S.busy = false; S.liveText = ''; }
+$('newChat').onclick = () => { stopAll(); S.thread = null; S.error = ''; drawLog(); drawThreads(); $('msg').focus(); };
+$('model').value = LS.get('model', 'opus48'); $('model').onchange = () => LS.set('model', $('model').value);
+$('web').checked = LS.get('web', false); $('web').onchange = () => LS.set('web', $('web').checked);
+$('home').onclick = (e) => { e.preventDefault(); if (location.hash) location.hash = ''; else route(); };
+$('hint').textContent = matchMedia('(pointer:fine)').matches ? 'Enter to send, Shift+Enter for a new line' : 'Chats save with this lesson';
+
+// ---------------------------------------------------------------- export, for the study app's import
+$('export').onclick = async () => {
+  if (!S.dl) return; const btn = $('export'); btn.disabled = true; btn.textContent = 'Preparing\u2026';
+  try {
+    const threads = [];
+    for (const t of S.all) { const parts = await Promise.all(Array.from({ length: t.parts || 1 }, (_, n) => chunkRef(t.id, n).get())); threads.push({ ...t, msgs: parts.flatMap((p) => (p.exists ? p.data().msgs || [] : [])) }); }
+    const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    await S.dl.save({ filename: `claude-tutor-chats-${day}.json`, data: JSON.stringify({ kind: 'claude-tutor-export', version: 1, exportedAt: Date.now(), threads }, null, 1) });
+    status(`Downloaded ${threads.length} chats. Import the file in the study app: Settings, Asking Claude.`);
+  } catch (e) { status(e?.code ? 'The download was not saved.' : 'Chats could not be read for the download. Try again.'); }
+  btn.disabled = false; btn.textContent = 'Download all chats';
+};
+
+// ---------------------------------------------------------------- routing on the plain #lesson-id
+function go(id, threadId) { $('hits').classList.remove('on'); $('q').value = ''; S.pendingThread = threadId || null; if (location.hash.slice(1) === id) route(); else location.hash = id; }
+function route() {
+  const id = decodeURIComponent(location.hash.slice(1));
+  const L = id ? lessonOf(id) : null;
+  if (L?.id !== S.cur?.id) { stopAll(); S.thread = null; S.error = ''; }
+  S.cur = L;
+  if (id && !L && S.list.length) status('That lesson isn\u2019t in this course. Find one above.');
+  drawLesson(); drawThreads();
+  if (L) { $('msg').value = LS.get('draft.' + L.id, ''); autosize();
+    const want = S.pendingThread && S.all.find((t) => t.id === S.pendingThread); S.pendingThread = null;
+    if (want) openThread(want); else drawLog(); }
+  else { document.title = 'Claude tutor'; drawLog(); }
+}
+addEventListener('hashchange', route);
+
+// ---------------------------------------------------------------- start
+async function loadCourse() {
+  const res = await fetch('lessons.json');
+  if (!res.ok || !res.body) throw new Error('lessons ' + res.status);
+  const reader = res.body.getReader(); const chunks = []; let got = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got += value.length; status(`Loading your course\u2026 ${(got / 1e6).toFixed(1)} MB`); }
+  const recs = JSON.parse(new TextDecoder().decode(await new Blob(chunks).arrayBuffer()));
+  for (const r of recs) {
+    if (r.k === 'meta') S.meta = r; else if (r.k === 'track') S.tracks.set(r.id, r); else if (r.k === 'unit') S.units.set(r.id, r);
+    else if (r.k === 'topic') S.topics.set(r.id, r); else if (r.k === 'task') S.tasks.set(r.id, r);
+  }
+  for (const u of S.units.values()) { const tr = S.tracks.get(u.track); S.list.push({ kind: 'unit', id: u.id, track: u.track, unit: u.id, title: `${u.label}: ${u.title}`, hay: `${tr.short} ${tr.name} ${u.label} ${u.title}`.toLowerCase() }); }
+  for (const t of S.topics.values()) { const tr = S.tracks.get(t.track), u = S.units.get(t.unit); S.list.push({ kind: 'topic', id: t.id, track: t.track, unit: t.unit, title: t.title, hay: `${tr.short} ${tr.name} ${u.label} ${u.title} ${t.title}`.toLowerCase() }); }
+  for (const t of S.tasks.values()) { const tr = S.tracks.get(t.track), u = S.units.get(t.unit); S.list.push({ kind: 'task', id: t.id, track: t.track, unit: t.unit, title: t.title, hay: `${tr.short} ${u.label} ${t.title}`.toLowerCase() }); }
+}
+async function connect() {
+  const use = (n) => (self.claude?.use ? self.claude.use(n).catch(() => null) : Promise.resolve(null));
+  const [sample, db, user, dl] = await Promise.all([use('sample'), use('db'), use('user'), use('downloads')]);
+  S.sample = sample; S.dl = dl;
+  if (sample) { try { S.limits = await sample.limits(); } catch { S.limits = null; } }
+  $('attachWrap').hidden = !S.limits?.images;
+  if (S.limits?.images) $('img').accept = S.limits.images.mediaTypes.join(',');
+  $('webwrap').hidden = !(S.limits && S.limits.webSearch);
+  if (db && user) { try { S.uid = await user.id(); } catch { S.uid = null; } }
+  if (db && S.uid) { S.db = db; watchThreads(); } else status(sample ? 'Chats can\u2019t be saved in this view; they last until you leave the page.' : 'Open this page in the Claude app or at claude.ai, signed in, to ask questions.');
+  drawLog(); drawThreads();
+}
+async function start(hot) {
+  try { await loadCourse(); status('Course loaded.'); } catch { status('The course file did not load. Reload the page.'); return; }
+  route();
+  if (hot?.draft && S.cur && hot.lesson === S.cur.id) { $('msg').value = hot.draft; autosize(); }
+  connect();
+}
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({ draft: $('msg').value, lesson: S.cur?.id || '' }));
+if (hot?.ready) hot.ready(start); else start(hot?.data ?? {});
+}
+</script>
+</body>
+</html>

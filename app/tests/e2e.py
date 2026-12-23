@@ -125,6 +125,7 @@ with sync_playwright() as p:
 
     # ---------------------------------------------------------------- questions and Ask Claude (copy only)
     pg.goto(BASE + "#/settings"); pg.wait_for_selector("h1:has-text('Settings')")
+    pg.locator("summary", has_text="Prompts for a new chat instead").click()
     pg.locator("select").filter(has=pg.locator("option[value=copy]")).select_option("copy"); pg.wait_for_timeout(200)
     pg.goto(BASE + "#/topic/sd-d16-t1"); pg.wait_for_selector("text=Questions and doubts")
     pg.locator("textarea[placeholder='Your question']").fill("Why delete the cache entry on write instead of updating it?")
@@ -141,13 +142,21 @@ with sync_playwright() as p:
 
     # saving Claude's reply from a task's Ask Claude window (the clipboard stands in for copying Claude's answer)
     pg.goto(BASE + "#/unit/sd-d03?task=sd-d03-read1"); pg.wait_for_selector(".drawer")
-    pg.locator(".drawer").get_by_role("button", name="Ask Claude").click(); pg.wait_for_selector("text=Save Claude's reply to this task")
+    pg.locator(".drawer").get_by_role("button", name="Prompt for a new chat").click(); pg.wait_for_selector("text=Save Claude's reply to this task")
     pg.get_by_role("button", name="Save Claude's reply to this task").click()
     pg.evaluate("navigator.clipboard.writeText('Replication lag means a read can miss a write that was just acknowledged.')")
     pg.get_by_role("button", name="Paste from clipboard").click(); pg.wait_for_timeout(200)
     pg.get_by_role("button", name="Save", exact=True).click(); pg.wait_for_timeout(300)
     pg.goto(BASE + "#/doubts"); pg.wait_for_selector("h1:has-text('Questions and doubts')")
     check("a reply pasted from the clipboard is saved under Questions, answered", pg.get_by_text("Replication lag means a read can miss").count() > 0)
+
+    # the Claude tutor: every lesson, day and task links to its own chats
+    pg.goto(BASE + "#/topic/sd-d16-t1"); pg.wait_for_selector("text=Chat with Claude")
+    href = pg.locator("a", has_text="Chat with Claude").first.get_attribute("href")
+    check("a study page's Chat with Claude opens the tutor at that page", href.startswith("https://claude.ai/artifact/") and href.endswith("#sd-d16-t1"), href)
+    pg.goto(BASE + "#/unit/dsa-d01?task=dsa-p1"); pg.wait_for_selector(".drawer")
+    href = pg.locator(".drawer a", has_text="Chat with Claude").first.get_attribute("href")
+    check("a task's Chat with Claude opens the tutor at that task", href.endswith("#dsa-p1"), href)
 
     # ---------------------------------------------------------------- study timer
     pg.goto(BASE + "#/unit/sd-d02?task=sd-d02-read1"); pg.wait_for_selector(".drawer")

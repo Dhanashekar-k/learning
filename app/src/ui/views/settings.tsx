@@ -8,6 +8,7 @@ import { applyLegacy, makeBackup, restoreBackup, validateBackup } from '../../co
 import { k } from '../../core/progress';
 import { copyText, download, readFile, toast, useData, useSync, Modal } from '../lib';
 import type { Pack } from '../../core/types';
+import { TUTOR_URL, importTutorExport, tutorLink } from '../../core/tutor';
 
 export function applyTheme() {
   const t = store.get<any>(k.settings)?.theme || 'system';
@@ -130,11 +131,23 @@ export function Settings() {
       </div></section>
 
       <section class="panel"><header><h2>Asking Claude</h2></header><div class="body stack-s small">
-        <p>The course is complete without AI. Ask Claude buttons (study pages, tasks, questions, DSA hints and reviews) build a prompt that carries the rules and the course material it needs, copy it, and open a new Claude chat. Nothing is sent by this app, and no API key or paid API is involved.</p>
+        <p>The course is complete without AI. To ask about a lesson, use <strong>Chat with Claude</strong> on any study page, day, week or task. It opens your Claude tutor at that lesson: a private page in your Claude account where Claude gets the lesson's course material with every question and each chat is saved with its lesson, on all your devices. It runs on your Claude plan, like any chat; this app sends nothing and uses no API key. With usage credits off, reaching a limit pauses answers and nothing is charged.</p>
+        <div class="row"><a class="btn primary" href={tutorLink()} target="_blank" rel="noopener">Open the Claude tutor</a></div>
+        <label class="field"><span>Tutor link</span><input type="text" value={settings.tutorUrl || TUTOR_URL} style={{ width: '100%', maxWidth: 520 }} onChange={(e) => { const v = (e.target as HTMLInputElement).value.trim(); store.put(k.settings, { tutorUrl: v && v !== TUTOR_URL ? v : undefined }); }} /></label>
+        <label class="row">Keep an offline copy of tutor chats: <input type="file" accept="application/json,.json" onChange={async (e) => {
+          const f = (e.target as HTMLInputElement).files?.[0]; if (!f) return;
+          try { const r = importTutorExport(app.cur!, JSON.parse(await readFile(f))); toast(`Imported ${r.added} new, updated ${r.updated}, ${r.same} unchanged. They are under Questions.`); }
+          catch (err: any) { toast(err?.message || 'That file could not be read.'); }
+          (e.target as HTMLInputElement).value = '';
+        }} /></label>
+        <p class="muted">In the tutor, choose Download all chats, then pick that file here. Each question and Claude's answer appear under Questions, attached to their lesson. Importing the same file twice adds nothing.</p>
+        <details><summary>Prompts for a new chat instead</summary><div class="stack-s" style={{ marginTop: 8 }}>
+        <p>Buttons named Prompt for a new chat, and the DSA hint and review buttons, copy a self-contained prompt and open a new Claude chat, for when you want it in a normal chat or a Claude project.</p>
         <label class="row">Open in <select value={settings.askTarget || 'web'} onChange={(e) => store.put(k.settings, { askTarget: (e.target as HTMLSelectElement).value as any })}>
           <option value="web">claude.ai (web, or the Claude app on iPhone and iPad)</option><option value="desktop">Claude desktop app on this Mac</option><option value="copy">Nowhere: only copy the prompt</option></select></label>
         <label class="row">Model to use <input type="text" value={settings.askModel ?? 'Claude Opus 4.8, High effort'} style={{ width: 260 }} onChange={(e) => store.put(k.settings, { askModel: (e.target as HTMLInputElement).value || undefined })} /></label>
-        <p class="muted">A link cannot choose Claude's model, so pick this model and effort in Claude's model menu; Claude keeps your last choice for new chats. Long prompts (over about 12,000 characters) open an empty chat: paste the copied prompt.</p>
+        <p class="muted">A link cannot choose Claude's model, so pick this model and effort in Claude's model menu. Long prompts (over about 12,000 characters) open an empty chat: paste the copied prompt.</p>
+        </div></details>
       </div></section>
 
       <section class="panel"><header><h2>Weekly hours the material was written for</h2></header><div class="body small">

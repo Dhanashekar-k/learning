@@ -1,16 +1,17 @@
 # Testing
 
-All results below are from runs on 2026-12-22 (final run after the 50-day update) in a Linux cloud workspace (headless Chromium through
+All results below are from runs on 2026-12-22 and 2026-12-23 (latest: the Claude tutor) in a Linux cloud workspace (headless Chromium through
 Playwright, the Firebase emulators from firebase-tools 14 on Java 21).
 
 | Suite | Command | Result |
 |---|---|---|
 | Curriculum build and validation | `cd curriculum && python3 build_pack.py` | 0 errors, 0 warnings |
 | Type check (app and tests) | `cd app && npm run typecheck` | clean |
-| Unit tests (store, merging, concurrent edits, pack validation incl. DSA 50 / 13-week finance / 50-day design, analytics, fractional curriculum days, start dates, sync retry policy, DSA method, backups, legacy import) | `cd app && npx vitest run` | 24 passed |
+| Unit tests (store, merging, concurrent edits, pack validation incl. DSA 50 / 13-week finance / 50-day design, analytics, fractional curriculum days, start dates, sync retry policy, DSA method, backups, legacy import) | `cd app && npx vitest run` | 26 passed |
 | Security rules against the Firestore emulator | `cd app && npm run test:rules` | 5 passed |
-| Browser tests, local mode | `cd app && npm run build && npm run preview` then `python3 tests/e2e.py` | 59 passed |
+| Browser tests, local mode | `cd app && npm run build && npm run preview` then `python3 tests/e2e.py` | 61 passed |
 | Two-device sync against the Auth and Firestore emulators | see below | 17 passed |
+| Claude tutor page, with a stand-in for Claude and its database | `python3 -m http.server 4180 --directory tutor` then `cd app && python3 tests/tutor_e2e.py` | 20 passed |
 
 ## What the browser tests cover (`app/tests/e2e.py`)
 

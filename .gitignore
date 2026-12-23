@@ -10,3 +10,5 @@ shots/
 # personal data never goes in the repository
 private/
 app/dist-emu/
+design/
+tutor/lessons.json

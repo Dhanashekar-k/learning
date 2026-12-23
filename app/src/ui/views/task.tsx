@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { app } from '../../core/app';
 import { store, rid, localDate } from '../../core/store';
 import { pDsa } from '../../core/ask';
-import { AskButton, DoubtsBox, TaskAsk } from '../ask';
+import { AskButton, DoubtsBox, TaskAsk, TutorButton } from '../ask';
 import { TimerButton } from '../timer';
 import {
   addNote, k, logTime, notesFor, patchTask, setStatus, statusOf, taskState, toggleSub, toggleTaskFlag, allTasks,
@@ -78,7 +78,8 @@ export function TaskDrawer({ id }: { id: string }) {
       </div>
       <div class="row">
         <TimerButton taskId={task.id} trackId={task.trackId} label={task.title} limitMin={task.meta?.limit} />
-        {!isProblem && <button class="btn sm" onClick={() => setAsk(true)}><Icon n="spark" s={14} />Ask Claude</button>}
+        <TutorButton id={task.id} small primary />
+        {!isProblem && <button class="btn sm quiet" onClick={() => setAsk(true)} title="Copies a self-contained prompt for a new chat in Claude">Prompt for a new chat</button>}
       </div>
       <div class="row">
         <button class={'btn sm' + (st?.bookmarked ? ' primary' : '')} onClick={() => toggleTaskFlag(task.id, 'bookmarked')}><Icon n="star" s={14} />{st?.bookmarked ? 'Bookmarked' : 'Bookmark'}</button>

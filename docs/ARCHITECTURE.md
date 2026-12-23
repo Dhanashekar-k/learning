@@ -52,6 +52,17 @@ copies it and opens `https://claude.ai/new?q=…` (or `claude://claude.ai/new?q=
 about 12,000 characters open an empty chat to paste into). The model is chosen in Claude's menu (Claude Opus 4.8,
 High effort); a link cannot set it. Questions you save (`doubt:` records) keep the answer you paste back.
 
+### The Claude tutor (`tutor/`)
+
+A single page kept as a private artifact in your Claude account (see docs/TUTOR.md). The app links to it as
+`<tutor link>#<lesson id>` (a study page, a task or a day/week). The page reads `lessons.json`, built from the pack by
+`app/scripts/tutor-data.ts` with the same prompt code (`src/core/prompts.ts`), asks Claude through the page's `sample`
+capability (the viewer's own Claude plan, Opus 4.8 at high effort by name, falling back to the most capable model the
+plan allows and saying so), and saves chats in the page's per-user database (`data/users/<you>/<thread>` plus
+`chunks/<n>` of at most about 180 KB each). Claude's answers are Markdown, sanitized with DOMPurify, shown in a shadow
+root, with KaTeX maths and highlighted code. Download all chats gives a JSON file that Settings imports as answered
+questions (`tutor-<thread>-<n>` ids, so re-importing adds nothing).
+
 ## Study timer
 
 `src/ui/timer.tsx` keeps one running timer per device (in localStorage, so it survives reloads). Stopping it writes a

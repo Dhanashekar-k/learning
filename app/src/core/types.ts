@@ -104,6 +104,6 @@ export interface ActivityEvent { t: number; k: string; id: string; tr?: string; 
 export interface ActivityState extends Rec { date: string; events: ActivityEvent[] }
 export interface Settings extends Rec {
   theme?: 'system' | 'light' | 'dark'; weeklyRefHours?: number; sidebarCollapsed?: boolean;
-  askTarget?: 'web' | 'desktop' | 'copy'; askModel?: string;
+  askTarget?: 'web' | 'desktop' | 'copy'; askModel?: string; tutorUrl?: string;
   trackStart?: Record<string, string>; hiddenTracks?: string[];
 }

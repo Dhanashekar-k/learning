@@ -74,6 +74,13 @@ Manager and Google's script loader, but only for products this app never loads (
 some browsers). The app loads no fonts, scripts, analytics or trackers from other sites. The only other links are ones
 you click: study references, and claude.ai from Ask Claude.
 
+## The Claude tutor
+
+The tutor is a private page in your Claude account. Each question is a normal use of your Claude plan, like a chat
+message to the same model: no API key, no per-token billing, nothing paid by this app. Opus 4.8 at high effort uses your
+plan's allowance faster than lighter models. Saved chats live in that page's own storage in your account, at no cost;
+it holds about 100 MB, which is tens of thousands of long answers.
+
 ## Claude usage credits: keep them off
 
 Paid Claude plans have an optional "usage credits" feature that continues past your plan's limits at API rates and is

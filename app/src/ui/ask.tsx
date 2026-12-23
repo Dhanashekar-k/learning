@@ -2,9 +2,16 @@ import { useState } from 'preact/hooks';
 import { app } from '../core/app';
 import { store } from '../core/store';
 import { askSettings, claudeUrl, pDoubt, pTask } from '../core/ask';
+import { tutorLink } from '../core/tutor';
 import { addDoubt, doubts, doubtsFor, k } from '../core/progress';
 import type { DoubtState, Task } from '../core/types';
 import { copyText, Empty, Icon, Markdown, Modal, toast, TrackChip, useData, plural } from './lib';
+
+/** Open the Claude tutor at this lesson. Its chats run on your Claude plan and are saved with the lesson. */
+export function TutorButton({ id, label = 'Chat with Claude', small, primary }: { id: string; label?: string; small?: boolean; primary?: boolean }) {
+  return <a class={`btn${small ? ' sm' : ''}${primary ? ' primary' : ''}`} href={tutorLink(id)} target="_blank" rel="noopener"
+    title="Opens your Claude tutor at this lesson, with its course material. Chats are saved there with the lesson."><Icon n="spark" s={small ? 13 : 15} />{label}</a>;
+}
 
 /** Copy the prompt, then open a new Claude chat (prefilled where the link allows). */
 export async function askClaude(prompt: string) {
