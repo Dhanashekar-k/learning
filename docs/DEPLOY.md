@@ -108,8 +108,35 @@ personal data; those live only in your Firestore.
 
 ## Updating the app later
 
-`git pull`, then `cd app && npm run deploy`. Open apps show an **Update available**
-banner; your data is untouched (see ARCHITECTURE.md, "Updates").
+Either let GitHub deploy for you (next section), or `git pull`, then `cd app && npm run deploy`.
+Open apps show a **"A new version of the app is ready"** banner with **Reload**; your data is untouched
+(see ARCHITECTURE.md, "Updates"). The banner appears only after a new version has actually been deployed,
+and an app that is already open checks about once an hour, so fully close and reopen it to see the update sooner.
+
+## Deploy from GitHub (no Mac needed after the set-up)
+
+`.github/workflows/deploy.yml` builds the app on GitHub and deploys it to Hosting whenever `app/` changes on
+`main` (and from **Actions > Deploy app to Firebase Hosting > Run workflow**). It deploys Hosting only, never the
+Firestore rules. It is free: Actions minutes are free for public repositories, and Hosting stays on Spark.
+
+One-time set-up, in a browser:
+
+1. **Service account.** Open <https://console.cloud.google.com/iam-admin/serviceaccounts>, pick your Firebase
+   project in the top bar, **Create service account**, name it `github-deploy`, and give it two roles:
+   **Firebase Hosting Admin** and **API Keys Viewer**. Finish.
+2. **Key.** Open the new account > **Keys** > **Add key** > **Create new key** > **JSON**. A `.json` file downloads.
+   Treat it like a password: it can deploy your site.
+3. **GitHub secrets.** In the repository, **Settings > Secrets and variables > Actions > New repository secret**,
+   add each of these (exact names):
+   - `FIREBASE_SERVICE_ACCOUNT`: paste the whole contents of the `.json` file;
+   - `FIREBASE_PROJECT_ID`: your project id (the part before `.web.app`);
+   - `VITE_FB_API_KEY`, `VITE_FB_AUTH_DOMAIN`, `VITE_FB_PROJECT_ID`, `VITE_FB_APP_ID`, `VITE_FB_SENDER_ID`:
+     the values from `app/.env.local`.
+4. Delete the downloaded `.json` file from your Downloads folder.
+5. **Actions > Deploy app to Firebase Hosting > Run workflow**. A green tick means it is live.
+
+If the key step says key creation is disabled by an organisation policy, the project belongs to an
+organisation; personal Google accounts are not affected.
 
 ## What could go wrong
 

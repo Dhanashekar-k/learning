@@ -1,0 +1,75 @@
+# Builds the app on GitHub and deploys it to Firebase Hosting whenever app code on main changes.
+# Free: GitHub Actions minutes are free for public repositories, and Hosting deploys stay on the Spark plan.
+# One-time set-up (docs/DEPLOY.md, "Deploy from GitHub"): add these repository secrets under
+# Settings > Secrets and variables > Actions:
+#   FIREBASE_SERVICE_ACCOUNT  the JSON key of a service account with Firebase Hosting Admin + API Keys Viewer
+#   FIREBASE_PROJECT_ID       your Firebase project id
+#   VITE_FB_API_KEY, VITE_FB_AUTH_DOMAIN, VITE_FB_PROJECT_ID, VITE_FB_APP_ID, VITE_FB_SENDER_ID  (from app/.env.local)
+# Only Hosting is deployed. Firestore rules stay a manual step, so a push can never change who may read your data.
+name: Deploy app to Firebase Hosting
+
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', 'firebase/firebase.json', '.github/workflows/deploy.yml']
+  workflow_dispatch: {}
+
+concurrency: { group: deploy-hosting, cancel-in-progress: true }
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the secrets are set
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          PID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          KEY: ${{ secrets.VITE_FB_API_KEY }}
+          VPID: ${{ secrets.VITE_FB_PROJECT_ID }}
+        run: |
+          missing=""
+          [ -n "$SA" ] || missing="$missing FIREBASE_SERVICE_ACCOUNT"
+          [ -n "$PID" ] || missing="$missing FIREBASE_PROJECT_ID"
+          [ -n "$KEY" ] || missing="$missing VITE_FB_API_KEY"
+          [ -n "$VPID" ] || missing="$missing VITE_FB_PROJECT_ID"
+          if [ -n "$missing" ]; then echo "::error::Missing repository secrets:$missing (see docs/DEPLOY.md)"; exit 1; fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install
+        working-directory: app
+        run: npm ci --no-audit --no-fund
+
+      - name: Unit tests
+        working-directory: app
+        run: npx vitest run tests/sky.test.ts
+
+      - name: Build
+        working-directory: app
+        env:
+          VITE_FB_API_KEY: ${{ secrets.VITE_FB_API_KEY }}
+          VITE_FB_AUTH_DOMAIN: ${{ secrets.VITE_FB_AUTH_DOMAIN }}
+          VITE_FB_PROJECT_ID: ${{ secrets.VITE_FB_PROJECT_ID }}
+          VITE_FB_APP_ID: ${{ secrets.VITE_FB_APP_ID }}
+          VITE_FB_SENDER_ID: ${{ secrets.VITE_FB_SENDER_ID }}
+        run: |
+          npm run build
+          rm -rf ../firebase/public && cp -R dist ../firebase/public
+
+      - name: Deploy to Firebase Hosting (live)
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: ${{ secrets.FIREBASE_PROJECT_ID }}
+          channelId: live
+          entryPoint: ./firebase
