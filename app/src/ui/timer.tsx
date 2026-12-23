@@ -18,7 +18,7 @@ export function startTimer(r: Omit<Running, 'startedAt'>) {
 export function stopTimer(log: boolean) {
   if (!running) return;
   const min = Math.round((Date.now() - running.startedAt) / 60000);
-  if (log && min >= 1) { logTime({ targetId: running.taskId, trackId: running.trackId, minutes: min, date: localDate() }); toast(`Logged ${min} min to ${running.label}`); }
+  if (log && min >= 1) { logTime({ targetId: running.taskId, trackId: running.trackId, minutes: min, date: localDate(running.startedAt), startedAt: running.startedAt }); toast(`Logged ${min} min to ${running.label}`); }
   else if (log) toast('Under a minute: nothing logged');
   running = null; save();
 }

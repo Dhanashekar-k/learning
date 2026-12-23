@@ -89,7 +89,7 @@ export interface AttemptState extends Rec {
   result: 'ac' | 'partial' | 'fail'; explain: boolean; minutes: number; tags: string[];
   approach?: string; why?: string; code?: string; feedback?: string;
 }
-export interface TimeLogState extends Rec { targetId: string; trackId: string; minutes: number; date: string; note?: string }
+export interface TimeLogState extends Rec { targetId: string; trackId: string; minutes: number; date: string; note?: string; startedAt?: number }
 export interface CustomTaskState extends Rec {
   title: string; trackId: string; unitId?: string; topicId?: string; type: string; minutes: number; detail?: string;
   difficulty?: string; createdAt: number;
@@ -103,7 +103,7 @@ export interface DoubtState extends Rec {
 export interface ActivityEvent { t: number; k: string; id: string; tr?: string; v?: string }
 export interface ActivityState extends Rec { date: string; events: ActivityEvent[] }
 export interface Settings extends Rec {
-  theme?: 'system' | 'light' | 'dark'; weeklyRefHours?: number; sidebarCollapsed?: boolean;
+  theme?: 'sky' | 'system' | 'dawn' | 'day' | 'dusk' | 'night' | 'light' | 'dark'; weeklyRefHours?: number; name?: string; starfield?: 'calm' | 'still'; sidebarCollapsed?: boolean;
   askTarget?: 'web' | 'desktop' | 'copy'; askModel?: string; tutorUrl?: string;
   trackStart?: Record<string, string>; hiddenTracks?: string[];
 }

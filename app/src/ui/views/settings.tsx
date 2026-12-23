@@ -9,12 +9,17 @@ import { k } from '../../core/progress';
 import { copyText, download, readFile, toast, useData, useSync, Modal } from '../lib';
 import type { Pack } from '../../core/types';
 import { TUTOR_URL, importTutorExport, tutorLink } from '../../core/tutor';
+import { resolvePhase, type Phase } from '../../core/sky';
 
+const BAR_COLOR: Record<Phase, string> = { night: '#03050d', dusk: '#0b0820', dawn: '#0a1030', day: '#9cc3f2' };
+/** Sets the look for now: the theme setting (default: follow the time of day) picks a sky phase. */
 export function applyTheme() {
-  const t = store.get<any>(k.settings)?.theme || 'system';
-  const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#14110e' : '#ffffff');
+  const st = store.get<any>(k.settings) || {};
+  const phase = resolvePhase(st.theme, new Date(), matchMedia('(prefers-color-scheme: dark)').matches);
+  const root = document.documentElement;
+  root.dataset.sky = phase; root.dataset.theme = phase === 'day' ? 'light' : 'dark';
+  root.dataset.starfield = st.starfield === 'still' ? 'still' : 'calm';
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', BAR_COLOR[phase]);
 }
 
 export function PackImporter({ label = 'Import curriculum pack…' }: { label?: string }) {
@@ -126,8 +131,16 @@ export function Settings() {
       </div></section>
 
       <section class="panel"><header><h2>Preferences</h2></header><div class="body stack-s small">
-        <label class="row">Theme <select value={settings.theme || 'system'} onChange={(e) => { store.put(k.settings, { theme: (e.target as HTMLSelectElement).value }); setTimeout(applyTheme); }}>
-          <option value="system">Match the device</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+        <label class="row">Theme <select value={({ light: 'day', dark: 'night' } as any)[settings.theme] || settings.theme || 'sky'} onChange={(e) => { store.put(k.settings, { theme: (e.target as HTMLSelectElement).value }); setTimeout(applyTheme); }}>
+          <option value="sky">Follow the time of day</option><option value="night">Night</option><option value="dusk">Dusk</option><option value="dawn">Dawn</option>
+          <option value="day">Day</option><option value="system">Match the device (night or day)</option></select></label>
+        <p class="muted">Following the time of day: dawn 5–8 am, day 8 am–5 pm, dusk 5–8 pm, night 8 pm–5 am, on this device's clock.</p>
+        <label class="row">Sky motion <select value={settings.starfield || 'calm'} onChange={(e) => { store.put(k.settings, { starfield: (e.target as HTMLSelectElement).value }); setTimeout(applyTheme); }}>
+          <option value="calm">Twinkling stars and drifting clouds</option><option value="still">Still sky</option></select></label>
+        <label class="row">Name for the greeting <input type="text" value={settings.name || ''} placeholder="Shekar" style={{ width: 180 }}
+          onChange={(e) => store.put(k.settings, { name: (e.target as HTMLInputElement).value.trim() || undefined })} /></label>
+        <label class="row">Weekly study goal <input type="number" min={1} max={100} value={settings.weeklyRefHours || 20} style={{ width: 80 }}
+          onChange={(e) => { const v = Number((e.target as HTMLInputElement).value); store.put(k.settings, { weeklyRefHours: v > 0 ? v : undefined }); }} /> hours, for the calendar's week ring (information only)</label>
       </div></section>
 
       <section class="panel"><header><h2>Asking Claude</h2></header><div class="body stack-s small">

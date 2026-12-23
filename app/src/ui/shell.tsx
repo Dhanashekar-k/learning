@@ -11,10 +11,13 @@ import { Settings, Welcome, applyTheme } from './views/settings';
 import { TaskDrawer } from './views/task';
 import { DoubtsView } from './ask';
 import { TimerWidget } from './timer';
+import { Sky, useSpotlight } from './sky';
+import { CalendarView } from './views/calendar';
+import { minutesToNextPhase } from '../core/sky';
 import { doubts } from '../core/progress';
 
 const NAV: [string, string, string][] = [
-  ['/', 'home', 'Home'], ['/tracks', 'tracks', 'All tracks'], ['/board', 'board', 'Board'], ['/roadmaps', 'roadmap', 'Roadmaps'],
+  ['/', 'home', 'Home'], ['/tracks', 'tracks', 'All tracks'], ['/calendar', 'calendar', 'Calendar'], ['/board', 'board', 'Board'], ['/roadmaps', 'roadmap', 'Roadmaps'],
   ['/library', 'library', 'Library'], ['/exercises', 'code', 'Coding exercises'], ['/assessments', 'assess', 'Assessments'],
   ['/revision', 'revision', 'Revision'], ['/doubts', 'question', 'Questions'], ['/bookmarks', 'bookmark', 'Bookmarks'], ['/notes', 'notes', 'Notes'],
   ['/analytics', 'chart', 'Progress'], ['/settings', 'settings', 'Settings'],
@@ -28,7 +31,16 @@ export function App() {
   const [q, setQ] = useState('');
   const collapsed = !!store.get<any>(k.settings)?.sidebarCollapsed;
   useEffect(() => { setDrawer(false); window.scrollTo(0, 0); }, [route.path]);
-  useEffect(() => { applyTheme(); const m = matchMedia('(prefers-color-scheme: dark)'); m.addEventListener?.('change', applyTheme); return () => m.removeEventListener?.('change', applyTheme); }, [app.ready]);
+  useEffect(() => {
+    applyTheme();
+    const m = matchMedia('(prefers-color-scheme: dark)'); m.addEventListener?.('change', applyTheme);
+    // the sky changes at dawn, day, dusk and night: wake at the next boundary, and on return to the app
+    let t: any; const plan = () => { clearTimeout(t); t = setTimeout(() => { applyTheme(); plan(); }, minutesToNextPhase() * 60000 + 2000); };
+    const vis = () => { if (document.visibilityState === 'visible') { applyTheme(); plan(); } };
+    plan(); document.addEventListener('visibilitychange', vis);
+    return () => { m.removeEventListener?.('change', applyTheme); clearTimeout(t); document.removeEventListener('visibilitychange', vis); };
+  }, [app.ready]);
+  useSpotlight();
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); (document.getElementById('gsearch') as HTMLInputElement)?.focus(); } };
     addEventListener('keydown', f); return () => removeEventListener('keydown', f);
@@ -42,6 +54,7 @@ export function App() {
   else switch (p0 || 'home') {
     case 'home': view = <Home />; break;
     case 'tracks': view = <Tracks />; break;
+    case 'calendar': view = <CalendarView />; break;
     case 'track': view = <TrackView id={p1} />; break;
     case 'unit': view = <UnitView id={p1} />; break;
     case 'topic': view = <TopicView id={p1} />; break;
@@ -65,17 +78,17 @@ export function App() {
   const reading = ['topic', 'unit', 'settings', 'assessment', 'questions'].includes(p0);
   const openQ = cur ? doubts().filter(([, q]) => q.status === 'open').length : 0;
   const revCount = cur ? cur.pack.tasks.filter((t) => statusOf(t.id) === 'revision').length : 0;
-  return <div class={'shell' + (collapsed ? ' collapsed' : '') + (drawer ? ' drawer' : '')}>
+  return <><Sky /><div class={'shell' + (collapsed ? ' collapsed' : '') + (drawer ? ' drawer' : '')}>
     <div class="backdrop" onClick={() => setDrawer(false)} />
     <nav class="sidebar" aria-label="Main">
       <div class="brand"><span class="brand-mark">S</span><span class="lbl grow">Study</span>
         <button class="iconbtn" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => store.put(k.settings, { sidebarCollapsed: !collapsed })}><Icon n={collapsed ? 'expand' : 'collapse'} /></button></div>
       <div class="nav">
-        {NAV.slice(0, 2).map(([h, i, l]) => <a href={'#' + h} class={active(h) ? 'on' : ''} title={l}><span class="ico"><Icon n={i} /></span><span class="lbl">{l}</span></a>)}
+        {NAV.slice(0, 3).map(([h, i, l]) => <a href={'#' + h} class={active(h) ? 'on' : ''} title={l}><span class="ico"><Icon n={i} /></span><span class="lbl">{l}</span></a>)}
         <div class="nav-label">Tracks</div>
         {cur?.tracks.map((t) => <a href={`#/track/${t.id}`} class={p0 === 'track' && p1 === t.id ? 'on' : ''} title={t.name}><span class="dot" style={{ background: tc(t) }} /><span class="lbl">{t.name}</span></a>)}
         <div class="nav-label">Work</div>
-        {NAV.slice(2).map(([h, i, l]) => <a href={'#' + h} class={active(h) ? 'on' : ''} title={l}><span class="ico"><Icon n={i} /></span><span class="lbl">{l}</span>{h === '/revision' && revCount > 0 && <span class="count">{revCount}</span>}{h === '/doubts' && openQ > 0 && <span class="count">{openQ}</span>}</a>)}
+        {NAV.slice(3).map(([h, i, l]) => <a href={'#' + h} class={active(h) ? 'on' : ''} title={l}><span class="ico"><Icon n={i} /></span><span class="lbl">{l}</span>{h === '/revision' && revCount > 0 && <span class="count">{revCount}</span>}{h === '/doubts' && openQ > 0 && <span class="count">{openQ}</span>}</a>)}
       </div>
     </nav>
     <div class="main">
@@ -93,7 +106,7 @@ export function App() {
     {taskId && cur && <TaskDrawer id={taskId} />}
     <Toaster />
     <TimerWidget />
-  </div>;
+  </div></>;
 }
 
 function syncText(st: string, pending: number) {

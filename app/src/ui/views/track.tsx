@@ -13,34 +13,66 @@ import { AskButton, DoubtsBox, SaveReply, TutorButton } from '../ask';
 import { PositionLine, PositionPanel } from '../position';
 import { pAnswer, pDsa } from '../../core/ask';
 import { localDate } from '../../core/store';
+import { greetingAt } from '../../core/sky';
+import { dayStats, minutesBetween, streaks, weekStart } from '../../core/insights';
+import { Ring, weeklyGoalMin } from './calendar';
 
 // ====================================================================== Home
 export function Home() {
   const cur = useData()!;
-  const ov = overallProgress(cur);
-  const weekAgo = Date.now() - 7 * 864e5;
-  const loggedWeek = store.list<any>('time').filter(([, t]) => new Date(t.date).getTime() >= weekAgo - 864e5).reduce((a, [, t]) => a + t.minutes, 0);
   const recent = store.list<any>('task').filter(([id, s]) => s.statusAt && cur.task.has(id)).sort((a, b) => b[1].statusAt - a[1].statusAt).slice(0, 8);
   const budgets = cur.tracks.map((t) => `${t.short} ${t.nominal.weeklyHours}`).join(' · ');
-  return <div>
-    <div class="page-head"><div><h1>Home</h1><p>All tracks side by side. The material is fixed and complete; progress counts only the work you finish. Nothing is scheduled, moved or marked late, so pick what to study and come back to anything whenever you like.</p></div>
-      <a class="btn" href="#/board"><Icon n="board" /> Open board</a></div>
+  return <div data-testid="home">
+    <Hero />
+    <div class="section-h home-gap"><h2>Tracks</h2><span class="small muted">Weekly hours the material was written for: {budgets}. They describe how much content there is, not a schedule.</span></div>
     <div class="track-grid">{cur.tracks.map((t) => <TrackCard id={t.id} />)}</div>
-    <div class="grid cols-3" style={{ marginTop: 14 }}>
-      <section class="panel"><header><h2>Overall</h2><span class="small muted">{fmtPct(ov.pct)} of required work</span></header>
-        <div class="body stack-s small">
-          <Bar pct={ov.pct} />
-          <div>{ov.reqDone} of {ov.reqTotal} required tasks complete · {fmtMin(ov.reqMinDone)} of {fmtMin(ov.reqMin)} estimated</div>
-          <div>{ov.inProgress} in progress · {ov.revision} in revision · {ov.optDone} of {ov.optTotal} optional</div>
-          <div class="muted">Hours studied in the last 7 days: {fmtMin(loggedWeek)} (timers and logged time). Weekly hours the material was written for: {budgets}. These describe how much content there is, not a schedule.</div>
-        </div></section>
-      <section class="panel"><header><h2>Recently moved</h2></header><div class="body flush">
+    <div class="grid cols-2 home-gap">
+      <section class="panel glow"><header><h2>Recently moved</h2><a class="small" href="#/board">Board</a></header><div class="body flush">
         {!recent.length ? <Empty>Move a card or change a task's status and it shows here.</Empty> :
           <table class="t"><tbody>{recent.map(([id, s]) => { const t = cur.task.get(id)!; return <tr class="click" onClick={() => openTask(id)}><td><TrackChip id={t.trackId} /></td><td>{t.title}</td><td><StatusChip s={s.status || 'backlog'} /></td></tr>; })}</tbody></table>}
       </div></section>
-      <section class="panel"><header><h2>Activity</h2><a class="small" href="#/analytics">Progress</a></header><div class="body"><Heat weeks={18} /></div></section>
+      <section class="panel glow"><header><h2>Activity</h2><a class="small" href="#/calendar">Calendar</a></header><div class="body"><Heat weeks={18} /></div></section>
     </div>
   </div>;
+}
+
+/** The welcome: a greeting that follows the clock, today's numbers, overall progress, and the next thing to pick up. */
+function Hero() {
+  const cur = useData()!;
+  const now = new Date(); const today = localDate();
+  const g = greetingAt(now);
+  const name = (store.get<any>(k.settings)?.name || 'Shekar').split(' ')[0];
+  const ov = overallProgress(cur);
+  const days = dayStats(cur); const st = streaks(days, today);
+  const td = days.get(today);
+  const weekMin = minutesBetween(days, weekStart(today), today); const goal = weeklyGoalMin();
+  const next = store.list<any>('task').filter(([id, s]) => s.status === 'inprogress' && cur.task.has(id)).sort((a, b) => b[1].statusAt - a[1].statusAt)[0];
+  const nextTask = next ? cur.task.get(next[0]) : undefined;
+  const phase = document.documentElement.dataset.sky || 'night';
+  return <section class={'hero glow hero-' + g.part}>
+    <div class="hero-main">
+      <div class="eyebrow"><Icon n={phase === 'day' ? 'sun' : 'moon'} s={14} />{now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })} · {({ dawn: 'Dawn', day: 'Daylight', dusk: 'Dusk', night: 'Night sky' } as any)[phase]}</div>
+      <h1>{g.hello}, {name}.</h1>
+      <p>{g.line}</p>
+      <div class="hero-chips">
+        <span class="hchip"><Icon n="timer" s={14} /><b>{fmtMin(td?.min || 0)}</b> today</span>
+        <span class="hchip"><Icon n="assess" s={14} /><b>{td?.done.length || 0}</b> done today</span>
+        <span class="hchip"><Icon n="flame" s={14} /><b>{st.current}</b> day streak</span>
+      </div>
+      <div class="hero-progress">
+        <div class="row" style={{ justifyContent: 'space-between' }}><span class="small"><b>Overall progress</b> · {ov.reqDone} of {ov.reqTotal} required tasks</span><span class="hero-pct">{fmtPct(ov.pct)}</span></div>
+        <Bar pct={ov.pct} />
+        <div class="tiny muted">{fmtMin(ov.reqMinDone)} of {fmtMin(ov.reqMin)} estimated · {ov.inProgress} in progress · {ov.revision} in revision</div>
+      </div>
+      <div class="row">
+        {nextTask ? <button class="btn primary" onClick={() => openTask(nextTask.id)}>Continue: {nextTask.title.length > 46 ? nextTask.title.slice(0, 44) + '…' : nextTask.title}</button>
+          : <a class="btn primary" href="#/board"><Icon n="board" /> Pick something on the board</a>}
+        <a class="btn" href="#/calendar"><Icon n="calendar" /> Calendar</a>
+      </div>
+    </div>
+    <div class="hero-side"><Ring value={weekMin} max={goal} size={132} label={fmtMin(weekMin)} sub={`this week · goal ${goal / 60} h`} />
+      <div class="tiny muted" style={{ textAlign: 'center', maxWidth: 160 }}>{fmtMin(Math.max(0, goal - weekMin))} to your weekly goal</div></div>
+  </section>;
 }
 
 function TrackCard({ id }: { id: string }) {
@@ -49,7 +81,7 @@ function TrackCard({ id }: { id: string }) {
   const p = trackProgress(cur, id);
   const pos = positionOf(cur, id);
   const inprog = (cur.tasksOfTrack.get(id) || []).filter((x) => statusOf(x.id) === 'inprogress').slice(0, 3);
-  return <article class="tcard" style={{ '--c': tc(t) } as any}>
+  return <article class="tcard glow" style={{ '--c': tc(t) } as any}>
     <div class="row" style={{ justifyContent: 'space-between' }}><h3><a href={`#/track/${id}`}>{t.name}</a></h3><TrackChip id={id} /></div>
     <div class="row" style={{ alignItems: 'baseline' }}><span class="big">{fmtUnits(pos.done)}</span><span class="small muted">of {pos.total} {t.unitLabel.toLowerCase()}s done · {fmtPct(pos.pct)}</span></div>
     <Bar pct={pos.pct} color={tc(t)} />

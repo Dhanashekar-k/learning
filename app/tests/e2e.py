@@ -39,12 +39,12 @@ with sync_playwright() as p:
     expect(pg.get_by_text("Import the curriculum pack").first).to_be_visible()
     check("welcome screen shown with no curriculum", True)
     pg.set_input_files("[data-testid=pack-input]", PACK)
-    pg.wait_for_selector("h1:has-text('Home')", timeout=120000)
+    pg.wait_for_selector("[data-testid=home] h1", timeout=120000)
     cards = pg.locator(".tcard").count()
     check("home shows five track panels", cards == 5, f"{cards}")
 
     # ---------------------------------------------------------------- every view renders
-    views = {"tracks": "All tracks", "board": "Board", "roadmaps": "Roadmaps", "library": "Library", "exercises": "Coding exercises",
+    views = {"tracks": "All tracks", "calendar": "Calendar", "board": "Board", "roadmaps": "Roadmaps", "library": "Library", "exercises": "Coding exercises",
              "assessments": "Assessments", "revision": "Revision", "bookmarks": "Bookmarks", "notes": "Notes", "analytics": "Progress",
              "settings": "Settings", "track/sd": "System Design Foundations", "track/hld": "HLD + LLD Practice", "track/fin": "Finance & Quant",
              "unit/sd-d08": "Day 8", "topic/sd-d08-t1": "Storage engines I", "topic/hld-d09-t1": "Design a rate limiter", "topic/hld-d46-t1": "retrieval-augmented generation", "topic/dsa-d41-t1": "Range queries", "unit/fin-w08": "Week 8", "doubts": "Questions and doubts",
@@ -194,7 +194,7 @@ with sync_playwright() as p:
     ctx.set_offline(True)
     pg.reload();
     try:
-        pg.wait_for_selector("h1:has-text('Home')", timeout=10000); off = True
+        pg.wait_for_selector("[data-testid=home] h1", timeout=10000); off = True
     except Exception:
         off = False
     check("app starts offline from the service worker", off)
@@ -209,7 +209,7 @@ with sync_playwright() as p:
     # ---------------------------------------------------------------- restore into a fresh browser
     ctx2 = b.new_context(viewport={"width": 1280, "height": 800})
     p2 = ctx2.new_page(); watch(p2, "restore")
-    p2.goto(BASE); p2.set_input_files("[data-testid=pack-input]", PACK); p2.wait_for_selector("h1:has-text('Home')", timeout=120000)
+    p2.goto(BASE); p2.set_input_files("[data-testid=pack-input]", PACK); p2.wait_for_selector("[data-testid=home] h1", timeout=120000)
     p2.goto(BASE + "#/settings"); p2.wait_for_selector("h1:has-text('Settings')")
     p2.locator("label:has-text('Restore from backup') input").set_input_files(path)
     p2.get_by_role("button", name="Merge into this device").click(); p2.wait_for_timeout(500)
@@ -220,7 +220,7 @@ with sync_playwright() as p:
     iphone = p.devices["iPhone 14"]
     ctx3 = b.new_context(**{k: v for k, v in iphone.items() if k != "default_browser_type"})
     m = ctx3.new_page(); watch(m, "iphone")
-    m.goto(BASE); m.set_input_files("[data-testid=pack-input]", PACK); m.wait_for_selector("h1:has-text('Home')", timeout=120000)
+    m.goto(BASE); m.set_input_files("[data-testid=pack-input]", PACK); m.wait_for_selector("[data-testid=home] h1", timeout=120000)
     m.screenshot(path=SHOTS + "iphone-home.png")
     w = m.evaluate("document.documentElement.scrollWidth"); vw = m.evaluate("innerWidth")
     check("phone home has no horizontal overflow", w <= vw + 1, f"{w} > {vw}")
@@ -250,8 +250,14 @@ with sync_playwright() as p:
     ipad = p.devices["iPad Pro 11"]
     ctx4 = b.new_context(**{k: v for k, v in ipad.items() if k != "default_browser_type"}, color_scheme="dark")
     t = ctx4.new_page(); watch(t, "ipad")
-    t.goto(BASE); t.set_input_files("[data-testid=pack-input]", PACK); t.wait_for_selector("h1:has-text('Home')", timeout=120000)
-    check("dark theme follows the device", t.evaluate("document.documentElement.dataset.theme") == "dark")
+    t.goto(BASE); t.set_input_files("[data-testid=pack-input]", PACK); t.wait_for_selector("[data-testid=home] h1", timeout=120000)
+    sky = t.evaluate("[document.documentElement.dataset.sky, document.documentElement.dataset.theme, new Date().getHours()]")
+    exp = "dawn" if 5 <= sky[2] < 8 else "day" if 8 <= sky[2] < 17 else "dusk" if 17 <= sky[2] < 20 else "night"
+    check("theme follows the time of day by default", sky[0] == exp and sky[1] == ("light" if exp == "day" else "dark"), str(sky))
+    check("home greets by the time of day", t.locator("[data-testid=home] h1").inner_text().startswith(("Good morning", "Good afternoon", "Good evening", "Good night")))
+    t.goto(BASE + "#/settings"); t.locator("select").filter(has=t.locator("option[value=sky]")).select_option("system"); t.wait_for_timeout(200)
+    check("match-the-device gives the night sky on a dark device", t.evaluate("document.documentElement.dataset.sky") == "night" and t.evaluate("document.documentElement.dataset.theme") == "dark")
+    t.goto(BASE)
     t.screenshot(path=SHOTS + "ipad-dark-home.png")
     t.goto(BASE + "#/topic/fin-w15-t1"); t.wait_for_timeout(600); t.screenshot(path=SHOTS + "ipad-dark-topic.png")
     t.set_viewport_size({"width": 1194, "height": 834}); t.goto(BASE + "#/board"); t.wait_for_timeout(500); t.screenshot(path=SHOTS + "ipad-landscape-board.png")
