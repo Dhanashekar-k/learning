@@ -14,7 +14,7 @@ export function applyTheme() {
   const t = store.get<any>(k.settings)?.theme || 'system';
   const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1d2125' : '#ffffff');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#14110e' : '#ffffff');
 }
 
 export function PackImporter({ label = 'Import curriculum pack…' }: { label?: string }) {

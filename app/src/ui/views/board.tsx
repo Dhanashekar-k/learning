@@ -3,7 +3,7 @@ import { app } from '../../core/app';
 import { store } from '../../core/store';
 import { addCustomTask, allTasks, setStatus, statusOf, taskState } from '../../core/progress';
 import { STATUSES, STATUS_LABEL, type Status, type Task } from '../../core/types';
-import { Icon, Modal, openTask, parseHash, TrackChip, useData, withQuery, plural } from '../lib';
+import { Icon, Modal, openTask, parseHash, TrackChip, useData, withQuery, plural, tc } from '../lib';
 
 const PAGE = 40;
 
@@ -85,7 +85,7 @@ function Card({ t, onPointerDown }: { t: Task; onPointerDown: (e: PointerEvent) 
   const tr = cur.track.get(t.trackId); const u = cur.unit.get(t.unitId); const st = taskState(t.id);
   const [menu, setMenu] = useState(false);
   const s = statusOf(t.id);
-  return <div class="card" data-id={t.id} style={{ '--c': tr?.color } as any} onPointerDown={onPointerDown as any}
+  return <div class="card" data-id={t.id} style={{ '--c': tr && tc(tr) } as any} onPointerDown={onPointerDown as any}
     onClick={(e) => { if ((e.target as HTMLElement).closest('button,select')) return; if (!(window as any).__dragJustEnded) openTask(t.id); }}
     tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') openTask(t.id); }} role="button" aria-label={t.title}>
     <div class="ct">{t.title}</div>

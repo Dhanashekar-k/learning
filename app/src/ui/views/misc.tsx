@@ -7,7 +7,7 @@ import {
 } from '../../core/progress';
 import { attemptIndex, outcome, outLabel, reviewLists, gate, GATE_DAYS, FINAL_DAY } from '../../core/dsa';
 import type { LibraryEntry, NoteState, Task } from '../../core/types';
-import { Bar, Empty, Icon, Markdown, Origin, StatusChip, TrackChip, go, openTask, parseHash, useData, withQuery, plural } from '../lib';
+import { Bar, Empty, Icon, Markdown, Origin, StatusChip, TrackChip, go, openTask, parseHash, useData, withQuery, plural, tc } from '../lib';
 import { AnswerBox, NoteItem, TaskRow } from './task';
 
 // ====================================================================== Roadmaps
@@ -15,7 +15,7 @@ export function Roadmaps() {
   const cur = useData()!;
   return <div>
     <div class="page-head"><div><h1>Roadmaps</h1><p>Each track's sequence of modules and units, shaded by your progress. Order is a suggestion; open any unit at any time.</p></div></div>
-    <div class="stack">{cur.tracks.map((t) => { const units = cur.unitsOf.get(t.id) || []; return <section class="panel" style={{ '--c': t.color } as any}>
+    <div class="stack">{cur.tracks.map((t) => { const units = cur.unitsOf.get(t.id) || []; return <section class="panel" style={{ '--c': tc(t) } as any}>
       <header><div class="row"><span class="tdot" /><h2><a href={`#/track/${t.id}`} style={{ color: 'inherit' }}>{t.name}</a></h2><span class="small muted">{units.length} {t.unitLabel.toLowerCase()}s</span></div></header>
       <div class="body stack-s">
         {(cur.modulesOf.get(t.id) || []).map((m) => <div class="rm">
@@ -160,7 +160,7 @@ export function Assessments() {
       <thead><tr><th>Track</th><th class="num">Topic questions</th><th class="num">Drills</th><th>Answered</th><th>Self-marked "got it"</th></tr></thead>
       <tbody>{banks.map(({ t, qs, drills }) => { const ids = [...qs.map((x) => x.q.id), ...drills.map((d) => d.id)];
         const ans = ids.filter((i) => answerOf(i)?.text?.trim()).length; const got = ids.filter((i) => answerOf(i)?.selfScore === 2).length;
-        return <tr class="click" onClick={() => go(`/questions/${t.id}`)}><td><div class="row"><span class="tdot" style={{ '--c': t.color } as any} />{t.name}</div></td><td class="num">{qs.length}</td><td class="num">{drills.length}</td><td class="small">{ans} of {ids.length}</td><td class="small">{got}</td></tr>; })}</tbody></table></div></section>
+        return <tr class="click" onClick={() => go(`/questions/${t.id}`)}><td><div class="row"><span class="tdot" style={{ '--c': tc(t) } as any} />{t.name}</div></td><td class="num">{qs.length}</td><td class="num">{drills.length}</td><td class="small">{ans} of {ids.length}</td><td class="small">{got}</td></tr>; })}</tbody></table></div></section>
   </div>;
 }
 

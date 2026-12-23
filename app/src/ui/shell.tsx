@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { app } from '../core/app';
 import { store } from '../core/store';
 import { k, statusOf } from '../core/progress';
-import { Icon, Toaster, go, useData, useRoute, useSync } from './lib';
+import { Icon, tc, Toaster, go, useData, useRoute, useSync } from './lib';
 import { Home, Tracks, TrackView, UnitView, TopicView } from './views/track';
 import { Board } from './views/board';
 import { Roadmaps, Library, LibraryDoc, Exercises, Assessments, AssessmentView, QuestionBank, Revision, Bookmarks, Notes, Search } from './views/misc';
@@ -73,7 +73,7 @@ export function App() {
       <div class="nav">
         {NAV.slice(0, 2).map(([h, i, l]) => <a href={'#' + h} class={active(h) ? 'on' : ''} title={l}><span class="ico"><Icon n={i} /></span><span class="lbl">{l}</span></a>)}
         <div class="nav-label">Tracks</div>
-        {cur?.tracks.map((t) => <a href={`#/track/${t.id}`} class={p0 === 'track' && p1 === t.id ? 'on' : ''} title={t.name}><span class="dot" style={{ background: t.color }} /><span class="lbl">{t.name}</span></a>)}
+        {cur?.tracks.map((t) => <a href={`#/track/${t.id}`} class={p0 === 'track' && p1 === t.id ? 'on' : ''} title={t.name}><span class="dot" style={{ background: tc(t) }} /><span class="lbl">{t.name}</span></a>)}
         <div class="nav-label">Work</div>
         {NAV.slice(2).map(([h, i, l]) => <a href={'#' + h} class={active(h) ? 'on' : ''} title={l}><span class="ico"><Icon n={i} /></span><span class="lbl">{l}</span>{h === '/revision' && revCount > 0 && <span class="count">{revCount}</span>}{h === '/doubts' && openQ > 0 && <span class="count">{openQ}</span>}</a>)}
       </div>
@@ -88,7 +88,7 @@ export function App() {
         <span class="grow" />
         <button class={`sync ${s.state}`} onClick={() => go('/settings')} title={s.error || ''} aria-label={`Sync: ${syncText(s.state, s.pending)}`}><i /><span>{syncText(s.state, s.pending)}</span></button>
       </header>
-      <main class={'content' + (reading ? ' reading' : '')} id="main">{view}</main>
+      <main class={'content' + (reading ? ' reading' : '')} id="main"><div class="page" key={route.path}>{view}</div></main>
     </div>
     {taskId && cur && <TaskDrawer id={taskId} />}
     <Toaster />

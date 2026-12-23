@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { app } from '../core/app';
 import { store, localDate } from '../core/store';
 import { fmtMin, fmtSpan, fmtUnits, k, positionOf, unitFraction, type Position } from '../core/progress';
-import { Bar } from './lib';
+import { Bar, tc } from './lib';
 
 const unitWord = (p: Position, n: number) => `${p.label.toLowerCase()}${n === 1 ? '' : 's'}`;
 const niceDate = (s: string) => new Date(s + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
@@ -32,7 +32,7 @@ export function PositionPanel({ trackId }: { trackId: string }) {
       <div class="row" style={{ alignItems: 'baseline', gap: 10 }}>
         <span class="big">{fmtUnits(p.done)} / {p.total}</span><span class="muted">{l}s of material completed · {fmtUnits(p.remaining)} {unitWord(p, p.remaining)} remaining</span>
       </div>
-      <Bar pct={p.pct} color={t.color} />
+      <Bar pct={p.pct} color={tc(t)} />
       <div class="pos">
         <div><div class="k">Completion</div><div class="v">{p.pct > 0 && p.pct < 1 ? '<1' : Math.round(p.pct)}%</div><div class="s">{fmtUnits(p.done)} of {p.total} {l}s</div></div>
         <div><div class="k">Content remaining</div><div class="v">{Math.round(p.reqMinLeft / 60)} h</div><div class="s">required; {Math.round(p.allMinLeft / 60)} h including optional</div></div>

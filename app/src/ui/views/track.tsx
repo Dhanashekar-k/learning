@@ -7,7 +7,7 @@ import {
 } from '../../core/progress';
 import { attemptIndex, modeFor, MODES, txDay, txLesson } from '../../core/dsa';
 import type { Task, Topic, Unit } from '../../core/types';
-import { Bar, copyText, Empty, Icon, Markdown, Origin, StatusChip, TrackChip, useData, plural, openTask } from '../lib';
+import { Bar, copyText, Empty, Icon, Markdown, Origin, StatusChip, TrackChip, useData, plural, openTask, tc } from '../lib';
 import { AnswerBox, NoteItem, TaskRow } from './task';
 import { AskButton, DoubtsBox, SaveReply, TutorButton } from '../ask';
 import { PositionLine, PositionPanel } from '../position';
@@ -49,10 +49,10 @@ function TrackCard({ id }: { id: string }) {
   const p = trackProgress(cur, id);
   const pos = positionOf(cur, id);
   const inprog = (cur.tasksOfTrack.get(id) || []).filter((x) => statusOf(x.id) === 'inprogress').slice(0, 3);
-  return <article class="tcard" style={{ '--c': t.color } as any}>
+  return <article class="tcard" style={{ '--c': tc(t) } as any}>
     <div class="row" style={{ justifyContent: 'space-between' }}><h3><a href={`#/track/${id}`}>{t.name}</a></h3><TrackChip id={id} /></div>
     <div class="row" style={{ alignItems: 'baseline' }}><span class="big">{fmtUnits(pos.done)}</span><span class="small muted">of {pos.total} {t.unitLabel.toLowerCase()}s done · {fmtPct(pos.pct)}</span></div>
-    <Bar pct={pos.pct} color={t.color} />
+    <Bar pct={pos.pct} color={tc(t)} />
     <PositionLine trackId={id} />
     <div class="small muted">{p.reqDone}/{p.reqTotal} required tasks · {p.inProgress} in progress{p.revision ? ` · ${p.revision} revision` : ''}{pos.studiedMin ? ` · ${fmtMin(pos.studiedMin)} studied` : ''}</div>
     {inprog.length ? <ul>{inprog.map((x) => <li><a href="#" onClick={(e) => { e.preventDefault(); openTask(x.id); }}>{x.title}</a></li>)}</ul> : <div class="small muted">Nothing in progress.</div>}
@@ -81,10 +81,10 @@ export function Tracks() {
     <div class="panel scroll-x"><table class="t">
       <thead><tr><th>Track</th><th>Length</th><th class="num">Done</th><th class="num">Remaining</th><th style={{ width: '18%' }}>Completion</th><th class="num">Content left</th><th class="num">Studied</th><th>Written for</th><th>Content</th></tr></thead>
       <tbody>{cur.tracks.map((t) => { const p = positionOf(cur, t.id); const w = t.unitLabel.toLowerCase(); return <tr class="click" onClick={() => (location.hash = `#/track/${t.id}`)}>
-        <td><div class="row"><span class="tdot" style={{ '--c': t.color } as any} /><strong>{t.name}</strong></div></td>
+        <td><div class="row"><span class="tdot" style={{ '--c': tc(t) } as any} /><strong>{t.name}</strong></div></td>
         <td class="nowrap">{p.total} {w}s</td>
         <td class="num nowrap">{fmtUnits(p.done)}</td><td class="num nowrap">{fmtUnits(p.remaining)}</td>
-        <td><div class="row"><div class="grow"><Bar pct={p.pct} color={t.color} /></div><span class="small">{fmtPct(p.pct)}</span></div></td>
+        <td><div class="row"><div class="grow"><Bar pct={p.pct} color={tc(t)} /></div><span class="small">{fmtPct(p.pct)}</span></div></td>
         <td class="num nowrap">{Math.round(p.reqMinLeft / 60)} h</td><td class="num nowrap">{fmtMin(p.studiedMin)}</td>
         <td class="small nowrap">{t.nominal.weeklyHours} h/week</td><td><Origin o={t.origin} /></td>
       </tr>; })}</tbody></table></div>
@@ -100,8 +100,8 @@ export function TrackView({ id }: { id: string }) {
   const mods = cur.modulesOf.get(id) || [];
   const ix = id === 'dsa' ? attemptIndex() : null;
   const lib = cur.pack.library.filter((l) => l.trackId === id);
-  return <div style={{ '--c': t.color } as any}>
-    <div class="page-head" style={{ borderLeft: `4px solid ${t.color}`, paddingLeft: 12 }}>
+  return <div style={{ '--c': tc(t) } as any}>
+    <div class="page-head" style={{ borderLeft: `4px solid ${tc(t)}`, paddingLeft: 12 }}>
       <div><h1>{t.name}</h1><p>{t.description}</p>
         <div class="row small muted" style={{ marginTop: 6 }}>
           <span>{p.reqDone}/{p.reqTotal} required tasks</span><span>·</span>
@@ -121,12 +121,12 @@ export function TrackView({ id }: { id: string }) {
       {mods.map((m) => { const mp = moduleProgress(cur, m.id); return <section class="panel">
         <header><div class="grow"><h2>{m.title}</h2><div class="small muted" style={{ marginTop: 2 }}>{m.summary}</div>
           {m.gate && <div class="small" style={{ marginTop: 4 }}><strong>Gate:</strong> {m.gate}</div>}</div>
-          <div style={{ width: 170 }}><Bar pct={mp.pct} color={t.color} /><div class="tiny muted" style={{ marginTop: 3 }}>{fmtUnits(m.unitIds.reduce((a, x) => a + unitFraction(cur, x), 0))} of {m.unitIds.length} {t.unitLabel.toLowerCase()}s · {mp.reqDone}/{mp.reqTotal} tasks</div></div></header>
+          <div style={{ width: 170 }}><Bar pct={mp.pct} color={tc(t)} /><div class="tiny muted" style={{ marginTop: 3 }}>{fmtUnits(m.unitIds.reduce((a, x) => a + unitFraction(cur, x), 0))} of {m.unitIds.length} {t.unitLabel.toLowerCase()}s · {mp.reqDone}/{mp.reqTotal} tasks</div></div></header>
         <div class="units">{m.unitIds.map((uid) => { const u = cur.unit.get(uid)!; const up = unitProgress(cur, uid); const us = unitState(uid);
           return <a class="urow" href={`#/unit/${uid}`}>
             <span class="lbl">{u.label}</span>
             <span class="grow" style={{ minWidth: 0 }}>{u.title}{u.kind && u.kind !== 'concept' && <span class="chip" style={{ marginLeft: 6 }}>{t.kinds?.[u.kind] || u.kind}</span>}{us?.doneAt && <span class="chip st-done" style={{ marginLeft: 6 }}>Marked complete</span>}</span>
-            <Bar pct={up.pct} color={t.color} /><span class="small muted" style={{ textAlign: 'right' }}>{up.reqDone}/{up.reqTotal}</span>
+            <Bar pct={up.pct} color={tc(t)} /><span class="small muted" style={{ textAlign: 'right' }}>{up.reqDone}/{up.reqTotal}</span>
           </a>; })}</div>
       </section>; })}
     </div>
@@ -145,7 +145,7 @@ export function UnitView({ id }: { id: string }) {
   const up = unitProgress(cur, id);
   const units = cur.unitsOf.get(u.trackId)!; const i = units.indexOf(u);
   const [note, setNote] = useState('');
-  return <div class="reading" style={{ '--c': t.color } as any}>
+  return <div class="reading" style={{ '--c': tc(t) } as any}>
     <div class="crumbs"><a href={`#/track/${t.id}`}>{t.name}</a>›<span>{m.title}</span></div>
     <div class="page-head"><div><h1>{u.label}: {u.title}</h1>{u.goal && <p>{u.goal}</p>}{u.why && <p class="small">{u.why}</p>}
       <div class="row small muted" style={{ marginTop: 6 }}><Origin o={u.origin} /><span>{fmtUnits(unitFraction(cur, id))} of this {u.label.split(' ')[0].toLowerCase()} done · {up.reqDone}/{up.reqTotal} required tasks · {fmtMin(up.reqMin)} of required work</span>{u.nominalDates && <span>· originally dated {u.nominalDates} (reference only)</span>}</div></div>
@@ -211,7 +211,7 @@ export function TopicView({ id }: { id: string }) {
   const all = cur.pack.topics.filter((x) => x.trackId === tp.trackId);
   const order = (cur.unitsOf.get(tp.trackId) || []).flatMap((x) => x.topicIds);
   const i = order.indexOf(id);
-  return <div style={{ '--c': t.color } as any}>
+  return <div style={{ '--c': tc(t) } as any}>
     <div class="crumbs"><a href={`#/track/${t.id}`}>{t.name}</a>›<a href={`#/unit/${u.id}`}>{u.label}</a></div>
     <div class="page-head"><div><h1>{tp.title}</h1>
       <div class="row small" style={{ marginTop: 6 }}><Origin o={tp.origin} />

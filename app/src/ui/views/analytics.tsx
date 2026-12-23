@@ -7,7 +7,7 @@ import {
 import {
   attemptIndex, coldFirsts, gate, GATE_DAYS, FINAL_DAY, LEVELS, level, MODES, OUT, OUT_ORDER, outcome, STEP, stepCounts, topicStats, txSnapshot,
 } from '../../core/dsa';
-import { Bar, copyText, Empty, parseHash, TrackChip, useData, withQuery } from '../lib';
+import { Bar, copyText, Empty, parseHash, TrackChip, useData, withQuery, tc } from '../lib';
 import { PositionPanel } from '../position';
 import { AskButton } from '../ask';
 import { pDsa } from '../../core/ask';
@@ -40,15 +40,15 @@ export function Analytics() {
       <section class="panel" style={{ marginTop: 14 }}><header><h2>Material by track</h2><span class="small muted">in curriculum days or weeks</span></header><div class="body flush scroll-x"><table class="t">
         <thead><tr><th>Track</th><th class="num">Total</th><th class="num">Completed</th><th class="num">Remaining</th><th class="num">Completion</th><th class="num">Content left</th><th class="num">Studied</th><th>Started</th><th class="num">Calendar time</th><th>Original target date</th></tr></thead>
         <tbody>{cur.tracks.map((t) => { const p = positionOf(cur, t.id); const w = t.unitLabel.toLowerCase();
-          return <tr class="click" onClick={() => withQuery('track', t.id)}><td><div class="row"><span class="tdot" style={{ '--c': t.color } as any} />{t.name}</div></td>
+          return <tr class="click" onClick={() => withQuery('track', t.id)}><td><div class="row"><span class="tdot" style={{ '--c': tc(t) } as any} />{t.name}</div></td>
             <td class="num nowrap">{p.total} {w}s</td><td class="num">{fmtUnits(p.done)}</td><td class="num">{fmtUnits(p.remaining)}</td><td class="num">{fmtPct(p.pct)}</td>
             <td class="num nowrap">{Math.round(p.reqMinLeft / 60)} h</td><td class="num nowrap">{fmtMin(p.studiedMin)}</td>
             <td class="small nowrap">{p.start || '–'}</td><td class="num nowrap">{p.elapsedDays ? `${p.elapsedDays} d` : '–'}</td><td class="small nowrap">{p.targetEnd || '–'} <span class="muted">(reference)</span></td></tr>; })}</tbody></table></div></section>
       <section class="panel" style={{ marginTop: 14 }}><header><h2>Tasks by track</h2></header><div class="body flush scroll-x"><table class="t">
         <thead><tr><th>Track</th><th style={{ width: '30%' }}>Required work</th><th class="num">Tasks</th><th class="num">Optional</th><th class="num">In progress</th><th class="num">Revision</th><th class="num">Logged</th><th>Answers</th></tr></thead>
         <tbody>{cur.tracks.map((t) => { const p = trackProgress(cur, t.id); const a = assessmentStats(cur, t.id);
-          return <tr class="click" onClick={() => withQuery('track', t.id)}><td><div class="row"><span class="tdot" style={{ '--c': t.color } as any} />{t.name}</div></td>
-            <td><div class="row"><div class="grow"><Bar pct={p.pct} color={t.color} /></div><span class="small">{fmtPct(p.pct)}</span></div></td>
+          return <tr class="click" onClick={() => withQuery('track', t.id)}><td><div class="row"><span class="tdot" style={{ '--c': tc(t) } as any} />{t.name}</div></td>
+            <td><div class="row"><div class="grow"><Bar pct={p.pct} color={tc(t)} /></div><span class="small">{fmtPct(p.pct)}</span></div></td>
             <td class="num">{p.reqDone}/{p.reqTotal}</td><td class="num">{p.optDone}/{p.optTotal}</td><td class="num">{p.inProgress}</td><td class="num">{p.revision}</td>
             <td class="num nowrap">{fmtMin(minutesLoggedBy(t.id))}</td><td class="small">{a.answered}/{a.total}</td></tr>; })}
           <tr><td><strong>All</strong></td><td><div class="row"><div class="grow"><Bar pct={ov.pct} /></div><span class="small">{fmtPct(ov.pct)}</span></div></td><td class="num">{ov.reqDone}/{ov.reqTotal}</td><td class="num">{ov.optDone}/{ov.optTotal}</td><td class="num">{ov.inProgress}</td><td class="num">{ov.revision}</td><td class="num">{fmtMin(minutesLoggedBy())}</td><td /></tr>
@@ -104,9 +104,9 @@ function TrackAnalytics({ tid }: { tid: string }) {
     <PositionPanel trackId={tid} />
     <section class="panel"><header><h2>Modules</h2></header><div class="body flush scroll-x"><table class="t">
       <thead><tr><th>Module</th><th style={{ width: '35%' }}>Required work</th><th class="num">Tasks</th><th class="num">Units</th></tr></thead>
-      <tbody>{(cur.modulesOf.get(tid) || []).map((m) => { const mp = moduleProgress(cur, m.id); return <tr><td>{m.title}</td><td><div class="row"><div class="grow"><Bar pct={mp.pct} color={t.color} /></div><span class="small">{fmtPct(mp.pct)}</span></div></td><td class="num">{mp.reqDone}/{mp.reqTotal}</td><td class="num">{m.unitIds.length}</td></tr>; })}</tbody></table></div></section>
+      <tbody>{(cur.modulesOf.get(tid) || []).map((m) => { const mp = moduleProgress(cur, m.id); return <tr><td>{m.title}</td><td><div class="row"><div class="grow"><Bar pct={mp.pct} color={tc(t)} /></div><span class="small">{fmtPct(mp.pct)}</span></div></td><td class="num">{mp.reqDone}/{mp.reqTotal}</td><td class="num">{m.unitIds.length}</td></tr>; })}</tbody></table></div></section>
     <section class="panel"><header><h2>{t.unitLabel}s</h2><span class="small muted">each cell is one {t.unitLabel.toLowerCase()}, filled by required work done</span></header>
-      <div class="body"><div class="strip" style={{ '--c': t.color } as any}>{units.map((u) => { const up = unitProgress(cur, u.id); return <a href={`#/unit/${u.id}`} class={up.pct >= 99.5 ? 'full' : ''} title={`${u.label}: ${fmtPct(up.pct)}`}><span style={{ height: `${up.pct}%` }} /></a>; })}</div></div></section>
+      <div class="body"><div class="strip" style={{ '--c': tc(t) } as any}>{units.map((u) => { const up = unitProgress(cur, u.id); return <a href={`#/unit/${u.id}`} class={up.pct >= 99.5 ? 'full' : ''} title={`${u.label}: ${fmtPct(up.pct)}`}><span style={{ height: `${up.pct}%` }} /></a>; })}</div></div></section>
     <section class="panel"><header><h2>By task type</h2></header><div class="body flush scroll-x"><table class="t">
       <thead><tr><th>Type</th><th class="num">Required done</th><th class="num">Optional done</th><th class="num">In progress</th></tr></thead>
       <tbody>{[...byType].map(([ty, bp]) => <tr><td>{ty}</td><td class="num">{bp.reqDone}/{bp.reqTotal}</td><td class="num">{bp.optDone}/{bp.optTotal}</td><td class="num">{bp.inProgress}</td></tr>)}</tbody></table></div></section>

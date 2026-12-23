@@ -149,10 +149,12 @@ export function Bar({ pct, color }: { pct: number; color?: string }) {
   return <div class="bar" style={color ? { '--c': color } as any : undefined} role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
     <span style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} /></div>;
 }
+/** Track accent as CSS: the theme may soften a track's pack colour through --tc-<id>; the pack colour is the fallback. */
+export function tc(t: { id: string; color: string }) { return `var(--tc-${t.id}, ${t.color})`; }
 export function StatusChip({ s }: { s: Status }) { return <span class={`chip st-${s}`}>{STATUS_LABEL[s]}</span>; }
 export function TrackChip({ id }: { id: string }) {
   const t = app.cur?.track.get(id); if (!t) return null;
-  return <span class="chip track" style={{ '--c': t.color } as any} title={t.name}>{t.short}</span>;
+  return <span class="chip track" style={{ '--c': tc(t) } as any} title={t.name}>{t.short}</span>;
 }
 export function Origin({ o }: { o: string }) {
   if (o === 'original') return <span class="chip outline" title="From your existing projects">Original</span>;
