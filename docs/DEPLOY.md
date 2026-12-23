@@ -79,9 +79,12 @@ progress records. Until your UID is in the list nobody can read or write anythin
 ## 7. Build and deploy the app
 
 ```bash
-cd ../app && npm install && npm run build
-cd ../firebase && npx firebase-tools deploy --only hosting
+cd ../app && npm install && npm run deploy
 ```
+
+`npm run deploy` builds the app, copies the build into `firebase/public` (Firebase only deploys a folder inside
+`firebase/`), and deploys it. If the Firebase tool says there is no active project, run
+`npx firebase-tools use --add` once in `firebase/` and pick your project.
 
 The CLI prints the address, `https://<project-id>.web.app`. Hosting serves the app with
 `noindex` headers so search engines do not list it. The app itself contains no curriculum and no
@@ -105,7 +108,7 @@ personal data; those live only in your Firestore.
 
 ## Updating the app later
 
-Rebuild and run `npx firebase-tools deploy --only hosting`. Open apps show an **Update available**
+`git pull`, then `cd app && npm run deploy`. Open apps show an **Update available**
 banner; your data is untouched (see ARCHITECTURE.md, "Updates").
 
 ## What could go wrong

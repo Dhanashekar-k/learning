@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tests",
     "test:rules": "cd ../firebase && npx -y firebase-tools@14 emulators:exec --only firestore --project demo-study 'cd ../app && npx vitest run tests/rules.test.ts'",
     "test:e2e": "python3 tests/e2e.py",
-    "tutor:data": "npx -y tsx scripts/tutor-data.ts ../curriculum/dist/pack.json ../tutor/lessons.json"
+    "tutor:data": "npx -y tsx scripts/tutor-data.ts ../curriculum/dist/pack.json ../tutor/lessons.json",
+    "deploy": "npm run build && rm -rf ../firebase/public && cp -R dist ../firebase/public && cd ../firebase && npx firebase-tools deploy --only hosting"
   },
   "dependencies": {
     "dompurify": "^3.5.2",
