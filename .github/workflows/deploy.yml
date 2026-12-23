@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Check the secrets are set
         env:
@@ -40,9 +40,9 @@ jobs:
           [ -n "$VPID" ] || missing="$missing VITE_FB_PROJECT_ID"
           if [ -n "$missing" ]; then echo "::error::Missing repository secrets:$missing (see docs/DEPLOY.md)"; exit 1; fi
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: app/package-lock.json
 
