@@ -253,7 +253,7 @@ with sync_playwright() as p:
     t.goto(BASE); t.set_input_files("[data-testid=pack-input]", PACK); t.wait_for_selector("[data-testid=home] h1", timeout=120000)
     sky = t.evaluate("[document.documentElement.dataset.sky, document.documentElement.dataset.theme, new Date().getHours()]")
     exp = "dawn" if 5 <= sky[2] < 8 else "day" if 8 <= sky[2] < 17 else "dusk" if 17 <= sky[2] < 20 else "night"
-    check("theme follows the time of day by default", sky[0] == exp and sky[1] == ("light" if exp == "day" else "dark"), str(sky))
+    check("theme follows the time of day by default", sky[0] == exp and sky[1] == "dark", str(sky))
     check("home greets by the time of day", t.locator("[data-testid=home] h1").inner_text().startswith(("Good morning", "Good afternoon", "Good evening", "Good night")))
     t.goto(BASE + "#/settings"); t.locator("select").filter(has=t.locator("option[value=sky]")).select_option("system"); t.wait_for_timeout(200)
     check("match-the-device gives the night sky on a dark device", t.evaluate("document.documentElement.dataset.sky") == "night" and t.evaluate("document.documentElement.dataset.theme") == "dark")

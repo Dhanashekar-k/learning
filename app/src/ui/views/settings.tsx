@@ -11,13 +11,13 @@ import type { Pack } from '../../core/types';
 import { TUTOR_URL, importTutorExport, tutorLink } from '../../core/tutor';
 import { resolvePhase, type Phase } from '../../core/sky';
 
-const BAR_COLOR: Record<Phase, string> = { night: '#03050d', dusk: '#0b0820', dawn: '#0a1030', day: '#9cc3f2' };
+const BAR_COLOR: Record<Phase, string> = { night: '#03050d', dusk: '#0b0820', dawn: '#0a1030', day: '#17345e' };
 /** Sets the look for now: the theme setting (default: follow the time of day) picks a sky phase. */
 export function applyTheme() {
   const st = store.get<any>(k.settings) || {};
   const phase = resolvePhase(st.theme, new Date(), matchMedia('(prefers-color-scheme: dark)').matches);
   const root = document.documentElement;
-  root.dataset.sky = phase; root.dataset.theme = phase === 'day' ? 'light' : 'dark';
+  root.dataset.sky = phase; root.dataset.theme = 'dark'; // every phase is a dark sky; day is blue daylight
   root.dataset.starfield = st.starfield === 'still' ? 'still' : 'calm';
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', BAR_COLOR[phase]);
 }

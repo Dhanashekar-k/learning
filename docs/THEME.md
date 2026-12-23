@@ -8,9 +8,9 @@ at the end holds the sky backdrop, glass placards, shapes, the hero and calendar
   night 8 pm–5 am, on the device clock. The shell re-applies the theme at the next boundary and when the app comes back
   to the foreground. A phase can be pinned (Night, Dusk, Dawn, Day), or "Match the device" (night or day). Old settings
   map over: light is Day, dark is Night.
-- `<html data-sky="dawn|day|dusk|night" data-theme="light|dark">`: `data-theme` keeps the old light/dark selectors working.
+- `<html data-sky="dawn|day|dusk|night" data-theme="dark">`: every phase is a dark sky (day is a blue-daylight shade, never white); `data-theme` keeps the old dark selectors working. Text is at least 7:1 at night and dusk and 5.3:1 by day, measured on placards over the brightest part of the sky.
 - Backdrop (`ui/sky.tsx`): gradient per phase, horizon glow, three star layers drawn once as box-shadows (seeded),
-  a faint nebula at night, two rare shooting stars, drifting clouds by day. Settings › Sky motion › Still sky stops it.
+  a faint nebula at night, two rare shooting stars, soft drifting clouds in the blue daylight. Settings › Sky motion › Still sky stops it.
 - Placards are translucent (`--glass`) so the sky shows through; only the top bar, drawers, modals and the hero blur
   what is behind them, because blur is costly on phones.
 - Track accents are softened in dark phases through `--tc-<track id>`; views use `tc(track)` from `ui/lib.tsx`.

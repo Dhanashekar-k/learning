@@ -21,25 +21,25 @@
 }
 /* Sky themes. data-theme is light (day) or dark (dawn, dusk, night); data-sky picks the phase. Night is the base dark look. */
 :root[data-theme="dark"] {
-  --bg: #060913; --surface: #0f1328; --surface-2: #161b36; --hover: #1c2244; --border: #232a4c; --border-strong: #343c68;
-  --glass: rgba(15, 19, 40, .74); --glass-strong: rgba(15, 19, 40, .9);
-  --text: #e9ecff; --text-2: #bcc3e6; --muted: #9098c4; --primary: #f2cf86; --primary-ink: #1a1406; --focus: #ffe2a8;
-  --ok: #8fe0b8; --warn: #f2b872; --bad: #f59a9a; --info: #a3b8ff;
-  --st-backlog: #6f78a6; --st-todo: #bcc3e6; --st-inprogress: #a3b8ff; --st-revision: #f2b872; --st-done: #8fe0b8;
-  --code-bg: #0c1022; --mark: #4a3d16;
+  --bg: #050812; --surface: #10152f; --surface-2: #171d3d; --hover: #1f2650; --border: #2a3262; --border-strong: #3f4a84;
+  --glass: rgba(14, 18, 42, .84); --glass-strong: rgba(14, 18, 42, .94);
+  --text: #f4f6ff; --text-2: #d0d6f4; --muted: #a7aed8; --primary: #f6d48c; --primary-ink: #1a1406; --focus: #ffe7b3;
+  --ok: #95e8c0; --warn: #f6c07c; --bad: #f8a3a3; --info: #aec0ff;
+  --st-backlog: #7a84b6; --st-todo: #d0d6f4; --st-inprogress: #aec0ff; --st-revision: #f6c07c; --st-done: #95e8c0;
+  --code-bg: #0b0f24; --mark: #4a3d16;
   --shadow: 0 0 0 1px var(--border); --shadow-pop: 0 22px 48px -14px rgba(0,0,0,.75), 0 0 0 1px var(--border-strong);
   --shadow-lift: 0 22px 40px -18px rgba(0,0,0,.85), 0 0 0 1px var(--border-strong);
-  --scrim: rgba(2, 4, 12, .6);
-  --tc-llm: #aab5ff; --tc-dsa: #86e1bd; --tc-fin: #ffab91; --tc-sd: #7fd3ee; --tc-hld: #d4abff;
-  --sky-top: #03050d; --sky-mid: #0a0f2a; --sky-low: #141a44; --horizon: rgba(98, 84, 200, .22); --stars: 1;
+  --scrim: rgba(2, 4, 12, .62);
+  --tc-llm: #b3bdff; --tc-dsa: #8eeac5; --tc-fin: #ffb49c; --tc-sd: #88dbf4; --tc-hld: #dab4ff;
+  --sky-top: #02040b; --sky-mid: #090e29; --sky-low: #131944; --horizon: rgba(98, 84, 200, .22); --stars: 1;
   color-scheme: dark;
 }
 :root[data-sky="dusk"] {
-  --bg: #0d0a1c; --surface: #15102a; --surface-2: #1d1736; --hover: #261e44; --border: #2e2550; --border-strong: #42376c;
-  --glass: rgba(21, 16, 42, .74); --glass-strong: rgba(21, 16, 42, .9);
-  --text: #f3eaff; --text-2: #cfc2e8; --muted: #a497c6; --primary: #ffb38a; --primary-ink: #24110a; --focus: #ffd0b5;
-  --st-inprogress: #ffb38a; --st-todo: #cfc2e8;
-  --sky-top: #0b0820; --sky-mid: #2a1747; --sky-low: #5b2a4f; --horizon: rgba(255, 140, 90, .32); --stars: .55;
+  --bg: #0e0918; --surface: #1a1230; --surface-2: #23193f; --hover: #2d214f; --border: #3a2c62; --border-strong: #554380;
+  --glass: rgba(24, 16, 44, .84); --glass-strong: rgba(24, 16, 44, .94);
+  --text: #fbf4ff; --text-2: #dccfef; --muted: #b3a6d2; --primary: #ffbb94; --primary-ink: #24110a; --focus: #ffd6bf;
+  --st-inprogress: #ffbb94; --st-todo: #dccfef;
+  --sky-top: #0c0720; --sky-mid: #33184f; --sky-low: #7c3456; --horizon: rgba(255, 140, 80, .42); --stars: .55;
 }
 :root[data-sky="dawn"] {
   --bg: #0b1026; --surface: #121833; --surface-2: #1a2142; --hover: #222a50; --border: #2a3258; --border-strong: #3c4676;
@@ -49,12 +49,11 @@
   --sky-top: #0a1030; --sky-mid: #2b2d62; --sky-low: #8a5a7e; --horizon: rgba(255, 176, 150, .38); --stars: .3;
 }
 :root[data-sky="day"] {
-  --bg: #eaf1fb; --surface: #ffffff; --surface-2: #f1f5fb; --hover: #e7eef8; --border: #d6e0ee; --border-strong: #bccbe0;
-  --glass: rgba(255, 255, 255, .78); --glass-strong: rgba(255, 255, 255, .94);
-  --text: #13213c; --text-2: #3c4e6e; --muted: #5d6c88; --primary: #3557d6; --primary-ink: #ffffff; --focus: #5c7cf0;
-  --st-inprogress: #3557d6;
-  --sky-top: #9cc3f2; --sky-mid: #c9ddf6; --sky-low: #eef4fc; --horizon: rgba(255, 255, 255, .7); --stars: 0;
-  --shadow-lift: 0 18px 34px -18px rgba(30, 60, 120, .35), 0 0 0 1px var(--border-strong);
+  --bg: #0e1f37; --surface: #14294a; --surface-2: #1b3459; --hover: #234069; --border: #2e4d78; --border-strong: #43679a;
+  --glass: rgba(17, 36, 64, .8); --glass-strong: rgba(17, 36, 64, .93);
+  --text: #f3f7ff; --text-2: #cfdcf0; --muted: #a5b8d4; --primary: #ffd27a; --primary-ink: #1f1503; --focus: #ffe3a6;
+  --info: #8fc4ff; --st-inprogress: #8fc4ff; --st-todo: #cfdcf0;
+  --sky-top: #17345e; --sky-mid: #33608f; --sky-low: #7fa6cf; --horizon: rgba(255, 222, 160, .34); --stars: 0;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -347,9 +346,8 @@ body { background: var(--bg); }
   4% { opacity: 0; transform: rotate(-24deg) translateX(-260px); } 100% { opacity: 0; transform: rotate(-24deg) translateX(-260px); } }
 :root[data-sky="day"] .sky .stars, :root[data-sky="day"] .sky .shoot, :root[data-sky="day"] .sky .nebula { display: none; }
 :root[data-sky="day"] .sky .cloud { display: block; }
-:root[data-sky="day"] { --cal: var(--primary); }
-.sky .cloud { display: none; position: absolute; width: 420px; height: 120px; border-radius: 999px; filter: blur(28px);
-  background: rgba(255,255,255,.7); animation: drift 120s linear infinite; }
+.sky .cloud { display: none; position: absolute; width: 420px; height: 120px; border-radius: 999px; filter: blur(30px);
+  background: rgba(220,235,255,.22); animation: drift 120s linear infinite; }
 .sky .cloud.a { top: 8%; left: -10%; } .sky .cloud.b { top: 34%; left: 40%; width: 520px; animation-duration: 160s; animation-delay: -60s; opacity: .7; }
 @keyframes drift { from { transform: translateX(-20vw); } to { transform: translateX(120vw); } }
 :root[data-starfield="still"] .sky * { animation: none !important; }
