@@ -37,7 +37,7 @@ This plan keeps their coverage and changes how you meet the material:
 
 **3. Recognition, separately from solving.** Each test opens its written part with eight statements you have not practised. Name the tool, the words that give it away, the invariant and the target complexity, with no code. It takes two minutes each, so you get many repetitions of the step that fails most in interviews.
 
-**4. A test after every seven learning days.** The 50 learning days come in seven blocks of six lesson days and one coverage day; Test 1 to Test 7 follow the blocks and the final test follows Day 50. Tests are not among the 50 days, so no lesson or problem gave up its place. Tests 1 to 6 keep the cold set (and simulation) of the checkpoint they replace, Test 7 has a new cold set, the cold set sets your mode for the next block, and each adds a written test in the formats coding interviews use:
+**4. A test after every seven learning days.** The plan is 50 learning days plus 7 test days. The learning days come in blocks of six lesson days and one coverage day; Tests 1 to 6 follow Days 7, 14, 21, 28, 35 and 42, and Test 7, the final test, follows Day 50 (fifty days are seven weeks and one day, so the last block has eight). Tests are not among the 50 days, so no lesson or problem gave up its place. Tests 1 to 6 keep the cold set (and simulation) of the checkpoint they replace and Test 7 keeps the original final cold set, compared with Day 1; the last block's new cold set opens Day 50, so its misses are repaired before Test 7. The cold set sets your mode for the next block, and each adds a written test in the formats coding interviews use:
 
 | Format | What it tests | What it looks like |
 |---|---|---|
@@ -50,7 +50,7 @@ This plan keeps their coverage and changes how you meet the material:
 | Edge cases | Testing your own code | The inputs you would try before submitting |
 | Explain it aloud | Communication | Two minutes, out loud, as to an interviewer |
 
-**5. Carry forward.** Each test marks three or more items as key. A key item from Test k is asked again, as a fresh copy, on Tests k + 1, k + 2 and k + 4, and the final test asks one key item from every test. On top of that, everything you mark *Missed* or *Partly* on any test is listed at the top of every later test until a later copy is marked *Got it*. Cold problems you did not solve independently stay in the review queue, as before.
+**5. Carry forward.** Each test marks three or more items as key. A key item from Test k is asked again, as a fresh copy, on Tests k + 1, k + 2 and k + 4, and Test 7, the final test, asks one key item from every test. On top of that, everything you mark *Missed* or *Partly* on any test is listed at the top of every later test until a later copy is marked *Got it*. Cold problems you did not solve independently stay in the review queue, as before.
 
 ## A day, now
 

@@ -108,7 +108,7 @@ describe('curriculum pack', () => {
     const cur = new Curriculum(pack);
     expect(cur.tracks.map((t) => t.id)).toEqual(['llm', 'dsa', 'fin', 'sd', 'hld']);
     expect(cur.unitsOf.get('llm')!.length).toBe(52);
-    expect(cur.unitsOf.get('dsa')!.length).toBe(58);
+    expect(cur.unitsOf.get('dsa')!.length).toBe(57);
     expect(cur.unitsOf.get('fin')!.length).toBe(13);
     // System Design and HLD + LLD: 50 learning days plus Test 1 to 7, one after every seven days, in order
     for (const tr of ['sd', 'hld']) {
@@ -118,19 +118,21 @@ describe('curriculum pack', () => {
       expect(us.filter((u) => u.kind === 'test').map((u) => u.label)).toEqual(Array.from({ length: 7 }, (_, i) => `Test ${i + 1}`));
       expect(us.map((u) => u.n)).toEqual([...us.map((u) => u.n)].sort((a, b) => a - b));
     }
-    // DSA 50: fifty learning days (six lesson days and a coverage day per block), a test after every seven of them
-    // that is not one of the fifty, and the final test after Day 50
+    // DSA 50: fifty learning days (six lesson days and a coverage day per block) and seven test days that are not
+    // among the fifty: Tests 1 to 6 after every seven learning days, and Test 7, the final test, after Day 50
     const dsa = cur.unitsOf.get('dsa')!;
     const isTest = (u: { kind?: string }) => u.kind === 'test' || u.kind === 'final';
-    expect(dsa.length).toBe(58);
+    expect(dsa.length).toBe(57);
     expect(dsa.filter((u) => !isTest(u)).map((u) => u.n)).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
     expect(dsa.filter((u) => !isTest(u)).map((u) => u.label)).toEqual(Array.from({ length: 50 }, (_, i) => `Day ${i + 1}`));
-    expect(dsa.filter((u) => u.kind === 'test').map((u) => u.label)).toEqual(Array.from({ length: 7 }, (_, i) => `Test ${i + 1}`));
-    expect(dsa[dsa.length - 1]).toMatchObject({ kind: 'final', label: 'Final test' });
+    expect(dsa.filter((u) => u.kind === 'test').map((u) => u.label)).toEqual(Array.from({ length: 6 }, (_, i) => `Test ${i + 1}`));
+    expect(dsa[dsa.length - 1]).toMatchObject({ kind: 'final', label: 'Test 7 (final)', covers: 'Days 43 to 50' });
     expect(dsa.filter((u) => u.kind === 'coverage').map((u) => u.n)).toEqual([7, 14, 21, 28, 35, 42, 49]);
     expect(dsa.map((u) => u.n)).toEqual([...dsa.map((u) => u.n)].sort((a, b) => a - b));
     let run = 0;
-    for (const u of dsa) { if (isTest(u)) { expect(run).toBe(u.kind === 'test' ? 7 : 1); run = 0; } else run++; }
+    for (const u of dsa) { if (isTest(u)) { expect(run).toBe(u.kind === 'test' ? 7 : 8); run = 0; } else run++; }
+    // no day of the plan is longer than the heaviest original-size day (6.9 h), tests included
+    for (const u of dsa) expect(u.checklist.reduce((a, c) => a + (c.minutes || 0), 0)).toBeLessThanOrEqual(415);
     // no lesson day grew: every original lesson day keeps its original schedule plus at most the re-derivation and one coverage lesson
     for (const u of dsa.filter((x) => x.kind === 'concept')) expect(u.checklist.reduce((a, c) => a + (c.minutes || 0), 0)).toBeLessThanOrEqual(420);
     // finance: 13 weeks, each holding two plan weeks as two study pages
@@ -145,7 +147,8 @@ describe('curriculum pack', () => {
     const dsa = pack.tasks.filter((x) => x.trackId === 'dsa');
     expect(dsa.filter((x) => x.origin === 'original').length).toBe(363);
     const newOk = (x: Task) => /^dsa-d(3[6-9]|4[0-5])$/.test(x.unitId) || /^dsa-(test|cov)/.test(x.unitId) || x.type === 'test' || x.type === 'review'
-      || x.meta?.role === 'cov' || x.meta?.role === 'a2z' || /-gap-/.test(x.id);
+      || x.meta?.role === 'cov' || x.meta?.role === 'a2z' || /-gap-/.test(x.id)
+      || (x.unitId === 'dsa-d49' && x.meta?.role === 'cold');   // Test 7's new cold set opens Day 50
     expect(dsa.filter((x) => x.origin === 'new').every(newOk)).toBe(true);
     expect(pack.units.find((u) => u.id === 'dsa-d46')!.title).toBe('Repair day 1: your two weakest topics');
     expect(pack.units.find((u) => u.id === 'dsa-d46')!.n).toBe(46);
@@ -226,9 +229,9 @@ describe('analytics', () => {
     store.put('settings:main', { trackStart: { dsa: '2026-12-01' } });
     const p = positionOf(cur, 'dsa', '2026-12-22');
     expect(p.start).toBe('2026-12-01'); expect(p.startFrom).toBe('set');
-    // 50 learning days, 7 tests and the final test: 58 units, one a day at the written pace
-    expect(p.elapsedDays).toBe(22); expect(p.targetEnd).toBe('2027-01-27');
-    expect(p.done).toBe(0); expect(p.remaining).toBe(58); expect(p.tests).toBe(8);
+    // 50 learning days and 7 test days: 57 units, one a day at the written pace
+    expect(p.elapsedDays).toBe(22); expect(p.targetEnd).toBe('2027-01-26');
+    expect(p.done).toBe(0); expect(p.remaining).toBe(57); expect(p.tests).toBe(7);
   });
 
   it('counts answered questions', () => {
@@ -291,7 +294,12 @@ describe('7 + 1 cycle', () => {
     const k1 = keys('dsa-test1-test'); expect(k1.length).toBeGreaterThanOrEqual(3);
     for (const t of ['dsa-test2-test', 'dsa-test3-test', 'dsa-test5-test']) expect(k1.every((x) => carried(t).has(x))).toBe(true);
     expect(k1.some((x) => carried('dsa-test4-test').has(x))).toBe(false);
-    expect(carried('dsa-d50-test').size).toBeGreaterThanOrEqual(6 + 2);
+    // Test 7 is the final test: its written part (on unit dsa-d50) carries Tests 6, 5 and 3, and its cumulative part
+    // one key from each other test, so every test returns on the final day
+    expect(pack.assessments.find((a) => a.id === 'dsa-test7-test')!.unitId).toBe('dsa-d50');
+    const onFinal = new Set([...carried('dsa-test7-test'), ...carried('dsa-d50-test')]);
+    for (const t of [1, 2, 3, 4, 5, 6]) expect(keys(`dsa-test${t}-test`).some((x) => onFinal.has(x))).toBe(true);
+    for (const t of [3, 5, 6]) expect(keys(`dsa-test${t}-test`).every((x) => carried('dsa-test7-test').has(x))).toBe(true);
     // the same rule on the design tracks, and every copy has its own id (a new retrieval)
     const s1 = keys('sd-t01-assess'); expect(s1.every((x) => carried('sd-t02-assess').has(x) && carried('sd-t05-assess').has(x))).toBe(true);
     const ids = pack.assessments.flatMap((a) => (a.questions || []).map((q) => q.id));

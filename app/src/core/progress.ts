@@ -245,7 +245,7 @@ export function positionOf(cur: Curriculum, trackId: string, today = localDate()
     }
   }
   const total = units.length;
-  const tests = units.filter((u) => u.kind === 'test' || (u.kind === 'final' && /^Final test/.test(u.label))).length;
+  const tests = units.filter((u) => u.kind === 'test' || (u.kind === 'final' && /^(Final test|Test \d)/.test(u.label))).length;
   const per = t.unitLabel === 'Week' ? 7 : 1;
   const st = trackStartOf(trackId);
   const pos: Position = {
@@ -264,7 +264,7 @@ export function positionOf(cur: Curriculum, trackId: string, today = localDate()
 /** "50 days and 7 tests" (or "52 weeks" when a track has no test units). */
 export function unitsPhrase(p: Position) {
   const l = p.label.toLowerCase(); const n = p.total - p.tests;
-  return p.tests ? `${n} ${l}s and ${p.tests} test${p.tests === 1 ? '' : 's'}` : `${p.total} ${l}s`;
+  return p.tests ? `${n} ${l}s + ${p.tests} test ${l}${p.tests === 1 ? '' : 's'}` : `${p.total} ${l}s`;
 }
 
 /** "3.5" rather than "3.50", "0.25" kept, whole numbers without decimals. */

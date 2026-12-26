@@ -32,11 +32,11 @@ MIN = {"Recognise the pattern": 2, "Follow-up ladder": 6, "Find the bug": 4, "Co
        "Prove it": 4, "Trace it": 4, "Edge cases": 4, "Explain it aloud": 4}
 
 HOW = md("""
-    A test follows every seven learning days and tests them, plus everything carried forward. Tests are not among the 50 days: no lesson or problem gave up its place for them. They measure transfer, not recall.
+    A test follows every seven learning days and tests them, plus everything carried forward. Tests are not among the 50 days: the plan is 50 learning days plus 7 test days, and no lesson or problem gave up its place for them. Tests 1 to 6 come after Days 7, 14, 21, 28, 35 and 42; Test 7 is the final test and comes after Day 50 (fifty days are seven weeks and one day, so the last block has eight). They measure transfer, not recall.
 
-    1. **Cold set** (kept from the original checkpoint; new for Test 7): unlabeled problems on the clock, logged like any attempt. It sets your suggested mode for the next seven days.
+    1. **Cold set** (kept from the original checkpoints; on Test 7, the original final cold set, compared with Day 1): unlabeled problems on the clock, logged like any attempt. It sets your suggested mode for the next seven days.
     2. **Written test**, in the formats interviews use: recognise the tool from a statement you have not seen, follow-up ladders, find the bug, complexity, prove it, trace it, edge cases, explain it aloud.
-    3. **Carried forward**: key items from earlier tests come back one, two and four tests later as fresh copies, and the final test gathers one from every test.
+    3. **Carried forward**: key items from earlier tests come back one, two and four tests later as fresh copies, and Test 7, the final test, gathers one from every test.
     4. **Still open**: anything you mark *Missed* or *Partly* on any test is listed at the top of every later test until a later copy is marked *Got it*.
 
     Mark yourself honestly. *Got it* means your answer contains the model answer's key point and you wrote it before opening the model answer.
@@ -707,9 +707,13 @@ T.append({
 
 # ===== Test 7: after Days 43 to 49 (DP V and VI, design II, repair day 1, simulation 4, live mocks 4 and 5)
 T.append({
-    "absorbs": None, "title": "Test 7: advanced DP, design and interview performance",
-    "goal": "Find out whether Days 43 to 49 transfer, and choose what to repair on Day 50 before the final test.",
-    "notes": "A new cold set (no checkpoint stood here before): advanced DP and design problems you have not practised.",
+    "absorbs": None, "final": True, "title": "Test 7 (final): advanced DP, design, interview performance and the whole plan",
+    "goal": "Find out whether Days 43 to 50 transfer, and measure the whole plan against Day 1.",
+    "notes": ("Test 7 is the final test, so the plan is 50 learning days and 7 test days. Its written part covers Days 43 to 50, with key items "
+              "carried from Tests 3, 5 and 6, plus a cumulative part with one key item from each of Tests 1, 2 and 4. Its cold set is the "
+              "original final cold set, so the numbers compare with Day 1. Two pieces moved so that this day stays one sitting of about "
+              "six and a half hours: the five new cold problems on Days 43 to 49 open Day 50 (their misses are repaired there, before this "
+              "test), and Online-assessment simulation 5 is on Day 48."),
     "cold": [
         {"id": 1105, "title": "Filling Bookcase Shelves", "url": "https://leetcode.com/problems/filling-bookcase-shelves/", "diff": "Medium", "role": "cold", "topic": "advdp", "limit": 30},
         {"id": 1262, "title": "Greatest Sum Divisible by Three", "url": "https://leetcode.com/problems/greatest-sum-divisible-by-three/", "diff": "Medium", "role": "cold", "topic": "dp", "limit": 30},
@@ -717,7 +721,7 @@ T.append({
         {"id": 1690, "title": "Stone Game VII", "url": "https://leetcode.com/problems/stone-game-vii/", "diff": "Medium", "role": "cold", "topic": "advdp", "limit": 30},
         {"id": 1335, "title": "Minimum Difficulty of a Job Schedule", "url": "https://leetcode.com/problems/minimum-difficulty-of-a-job-schedule/", "diff": "Hard", "role": "cold", "topic": "advdp", "limit": 45},
     ],
-    "blocks": blocks(165, "Five problems at their limits. No hints, no notes, no searching. Classify each one before you code: which day's tool is it?", mode_days="Day 50"),
+    "blocks": [],   # Test 7 is the final test: the builder composes its schedule from the final day's blocks
     "questions": [
         Q("r3", "Recognise the pattern", "Each node of a binary tree has some coins; n coins in total over n nodes. One move passes a coin along an edge. The fewest moves so that every node has one coin.",
           "**Post-order DFS that returns each subtree's excess** (`coins - nodes`): every unit of excess must cross the edge to the parent, so add `abs(excess)` for each child edge. O(n). (LeetCode 979.)", lc=979),
@@ -777,8 +781,8 @@ T.append({
 })
 
 FINAL = {
-    "minutes": 45,
-    "detail": "Six new recognition items mixing every topic, then one key item from each test (and every key item of Test 6). Closed book. Do it after the cold set and the simulation, before the readout.",
+    "minutes": 25,
+    "detail": "Six new recognition items mixing every topic, then one key item from each of Tests 1, 2 and 4 (Tests 3, 5 and 6 come back in the Days 43 to 50 part). Closed book. Do it after the cold set, before the readout.",
     "questions": [
         Q("r1", "Recognise the pattern", "For every window of size k in an array, return the median.",
           "**Two heaps with lazy deletion** (or a sorted list with bisect): a max-heap for the lower half and a min-heap for the upper half, rebalanced as the window slides; elements leaving the window are marked for deletion and removed when they reach a top. O(n log k). (LeetCode 480.)", lc=480),
@@ -927,7 +931,7 @@ def check_unseen(tests):
 
 # The sequence of DSA 50 content days (DSA 50 numbering): each block of six lesson days is followed by a
 # coverage day (built by the builder from coverage.json) and then a test; day 49 (repair day 2) is the
-# fiftieth learning day, and the final test comes after it.
+# fiftieth learning day, and Test 7, the final test, comes after it (the last block has eight learning days).
 BLOCKS = [[1, 2, 3, 4, 5, 6], [8, 9, 10, 11, 12, 13], [15, 16, 17, 18, 19, 20], [22, 23, 24, 25, 26, 27],
           [29, 30, 31, 32, 33, 34], [36, 37, 38, 39, 40, 41], [42, 43, 44, 46, 47, 48]]
 TAIL = [49]

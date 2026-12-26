@@ -63,7 +63,7 @@
  "tail": [
   49
  ],
- "howTestDayWorks": "A test follows every seven learning days and tests them, plus everything carried forward. Tests are not among the 50 days: no lesson or problem gave up its place for them. They measure transfer, not recall.\n\n1. **Cold set** (kept from the original checkpoint; new for Test 7): unlabeled problems on the clock, logged like any attempt. It sets your suggested mode for the next seven days.\n2. **Written test**, in the formats interviews use: recognise the tool from a statement you have not seen, follow-up ladders, find the bug, complexity, prove it, trace it, edge cases, explain it aloud.\n3. **Carried forward**: key items from earlier tests come back one, two and four tests later as fresh copies, and the final test gathers one from every test.\n4. **Still open**: anything you mark *Missed* or *Partly* on any test is listed at the top of every later test until a later copy is marked *Got it*.\n\nMark yourself honestly. *Got it* means your answer contains the model answer's key point and you wrote it before opening the model answer.",
+ "howTestDayWorks": "A test follows every seven learning days and tests them, plus everything carried forward. Tests are not among the 50 days: the plan is 50 learning days plus 7 test days, and no lesson or problem gave up its place for them. Tests 1 to 6 come after Days 7, 14, 21, 28, 35 and 42; Test 7 is the final test and comes after Day 50 (fifty days are seven weeks and one day, so the last block has eight). They measure transfer, not recall.\n\n1. **Cold set** (kept from the original checkpoints; on Test 7, the original final cold set, compared with Day 1): unlabeled problems on the clock, logged like any attempt. It sets your suggested mode for the next seven days.\n2. **Written test**, in the formats interviews use: recognise the tool from a statement you have not seen, follow-up ladders, find the bug, complexity, prove it, trace it, edge cases, explain it aloud.\n3. **Carried forward**: key items from earlier tests come back one, two and four tests later as fresh copies, and Test 7, the final test, gathers one from every test.\n4. **Still open**: anything you mark *Missed* or *Partly* on any test is listed at the top of every later test until a later copy is marked *Got it*.\n\nMark yourself honestly. *Got it* means your answer contains the model answer's key point and you wrote it before opening the model answer.",
  "testNote": "Closed book. Write your answer first, then open the model answer and mark yourself Got it, Partly or Missed. Missed and Partly items stay on your still-open list on every later test until a later copy is marked Got it.",
  "respaceDetail": "Spaced retrieval of problems you already solved, so that solving is not followed by forgetting. Without opening anything, for each problem below say or write, in about a minute:\n\n1. the words in the statement that name the tool,\n2. the brute force and its cost,\n3. the redundancy: *the brute force recomputes ___ for every ___*,\n4. the invariant your code keeps,\n5. time and space.\n\nThen open the problem and check. Any you could not say in full: re-solve it from a blank editor and log it as a re-solve. The problems come from 1, 3, 7, 15 and 30 learning days back, so each one returns at growing gaps.",
  "areas": {
@@ -1239,9 +1239,10 @@
   },
   {
    "absorbs": null,
-   "title": "Test 7: advanced DP, design and interview performance",
-   "goal": "Find out whether Days 43 to 49 transfer, and choose what to repair on Day 50 before the final test.",
-   "notes": "A new cold set (no checkpoint stood here before): advanced DP and design problems you have not practised.",
+   "final": true,
+   "title": "Test 7 (final): advanced DP, design, interview performance and the whole plan",
+   "goal": "Find out whether Days 43 to 50 transfer, and measure the whole plan against Day 1.",
+   "notes": "Test 7 is the final test, so the plan is 50 learning days and 7 test days. Its written part covers Days 43 to 50, with key items carried from Tests 3, 5 and 6, plus a cumulative part with one key item from each of Tests 1, 2 and 4. Its cold set is the original final cold set, so the numbers compare with Day 1. Two pieces moved so that this day stays one sitting of about six and a half hours: the five new cold problems on Days 43 to 49 open Day 50 (their misses are repaired there, before this test), and Online-assessment simulation 5 is on Day 48.",
    "cold": [
     {
      "id": 1105,
@@ -1289,38 +1290,7 @@
      "limit": 45
     }
    ],
-   "blocks": [
-    {
-     "min": 10,
-     "label": "Read your still-open list",
-     "detail": "The list at the top of this page: earlier test items you marked Missed or Partly, and cold problems not yet cleared. No review-queue re-solves today; the test is the review."
-    },
-    {
-     "min": 165,
-     "label": "Cold set, exam conditions",
-     "detail": "Five problems at their limits. No hints, no notes, no searching. Classify each one before you code: which day's tool is it?"
-    },
-    {
-     "min": 60,
-     "label": "Written test",
-     "detail": "Recognise, follow-ups, find the bug, complexity, prove it, trace, edge cases, explain aloud. Closed book; write each answer before you open its model answer."
-    },
-    {
-     "min": 20,
-     "label": "Carried forward",
-     "detail": "Key items from earlier tests, asked again. Answer them fresh."
-    },
-    {
-     "min": 45,
-     "label": "Mark and post-mortem",
-     "detail": "Mark every written item against the model answer. For each cold miss, tag the first failed step of the loop and write the redundancy sentence and the invariant you needed."
-    },
-    {
-     "min": 10,
-     "label": "Read your gate",
-     "detail": "Open Progress. The cold set sets your suggested mode for Day 50."
-    }
-   ],
+   "blocks": [],
    "questions": [
     {
      "id": "r1",
@@ -1464,8 +1434,8 @@
   }
  ],
  "final": {
-  "minutes": 45,
-  "detail": "Six new recognition items mixing every topic, then one key item from each test (and every key item of Test 6). Closed book. Do it after the cold set and the simulation, before the readout.",
+  "minutes": 25,
+  "detail": "Six new recognition items mixing every topic, then one key item from each of Tests 1, 2 and 4 (Tests 3, 5 and 6 come back in the Days 43 to 50 part). Closed book. Do it after the cold set, before the readout.",
   "questions": [
    {
     "id": "r1",

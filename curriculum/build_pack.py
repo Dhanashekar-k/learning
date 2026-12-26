@@ -295,7 +295,7 @@ def carried_copy(uid, q, src_label):
 def dsa_coverage_doc(days, D, BANK, COV, nc):
     """A generated map: where each NeetCode 150 problem and each Striver A2Z topic lives in DSA 50.
     `days` are the learning days (coverage days included) and the final, each with its new number in `_n`."""
-    lab = lambda d: "Final test" if d.get("kind") == "final" else f"Day {d['_n']}"
+    lab = lambda d: "Test 7 (final)" if d.get("kind") == "final" else f"Day {d['_n']}"
     where, bankday = {}, {}
     for d in days:
         for p in d.get("problems", []):
@@ -363,8 +363,8 @@ def build_dsa():
     method = read(os.path.join(SRC, "dsa", "method.md"))
     method = ("> **Note (Dec 2026, new).** The loop, the stuck ladder, attempt classification and modes below still apply. The schedule parts "
               "(a checkpoint every seventh day, the Day 40 target) are replaced by the 7 + 1 cycle: 50 learning days in blocks of seven "
-              "(six lesson days and a coverage day), a test after each block that is not one of the 50 days, the final test after "
-              "Day 50, and spaced re-derivation on learning days. See *The retention method* in the library.\n\n" + method)
+              "(the last has eight), a test after each block that is not one of the 50 days (50 learning days plus 7 test days; Test 7, "
+              "the final test, comes after Day 50), and spaced re-derivation on learning days. See *The retention method* in the library.\n\n" + method)
     libentry("lib-dsa-method", "dsa", "The DSA 40 method", "markdown", method, "original", path="dsa40/method.md", group="DSA 40")
     libentry("lib-dsa-coach", "dsa", "DSA 40 coach instructions", "markdown",
              "*Copied verbatim from the DSA 40 Tracker (the text its \"Copy coach instructions\" button produced). Original content.*\n\n" + D["coach"],
@@ -384,6 +384,9 @@ def build_dsa():
     # --- coverage: NeetCode 150 additions, the NC flag, and the Striver A2Z bank
     nc = {o["slug"]: o for o in json.loads(read(os.path.join(SRC, "dsa", "neetcode150.json")))}
     byn = {d["n"]: d for d in D["days"]}
+    for d in D["days"]:
+        for j, b in enumerate(d.get("blocks", [])):
+            b.setdefault("_id", f"dsa-d{d['n']:02d}-b{j}")
     for a in COV["neetcodeAdd"]:
         p = {k: a[k] for k in ("id", "title", "diff", "topic")}
         p.update(url=f"https://leetcode.com/problems/{a['slug']}/", role="nc",
@@ -407,14 +410,58 @@ def build_dsa():
         byn[b["day"]].setdefault("bank", []).append(b)
     for g in COV["gapLessons"]:
         byn[g["day"]].setdefault("gaps", []).append(g)
-    # --- the sequence: each block is six lesson days and a coverage day (seven learning days), then a test.
-    # Tests are not days: learning days are numbered 1 to 50, tests are "Test 1".."Test 7" between blocks, and the
-    # final test comes after Day 50. Coverage days take the NeetCode 150 problems that were optional or missing on
-    # the block's lesson days (in mixed order), so no lesson day grows and nothing is dropped.
+    # --- the sequence: 50 learning days and 7 test days. Each block is six lesson days and a coverage day, then a
+    # test; tests are not days. Tests 1 to 6 follow Days 7 to 42; the last block also holds Day 50 (fifty is seven
+    # weeks and one day), and Test 7 is the final test after it. Coverage days take the NeetCode 150 problems that
+    # were optional or missing on the block's lesson days (in mixed order), so no lesson day grows and nothing is dropped.
     cps = {d["n"]: d for d in D["days"] if d["kind"] == "checkpoint"}
     final_day = next(d for d in D["days"] if d["kind"] == "final")
     tests = CYC["tests"]
     every = CYC["learnPerTest"]
+    t7 = tests[-1]
+    if not t7.get("final"):
+        err("dsa: the last test in cycle.json must be the final test")
+    # Test 7 = the final test, kept to one sitting without dropping anything: Test 7's new cold set opens Day 50
+    # (repair day 2) in place of that day's timed set, whose four problems move to Days 44, 45, 47 and 49; the
+    # invariant sheet moves to Day 49; Online-assessment simulation 5 moves from the final day to Day 48.
+    def take_block(d, prefix):
+        i = next(i for i, b in enumerate(d["blocks"]) if b["label"].startswith(prefix))
+        return d["blocks"].pop(i)
+    def before_debrief(blocks, b):
+        at = next((j for j, c in enumerate(blocks) if c["label"].lower().startswith("debrief")), len(blocks))
+        blocks.insert(at, b)
+    rep2 = byn[49]
+    timed = take_block(rep2, "Timed set")
+    invariant = take_block(rep2, "Invariant sheet")
+    cold7 = [dict(p, _org="new", group="Cold set: Days 43 to 49") for p in t7["cold"]]
+    timed.update(label="Cold set on Days 43 to 49", min=sum(p["limit"] for p in cold7),
+                 detail=("Five problems you have not practised, at their limits and under exam conditions: no hints, no notes, no "
+                         "searching. Classify each one before you code. Do this first: its misses are today's first repair targets."))
+    rep2["blocks"].insert(next(j for j, b in enumerate(rep2["blocks"]) if b["label"].startswith("Pick the targets")), timed)
+    mixed = {p["id"]: dict(p, _org=p.get("_org", rep2.get("origin", "original"))) for p in rep2["problems"] if p["role"] == "mixed"}
+    rep2["problems"] = [p for p in rep2["problems"] if p["role"] != "mixed"] + cold7
+    MIXED_TO = {1014: 43, 1669: 44, 2001: 47}          # DSA 50 day numbers (Days 44, 45 and 47); 1765 goes to Day 49
+    if set(mixed) != set(MIXED_TO) | {1765}:
+        err(f"dsa: Day 50 timed set changed: {sorted(mixed)}")
+    for pid, dn in MIXED_TO.items():
+        host = byn[dn]; pr = mixed[pid]
+        host["problems"].append(pr)
+        before_debrief(host["blocks"], {"_id": f"dsa-d{dn:02d}-bmix", "label": "Mixed review problem", "min": pr["limit"],
+                                        "detail": f"{pr['id']}. {pr['title']}, unlabeled: say which tool it needs and why before you code, then solve it at the limit."})
+        host.setdefault("_changes", []).append(f"One mixed review problem ({pr['id']}. {pr['title']}) moved here from Day 50, where Test 7's cold set now opens the day.")
+    oa_block = take_block(final_day, "Online-assessment simulation")
+    oa = [dict(p, _org=p.get("_org", final_day.get("origin", "original"))) for p in final_day["problems"] if p["role"] == "oa"]
+    final_day["problems"] = [p for p in final_day["problems"] if p["role"] != "oa"]
+    byn[48]["problems"] += oa
+    before_debrief(byn[48]["blocks"], oa_block)
+    byn[48].setdefault("_changes", []).append("Online-assessment simulation 5 moved here from the final day, which is now Test 7, so that the test stays one sitting.")
+    rep2["_changes"] = ["Today opens with the cold set on Days 43 to 49 (it was going to be its own test before Test 7 became the final test), so that "
+                        "today's repair starts from what it shows. The four timed-set problems that were here moved to Days 44, 45, 47 and 49, and the "
+                        "invariant sheet to Day 49."]
+    if final_day.get("notes"):
+        final_day["notes"] = final_day["notes"].replace("between the cold set and the simulation", "between the cold set and the written test")
+    late = {"problems": [mixed[1765]], "blocks": [invariant],
+            "change": "1765. Map of Highest Peak and the invariant sheet moved here from Day 50, where Test 7's cold set now opens the day."}
     covcfg = {c["block"]: c for c in COV.get("coverageDays", [])}
     bank_by_id = {b["a2z"]: b for b in BANK["items"]}
     used = set()
@@ -439,8 +486,10 @@ def build_dsa():
             b = bank_by_id[aid]
             byn[b["day"]]["bank"] = [x for x in byn[b["day"]].get("bank", []) if x["a2z"] != aid]
             cov.setdefault("a2zRequired", []).append(b)
+        if k == len(CYC["blocks"]):
+            cov["problems"] += late["problems"]; cov["moved"] = late["blocks"]; cov["change"] = late["change"]
         seq += [("learn", d) for d in days] + [("learn", cov)]
-        if k <= len(tests):
+        if k < len(tests):
             seq.append(("test", tests[k - 1]))
     seq += [("learn", byn[n]) for n in CYC["tail"]]
     used |= set(CYC["tail"])
@@ -461,7 +510,7 @@ def build_dsa():
             if x.get("absorbs"):
                 pos[x["absorbs"]] = f"Test {k}"
         else:
-            x["_n"] = dayno + 0.5
+            x["_n"] = dayno + 0.5; t7["_k"] = len(tests); t7["_uid"] = f"dsa-test{len(tests)}"
             pos[x["n"]] = "the final test"
     if dayno != 50:
         err(f"dsa: {dayno} learning days, expected 50")
@@ -474,7 +523,7 @@ def build_dsa():
 
     tr = dict(meta, id="dsa", origin="original", unitLabel="Day")
     tr["roles"] = D["roles"]; tr["topics"] = D["topics"]
-    tr["kinds"] = dict(D["kinds"], test="Test", coverage="Coverage day", final="Final test")
+    tr["kinds"] = dict(D["kinds"], test="Test", coverage="Coverage day", final="Test 7 (final)")
     tr["sources"] = ["DSA 40 Tracker artifact (5553f49b-cbb2-4e44-942c-f71304356c3a)",
                      "~/Desktop/leetcode on the Mac (knowledge base, August notes, 171 worked problems, problem lists)",
                      "NeetCode 150 list (coverage check)", "Striver's A2Z DSA Sheet, as listed by github.com/geckguy/striver-a2z-sheet (coverage check and optional bank)"]
@@ -485,7 +534,7 @@ def build_dsa():
         ns = [x["_n"] for kind, x in seq if kind == "learn" and x["phase"] == ph["id"]]
         span = (f"Day {ns[0]}" if len(ns) == 1 else f"Days {min(ns)} to {max(ns)}") if ns else ph.get("days", "")
         if ph["id"] == final_day["phase"]:
-            span += " and the final test"
+            span += " and Test 7 (final)"
         label = None if ph["id"] == 5 else f"Phase {ph['id']}"
         mods[ph["id"]] = add("modules", {"id": f"dsa-m{ph['id']}", "trackId": "dsa", "order": ph.get("order", ph["id"]),
                                           "title": f"{label}: {ph['name']}" if label else ph["name"], "summary": ph["why"],
@@ -513,7 +562,7 @@ def build_dsa():
             detail = ("LeetCode Premium. NeetCode hosts a free version of this problem: search its title at "
                       "https://neetcode.io/practice. Use the same time limit and log it here.")
         t = task(id=f"dsa-p{p['id']}", trackId="dsa", unitId=uid, topicId=tid, type="problem",
-                 group=rolename[p["role"]], title=f"{p['id']}. {p['title']}", minutes=p["limit"], url=p["url"],
+                 group=p.get("group") or rolename[p["role"]], title=f"{p['id']}. {p['title']}", minutes=p["limit"], url=p["url"],
                  source="LeetCode", difficulty=p["diff"], required=p["role"] in REQ,
                  origin="new" if p.get("added") else p.get("_org", org), tags=tags, detail=detail,
                  meta={"lc": p["id"], "slug": sl, "role": p["role"], "limit": p["limit"], "dsaTopic": p.get("topic"),
@@ -600,7 +649,7 @@ def build_dsa():
 
         d = x; n = d["_n"]
         if kind == "final":
-            uid = f"dsa-d{d['n']:02d}"; label = "Final test"
+            uid = f"dsa-d{d['n']:02d}"; label = f"Test {t7['_k']} (final)"
         elif d.get("kind") == "coverage":
             uid = f"dsa-{d['n']}"; label = f"Day {n}"
         else:
@@ -616,6 +665,8 @@ def build_dsa():
                         {"kind": "note", "title": "Why a coverage day", "md": COV["coverageDayNote"]}]
             if d["extra"].get("note"):
                 sections.append({"kind": "note", "title": "Notes for today", "md": d["extra"]["note"]})
+            if d.get("change"):
+                sections.append({"kind": "note", "title": "Changed (Dec 2026)", "md": d["change"]})
             topic = add("topics", {"id": tid, "trackId": "dsa", "unitId": uid, "title": title, "origin": "new",
                                    "objectives": [], "prerequisites": [], "sections": sections, "lesson": None,
                                    "mistakes": [], "refs": [], "checklist": [], "related": [], "taskIds": [],
@@ -629,16 +680,23 @@ def build_dsa():
                               "detail": "In the order listed (mixed on purpose). Before each problem write which day's tool it is and why the next-closest tool fails; then the full loop, timed and logged."})
             for xt in d["extra"].get("tasks", []):
                 checklist.append({"id": f"{uid}-bx-{xt['id']}", "text": xt["title"], "detail": xt["detail"], "minutes": xt["minutes"]})
+            for b in d.get("moved", []):
+                checklist.append({"id": b["_id"], "text": b["label"], "detail": b["detail"], "minutes": b["min"]})
             checklist.append({"id": f"{uid}-b9", "text": "Debrief", "minutes": 20,
                               "detail": "Which problems did you classify wrongly before solving? Those are your recognition gaps for the test; write them in the day note."})
             dkind, dtitle, dgoal, dnote = "coverage", title, goal, ""
         else:
             sections = [{"kind": "explanation", "title": "Goal", "md": rew(d, d["goal"])}]
+            if kind == "final":
+                sections += [{"kind": "note", "title": "How a test works", "md": CYC["howTestDayWorks"]},
+                             {"kind": "note", "title": "Notes for this test", "md": t7["notes"]}]
             if d.get("notes"):
                 sections.append({"kind": "note", "title": "Notes for today", "md": rew(d, d["notes"])})
+            if d.get("_changes"):
+                sections.append({"kind": "note", "title": "Changed (Dec 2026)", "md": " ".join(d["_changes"])})
             if n != d["n"] or (org == "original" and d["n"] > 45):
                 was = f"DSA 50 Day {d['n']}" + (f", originally DSA 40 Day {d['n'] - 10}" if org == "original" and d["n"] > 45 else "")
-                now = "the final test" if kind == "final" else f"Day {n}"
+                now = "Test 7, the final test, after Day 50" if kind == "final" else f"Day {n}"
                 sections.append({"kind": "note", "title": "Renumbered (Dec 2026)",
                                  "md": f"This was {was}; it is now {now}. Tests come after every seven learning days and are not counted "
                                        "among the 50 days, and each block now ends with a coverage day. Day references in this page's text use the new numbers."})
@@ -662,8 +720,23 @@ def build_dsa():
                                    "objectives": [], "prerequisites": [], "sections": sections, "lesson": lesson,
                                    "mistakes": [], "refs": [], "checklist": [], "related": [], "taskIds": [],
                                    "libraryIds": libs, "dsaTopic": d.get("topic")})
-            checklist = [{"id": f"{uid}-b{j}", "text": b["label"], "detail": rew(d, b["detail"]), "minutes": b["min"]}
+            checklist = [{"id": b.get("_id") or f"{uid}-b{j}", "text": b["label"], "detail": rew(d, b["detail"]), "minutes": b["min"]}
                          for j, b in enumerate(d["blocks"])]
+            if kind == "final":      # Test 7: the final day's blocks plus the written test of a test day
+                plan7 = carry_plan(len(tests))[t7["_k"]]
+                n_carried = sum(1 for j in plan7 for q in tests[j - 1]["questions"] if q.get("key"))
+                w_min = sum(q.get("min", 3) for q in t7["questions"]) + 2 * n_carried + CYC["final"]["minutes"]
+                byt = {c["text"]: c for c in checklist}
+                cold_b = next(c for c in checklist if "cold set" in c["text"].lower())
+                checklist = ([{"id": f"{uid}-bopen", "text": "Read your still-open list", "minutes": 10,
+                               "detail": "The list at the top of this page: test items you marked Missed or Partly, and cold problems not yet cleared, including Day 50's."}]
+                             + [c for c in checklist if c is not cold_b and checklist.index(c) < checklist.index(cold_b)] + [cold_b]
+                             + [{"id": f"{uid}-bwritten", "text": "Written test", "minutes": w_min,
+                                 "detail": (f"Closed book, three parts: Days 43 to 50 in the interview formats, the key items carried from Tests "
+                                            f"{', '.join(str(j) for j in sorted(plan7)[:-1])} and {sorted(plan7)[-1]}, and the cumulative part. Write each answer before you open its model answer.")},
+                                {"id": f"{uid}-bmark", "text": "Mark and post-mortem", "minutes": 30,
+                                 "detail": "Mark every written item against the model answer. For each cold miss, tag the first failed step of the loop."}]
+                             + [c for c in checklist if checklist.index(c) > checklist.index(cold_b)])
             gap_min = sum(g["minutes"] for g in d.get("gaps", []))
             if gap_min:
                 at = next((j for j, c in enumerate(checklist) if c["text"].lower().startswith("debrief")), len(checklist))
@@ -687,6 +760,7 @@ def build_dsa():
         mod = d["phase"]
         add("units", {"id": uid, "trackId": "dsa", "moduleId": f"dsa-m{mod}", "n": n, "label": label,
                       "title": dtitle, "goal": dgoal, "note": dnote, "kind": dkind,
+                      **({"covers": f"Days {len(tests) * every - every + 1} to 50"} if kind == "final" else {}),
                       "topicIds": [tid], "checklist": checklist, "checklistTitle": "Schedule",
                       "sims": d.get("sims", []), "origin": org})
         mods[mod]["unitIds"].append(uid)
@@ -722,33 +796,48 @@ def build_dsa():
             topic["taskIds"].append(t["id"])
         for b in d.get("bank", []):
             add_bank(b, uid, tid, topic, d.get("topic"))
+        if kind == "final":
+            secs = {}
+            for q in t7["questions"]:
+                secs.setdefault(q["area"], []).append(q)
+            for area, qs in secs.items():
+                t = task(id=f"{t7['_uid']}-sec-{slug(area, 24)}", trackId="dsa", unitId=uid, topicId=tid, type="test",
+                         group="Written test", title=f"{area} ({len(qs)} item{'s' if len(qs) != 1 else ''})",
+                         minutes=sum(q.get("min", 3) for q in qs), required=True, origin="new",
+                         detail=CYC["areas"].get(area, ""), meta={"assessment": f"{t7['_uid']}-test"})
+                topic["taskIds"].append(t["id"])
+            test_qs[t7["_k"]] = [dict(q, id=f"{t7['_uid']}-{q['id']}") for q in t7["questions"]]
+            for q in test_qs[t7["_k"]]:
+                q.pop("min", None)
         if dkind in ("baseline", "final"):
             add("assessments", {"id": f"{uid}-gate", "trackId": "dsa", "unitId": uid, "kind": "problem-set",
-                                "title": "Final test: cold set" if kind == "final" else f"{label}: {d['title']}", "origin": org,
+                                "title": f"{label}: cold set" if kind == "final" else f"{label}: {d['title']}", "origin": org,
                                 "taskIds": [f"dsa-p{p['id']}" for p in d["problems"] if p["role"] == "cold"],
                                 "note": "Cold set. Rates count only first attempts at problems you did not remember."})
     # --- carry forward: key items return in later tests, and the final test gathers one key from every test
     plan = carry_plan(len(tests))
+    fuid = f"dsa-d{final_day['n']:02d}"
     for x in tests:
         k = x["_k"]; uid = x["_uid"]; qs = list(test_qs[k])
         for j in plan[k]:
             qs += [carried_copy(uid, q, f"Test {j}") for q in test_qs[j] if q.get("key")]
-        add("assessments", {"id": f"{uid}-test", "trackId": "dsa", "unitId": uid, "kind": "quiz", "cycle": "test",
-                            "title": f"Test {k}: Days {k * every - every + 1} to {k * every}", "origin": "new",
+        last = 50 if x is t7 else k * every
+        add("assessments", {"id": f"{uid}-test", "trackId": "dsa", "unitId": fuid if x is t7 else uid, "kind": "quiz", "cycle": "test",
+                            "title": f"Test {k}: Days {k * every - every + 1} to {last}", "origin": "new",
                             "note": CYC["testNote"], "questions": qs})
-    fuid = f"dsa-d{final_day['n']:02d}"
+    # the cumulative part: new recognition items, and one key item from every test not already carried into Test 7
     fq = [dict(q, id=f"{fuid}-{q['id']}") for q in CYC["final"]["questions"]]
     for q in fq:
         q.pop("min", None)
-    for j in range(1, len(tests) + 1):
-        keys = [q for q in test_qs[j] if q.get("key")]
-        take = keys if j == len(tests) else keys[:1]
-        fq += [carried_copy(fuid, q, f"Test {j}") for q in take]
+    for j in range(1, len(tests)):
+        if j in plan[t7["_k"]]:
+            continue
+        fq += [carried_copy(fuid, q, f"Test {j}") for q in [q for q in test_qs[j] if q.get("key")][:1]]
     add("assessments", {"id": f"{fuid}-test", "trackId": "dsa", "unitId": fuid, "kind": "quiz", "cycle": "test",
-                        "title": "Final test: written part", "origin": "new", "note": CYC["testNote"], "questions": fq})
+                        "title": f"Test {t7['_k']}: cumulative part", "origin": "new", "note": CYC["testNote"], "questions": fq})
     ftopic = next(t for t in P["topics"] if t["id"] == f"{fuid}-t1")
     t = task(id=f"{fuid}-sec-written", trackId="dsa", unitId=fuid, topicId=ftopic["id"], type="test", group="Written test",
-             title=f"Final written test ({len(fq)} items)", minutes=CYC["final"]["minutes"], required=True, origin="new",
+             title=f"Cumulative part ({len(fq)} items)", minutes=CYC["final"]["minutes"], required=True, origin="new",
              detail=CYC["final"]["detail"], meta={"assessment": f"{fuid}-test"})
     ftopic["taskIds"].append(t["id"])
     probs = [t for t in P["tasks"] if t["trackId"] == "dsa" and t["type"] == "problem" and t["meta"].get("role") != "a2z"]
@@ -758,8 +847,9 @@ def build_dsa():
                    "assessment": sum(1 for t in probs if t["meta"]["role"] in ("cold", "mixed", "oa", "mock")),
                    "required": sum(1 for t in probs if t["required"]), "neetcode": sum(1 for t in probs if t["meta"].get("nc150")),
                    "a2zBank": sum(1 for t in P["tasks"] if t["trackId"] == "dsa" and t.get("meta", {}).get("role") == "a2z"),
-                   "tests": len(tests) + 1}
-    tr["cycle"] = {"learnPerTest": every, "learningDays": 50, "tests": [f"Test {x['_k']}" for x in tests], "finalAfterDay": 50}
+                   "tests": len(tests)}
+    tr["cycle"] = {"learnPerTest": every, "learningDays": 50, "tests": [f"Test {x['_k']}" for x in tests],
+                   "finalTest": f"Test {t7['_k']}", "finalAfterDay": 50}
     tr["cycleAreas"] = CYC["areas"]
     add("tracks", tr)
     return byslug

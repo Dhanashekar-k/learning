@@ -59,7 +59,7 @@ with sync_playwright() as p:
         check(f"view #/{path} renders", ok)
     # ---------------------------------------------------------------- 7 + 1 cycle (Dec 2026)
     for path, text in {"unit/dsa-test1": "Test 1: Hashing", "unit/sd-t01": "Test 1:", "unit/hld-t07": "Test 7:", "unit/llm-w02": "Week 2",
-                       "unit/dsa-d50": "Final test", "unit/dsa-cov1": "Day 7: Coverage day", "unit/dsa-d49": "Day 50", "library/lib-dsa-retention": "The retention method", "library/lib-dsa-coverage": "Coverage map"}.items():
+                       "unit/dsa-d50": "Test 7 (final)", "unit/dsa-cov1": "Day 7: Coverage day", "unit/dsa-d49": "Day 50", "library/lib-dsa-retention": "The retention method", "library/lib-dsa-coverage": "Coverage map"}.items():
         pg.goto(BASE + "#/" + path)
         try:
             pg.wait_for_selector(f"h1:has-text(\"{text}\")", timeout=8000); ok = True
@@ -84,9 +84,9 @@ with sync_playwright() as p:
     pg.goto(BASE + "#/revision"); pg.wait_for_selector("h1:has-text('Revision')")
     check("revision page has no still-open panel once everything is cleared", pg.locator("text=Still open from tests").count() == 0)
     pg.goto(BASE + "#/analytics?track=dsa"); pg.wait_for_selector("text=Tests (cold sets)")
-    check("the DSA readout lists the baseline, Tests 1 to 7 and the final test", pg.locator("td:text-matches('^Test [1-7]$')").count() == 7 and pg.locator("td:text-is('Final test')").count() == 1)
+    check("the DSA readout lists the baseline, Tests 1 to 6 and Test 7 (final)", pg.locator("td:text-matches('^Test [1-6]$')").count() == 6 and pg.locator("td:text-is('Test 7 (final)')").count() == 1)
     pg.goto(BASE + "#/track/dsa"); pg.wait_for_selector("text=Where you are")
-    check("DSA counts 50 days and 8 tests separately", "50 days and 8 tests" in pg.locator(".panel").first.inner_text())
+    check("DSA counts 50 days + 7 test days", "50 days + 7 test days" in pg.locator(".panel").first.inner_text())
 
     pg.goto(BASE + "#/topic/sd-d02-t1"); pg.wait_for_timeout(600)
     check("math renders with KaTeX", pg.locator(".katex").count() > 0)

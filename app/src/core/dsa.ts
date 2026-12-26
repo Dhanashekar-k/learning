@@ -31,8 +31,8 @@ export const MODES: Record<string, [string, string]> = {
   push: ['Push', 'Core problems, then stretch. Take five minutes off each time limit.'],
 };
 export const COLD = new Set(['cold', 'mixed', 'oa', 'mock']);
-// Gates: the baseline (Day 1) and the test days of the 7 + 1 cycle (Days 8, 16, 24, 32, 40, 48), read from the
-// curriculum by unit kind so a renumbered plan needs no code change; the final day is the final measurement.
+// Gates: the baseline (Day 1) and Tests 1 to 6 of the 7 + 1 cycle, read from the curriculum by unit kind so a
+// renumbered plan needs no code change; Test 7 (kind "final", after Day 50) is the final measurement.
 const GATE_KINDS = new Set(['baseline', 'checkpoint', 'test']);
 export const gateUnits = (cur: Curriculum) => (cur.unitsOf.get('dsa') || []).filter((u) => GATE_KINDS.has(u.kind || ''));
 export const finalUnit = (cur: Curriculum) => (cur.unitsOf.get('dsa') || []).find((u) => u.kind === 'final');

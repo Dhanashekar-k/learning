@@ -51,14 +51,15 @@ export function stillOpen(cur: Curriculum, trackId: string, beforeUnitId?: strin
   return out.sort((x, y) => x.score - y.score || (order.get(x.a.unitId || '') ?? 0) - (order.get(y.a.unitId || '') ?? 0));
 }
 
-/** DSA: cold, simulation and mock problems on earlier test days that the review queue has not cleared yet. */
+/** DSA: cold, simulation and mock problems on earlier test days, and cold sets placed on a learning day (Day 50's),
+ *  that the review queue has not cleared yet. */
 export function openColdProblems(cur: Curriculum, beforeUnitId: string): Task[] {
   const units = cur.unitsOf.get('dsa') || []; const i = units.findIndex((u) => u.id === beforeUnitId);
   const ix = attemptIndex(); const out: Task[] = [];
   for (const u of units.slice(0, Math.max(0, i))) {
-    if (!['test', 'baseline', 'checkpoint'].includes(u.kind || '')) continue;
+    const testDay = ['test', 'baseline', 'checkpoint'].includes(u.kind || '');
     for (const t of cur.tasksOfUnit.get(u.id) || []) {
-      if (t.type !== 'problem' || !['cold', 'oa', 'mock'].includes(t.meta?.role)) continue;
+      if (t.type !== 'problem' || !(testDay ? ['cold', 'oa', 'mock'] : ['cold']).includes(t.meta?.role)) continue;
       const r = reviewOf(ix, t.id);
       if (r && !r.done) out.push(t);
     }

@@ -8,21 +8,23 @@ The fuller, current record (theme, calendar, tutor, GitHub deploys) is the claud
 ## Dec 25 2026: 7 + 1 cycles (sixth session)
 
 A test after every seven learning days, key items carried forward, and a retention-first DSA method covering
-NeetCode 150 and Striver A2Z. Tests are not counted among the days. Pack 2026.12.26-ae6508a60276. Details:
+NeetCode 150 and Striver A2Z. 50 learning days plus 7 test days (57 units) in DSA, System Design and HLD + LLD. Pack 2026.12.26-fdc15a687e20. Details:
 docs/CURRICULUM.md, "The 7 + 1 cycle".
 
-- DSA 50: 50 learning days in 7 blocks of six lesson days and one coverage day (`dsa-cov1..7`), Test 1 to 7
-  between blocks (`dsa-test1..7`; Tests 1 to 6 keep the old checkpoints' cold sets, simulations and the Day 14
-  lesson card; Test 7 has a new cold set), Day 50, then the final test (`dsa-d50`). Learning units keep their ids;
+- DSA 50: 50 learning days in blocks of six lesson days and one coverage day (`dsa-cov1..7`); Tests 1 to 6
+  after Days 7 to 42 (`dsa-test1..6`, keeping the old checkpoints' cold sets, simulations and the Day 14 lesson
+  card); the last block also holds Day 50, and Test 7 is the final test (`dsa-d50`, label "Test 7 (final)").
+  To keep Test 7 one sitting (6.75 h): its new cold set opens Day 50, Day 50's timed-set problems moved to Days
+  44, 45, 47 and 49, the invariant sheet to Day 49, Online-assessment simulation 5 to Day 48. No day over 6.9 h. Learning units keep their ids;
   spaced re-derivation on every learning day; 143 written test items (`sources/dsa/gen_cycle.py`, harness-checked).
 - Coverage: all 150 NeetCode problems required (core ones on their day, the rest on the block's coverage day), 7
   coverage lessons (`sources/dsa/gaps/`), 240 Striver A2Z problems as an optional bank, A2Z DP set required on the
   last coverage day.
 - SD and HLD + LLD: Test 1 to 7 after every seventh day (`sources/<track>/tests.txt`), 57 units each.
 - LLM and Finance: each week opens with a test on the week before (`llm-wNN-ot`, `fin-wNN-ot`).
-- App: `core/carry.ts` keeps Missed/Partly test items "still open" on later tests until a later copy is Got it; DSA
-  gates come from unit kinds; progress reads "50 days and 8 tests".
-- Required hours: DSA 195.8 -> 259.7 (lesson days avg 6.2 h, max 6.9 h), SD 67.7 -> 79.6, HLD 92.3 -> 104.2,
+- App: `core/carry.ts` keeps Missed/Partly test items "still open" on later tests until a later copy is Got it
+  (and Day 50's cold problems until cleared); DSA gates come from unit kinds; progress reads "50 days + 7 test days".
+- Required hours: DSA 195.8 -> 259.3 (lesson days avg 6.2 h, max 6.9 h), SD 67.7 -> 79.6, HLD 92.3 -> 104.2,
   LLM 954.4 -> 1011.4, Finance 163.9 -> 173.1.
 - Verified: 38 unit tests, 79/79 browser tests, task-id diff against the Dec 22 pack (no task id removed).
 
