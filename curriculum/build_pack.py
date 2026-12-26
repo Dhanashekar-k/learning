@@ -209,7 +209,8 @@ DSA_TOPIC_FILES = {  # DSA 40 topic id -> library ids (filled after library scan
 def build_library_leetcode():
     base = os.path.join(SRC, "library", "leetcode")
     byslug = {}
-    for dirpath, _, files in os.walk(base):
+    for dirpath, dirs, files in os.walk(base):
+        dirs.sort()                        # same order on every machine, so GitHub and local builds match
         for fn in sorted(files):
             full = os.path.join(dirpath, fn)
             rel = os.path.relpath(full, base)
