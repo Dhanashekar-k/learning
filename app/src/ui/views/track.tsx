@@ -3,7 +3,7 @@ import { app } from '../../core/app';
 import { store } from '../../core/store';
 import {
   activityByDay, addNote, fmtMin, fmtPct, fmtUnits, minutesLoggedBy, moduleProgress, positionOf, unitFraction, notesFor, overallProgress, patchTopic, setUnitDone,
-  statusOf, taskState, topicState, toggleTopicCheck, toggleUnitCheck, trackProgress, unitProgress, unitState, k,
+  statusOf, taskState, topicState, toggleTopicCheck, toggleUnitCheck, trackProgress, unitProgress, unitState, unitsPhrase, k,
 } from '../../core/progress';
 import { attemptIndex, modeFor, MODES, txDay, txLesson } from '../../core/dsa';
 import { openColdProblems, retryId, stillOpen } from '../../core/carry';
@@ -84,7 +84,7 @@ function TrackCard({ id }: { id: string }) {
   const inprog = (cur.tasksOfTrack.get(id) || []).filter((x) => statusOf(x.id) === 'inprogress').slice(0, 3);
   return <article class="tcard glow" style={{ '--c': tc(t) } as any}>
     <div class="row" style={{ justifyContent: 'space-between' }}><h3><a href={`#/track/${id}`}>{t.name}</a></h3><TrackChip id={id} /></div>
-    <div class="row" style={{ alignItems: 'baseline' }}><span class="big">{fmtUnits(pos.done)}</span><span class="small muted">of {pos.total} {t.unitLabel.toLowerCase()}s done · {fmtPct(pos.pct)}</span></div>
+    <div class="row" style={{ alignItems: 'baseline' }}><span class="big">{fmtUnits(pos.done)}</span><span class="small muted">of {unitsPhrase(pos)} done · {fmtPct(pos.pct)}</span></div>
     <Bar pct={pos.pct} color={tc(t)} />
     <PositionLine trackId={id} />
     <div class="small muted">{p.reqDone}/{p.reqTotal} required tasks · {p.inProgress} in progress{p.revision ? ` · ${p.revision} revision` : ''}{pos.studiedMin ? ` · ${fmtMin(pos.studiedMin)} studied` : ''}</div>
@@ -115,7 +115,7 @@ export function Tracks() {
       <thead><tr><th>Track</th><th>Length</th><th class="num">Done</th><th class="num">Remaining</th><th style={{ width: '18%' }}>Completion</th><th class="num">Content left</th><th class="num">Studied</th><th>Written for</th><th>Content</th></tr></thead>
       <tbody>{cur.tracks.map((t) => { const p = positionOf(cur, t.id); const w = t.unitLabel.toLowerCase(); return <tr class="click" onClick={() => (location.hash = `#/track/${t.id}`)}>
         <td><div class="row"><span class="tdot" style={{ '--c': tc(t) } as any} /><strong>{t.name}</strong></div></td>
-        <td class="nowrap">{p.total} {w}s</td>
+        <td class="nowrap">{unitsPhrase(p)}</td>
         <td class="num nowrap">{fmtUnits(p.done)}</td><td class="num nowrap">{fmtUnits(p.remaining)}</td>
         <td><div class="row"><div class="grow"><Bar pct={p.pct} color={tc(t)} /></div><span class="small">{fmtPct(p.pct)}</span></div></td>
         <td class="num nowrap">{Math.round(p.reqMinLeft / 60)} h</td><td class="num nowrap">{fmtMin(p.studiedMin)}</td>
@@ -180,7 +180,7 @@ export function UnitView({ id }: { id: string }) {
   const [note, setNote] = useState('');
   return <div class="reading" style={{ '--c': tc(t) } as any}>
     <div class="crumbs"><a href={`#/track/${t.id}`}>{t.name}</a>›<span>{m.title}</span></div>
-    <div class="page-head"><div><h1>{u.label}: {u.title}</h1>{u.goal && <p>{u.goal}</p>}{u.why && <p class="small">{u.why}</p>}
+    <div class="page-head"><div><h1>{u.title.startsWith(u.label) ? u.title : `${u.label}: ${u.title}`}</h1>{u.goal && <p>{u.goal}</p>}{u.why && <p class="small">{u.why}</p>}
       <div class="row small muted" style={{ marginTop: 6 }}><Origin o={u.origin} /><span>{fmtUnits(unitFraction(cur, id))} of this {u.label.split(' ')[0].toLowerCase()} done · {up.reqDone}/{up.reqTotal} required tasks · {fmtMin(up.reqMin)} of required work</span>{u.nominalDates && <span>· originally dated {u.nominalDates} (reference only)</span>}</div></div>
       <div class="row">{u.topicIds.map((tp, j) => <a class="btn primary" href={`#/topic/${tp}`}>{u.topicIds.length > 1 ? `Study page ${j + 1}: ${cur.topic.get(tp)?.title}` : 'Open study page'}</a>)}
         <TutorButton id={id} label={`Chat with Claude about this ${u.label.split(' ')[0].toLowerCase()}`} />
@@ -188,7 +188,7 @@ export function UnitView({ id }: { id: string }) {
     </div>
     {u.note && <div class="note-box small" style={{ marginBottom: 12 }}>{u.note}</div>}
     {u.gate && <div class="note-box info small" style={{ marginBottom: 12 }}><strong>Gate: </strong>{u.gate}</div>}
-    {u.trackId === 'dsa' && <DsaMode unit={u} />}
+    {u.trackId === 'dsa' && !['test', 'final', 'coverage'].includes(u.kind || '') && <DsaMode unit={u} />}
     <div class="stack">
       {!!u.checklist.length && <section class="section-card"><h2>{u.checklistTitle || 'Checklist'} <span class="small muted">{u.checklist.reduce((a, c) => a + (c.minutes || 0), 0)} min</span></h2>
         <ul class="checks">{u.checklist.map((c) => { const on = !!us?.checklist?.[c.id]; return <li class={on ? 'on' : ''}><input type="checkbox" id={c.id} checked={on} onChange={() => toggleUnitCheck(id, c.id)} />
@@ -254,7 +254,7 @@ function CycleTests({ unit }: { unit: Unit }) {
 function DsaMode({ unit }: { unit: Unit }) {
   const cur = app.cur!; const ix = attemptIndex(); const m = modeFor(cur, ix, unit.n);
   return <div class="note-box small" style={{ marginBottom: 12 }}>
-    <strong>Suggested mode: {m ? MODES[m.mode!][0] : 'Steady'}</strong> {m ? `(set by the Day ${m.day} cold set, ${m.ok} of ${m.n} solved independently). ` : '(no test-day result yet). '}
+    <strong>Suggested mode: {m ? MODES[m.mode!][0] : 'Steady'}</strong> {m ? `(set by the ${m.label} cold set, ${m.ok} of ${m.n} solved independently). ` : '(no test result yet). '}
     {MODES[m ? m.mode! : 'steady'][1]} <span class="muted">A suggestion from the DSA 40 method; the app changes nothing on its own.</span>
   </div>;
 }

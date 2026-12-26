@@ -108,7 +108,7 @@ describe('curriculum pack', () => {
     const cur = new Curriculum(pack);
     expect(cur.tracks.map((t) => t.id)).toEqual(['llm', 'dsa', 'fin', 'sd', 'hld']);
     expect(cur.unitsOf.get('llm')!.length).toBe(52);
-    expect(cur.unitsOf.get('dsa')!.length).toBe(50);
+    expect(cur.unitsOf.get('dsa')!.length).toBe(58);
     expect(cur.unitsOf.get('fin')!.length).toBe(13);
     // System Design and HLD + LLD: 50 learning days plus Test 1 to 7, one after every seven days, in order
     for (const tr of ['sd', 'hld']) {
@@ -118,13 +118,21 @@ describe('curriculum pack', () => {
       expect(us.filter((u) => u.kind === 'test').map((u) => u.label)).toEqual(Array.from({ length: 7 }, (_, i) => `Test ${i + 1}`));
       expect(us.map((u) => u.n)).toEqual([...us.map((u) => u.n)].sort((a, b) => a - b));
     }
-    // DSA 50: still 50 days, with a test day after every seven learning days
+    // DSA 50: fifty learning days (six lesson days and a coverage day per block), a test after every seven of them
+    // that is not one of the fifty, and the final test after Day 50
     const dsa = cur.unitsOf.get('dsa')!;
-    expect(dsa.map((u) => u.n)).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
-    expect(dsa.filter((u) => u.kind === 'test').map((u) => u.n)).toEqual([8, 16, 24, 32, 40, 48]);
-    expect(dsa.find((u) => u.n === 50)!.kind).toBe('final');
+    const isTest = (u: { kind?: string }) => u.kind === 'test' || u.kind === 'final';
+    expect(dsa.length).toBe(58);
+    expect(dsa.filter((u) => !isTest(u)).map((u) => u.n)).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
+    expect(dsa.filter((u) => !isTest(u)).map((u) => u.label)).toEqual(Array.from({ length: 50 }, (_, i) => `Day ${i + 1}`));
+    expect(dsa.filter((u) => u.kind === 'test').map((u) => u.label)).toEqual(Array.from({ length: 7 }, (_, i) => `Test ${i + 1}`));
+    expect(dsa[dsa.length - 1]).toMatchObject({ kind: 'final', label: 'Final test' });
+    expect(dsa.filter((u) => u.kind === 'coverage').map((u) => u.n)).toEqual([7, 14, 21, 28, 35, 42, 49]);
+    expect(dsa.map((u) => u.n)).toEqual([...dsa.map((u) => u.n)].sort((a, b) => a - b));
     let run = 0;
-    for (const u of dsa) { if (u.kind === 'test' || u.kind === 'final') { if (u.kind === 'test') expect(run).toBe(7); run = 0; } else run++; }
+    for (const u of dsa) { if (isTest(u)) { expect(run).toBe(u.kind === 'test' ? 7 : 1); run = 0; } else run++; }
+    // no lesson day grew: every original lesson day keeps its original schedule plus at most the re-derivation and one coverage lesson
+    for (const u of dsa.filter((x) => x.kind === 'concept')) expect(u.checklist.reduce((a, c) => a + (c.minutes || 0), 0)).toBeLessThanOrEqual(420);
     // finance: 13 weeks, each holding two plan weeks as two study pages
     expect(cur.unitsOf.get('fin')!.every((u) => u.topicIds.length === 2)).toBe(true);
   });
@@ -136,11 +144,11 @@ describe('curriculum pack', () => {
     // new work is the advanced block, the coverage additions, the tests and the spaced re-derivation lists
     const dsa = pack.tasks.filter((x) => x.trackId === 'dsa');
     expect(dsa.filter((x) => x.origin === 'original').length).toBe(363);
-    const newOk = (x: Task) => /^dsa-d(3[6-9]|4[0-5])$/.test(x.unitId) || /^dsa-test/.test(x.unitId) || x.type === 'test' || x.type === 'review'
-      || x.meta?.role === 'nc' || x.meta?.role === 'a2z' || /-gap-/.test(x.id);
+    const newOk = (x: Task) => /^dsa-d(3[6-9]|4[0-5])$/.test(x.unitId) || /^dsa-(test|cov)/.test(x.unitId) || x.type === 'test' || x.type === 'review'
+      || x.meta?.role === 'cov' || x.meta?.role === 'a2z' || /-gap-/.test(x.id);
     expect(dsa.filter((x) => x.origin === 'new').every(newOk)).toBe(true);
     expect(pack.units.find((u) => u.id === 'dsa-d46')!.title).toBe('Repair day 1: your two weakest topics');
-    expect(pack.units.find((u) => u.id === 'dsa-d46')!.n).toBe(45);
+    expect(pack.units.find((u) => u.id === 'dsa-d46')!.n).toBe(46);
     expect(pack.tasks.filter((x) => x.trackId === 'sd').every((x) => x.origin === 'new')).toBe(true);
     expect(pack.tasks.filter((x) => x.topicId === 'fin-w01-t1').every((x) => x.origin === 'original')).toBe(true);
   });
@@ -218,8 +226,9 @@ describe('analytics', () => {
     store.put('settings:main', { trackStart: { dsa: '2026-12-01' } });
     const p = positionOf(cur, 'dsa', '2026-12-22');
     expect(p.start).toBe('2026-12-01'); expect(p.startFrom).toBe('set');
-    expect(p.elapsedDays).toBe(22); expect(p.targetEnd).toBe('2027-01-19');
-    expect(p.done).toBe(0); expect(p.remaining).toBe(50);
+    // 50 learning days, 7 tests and the final test: 58 units, one a day at the written pace
+    expect(p.elapsedDays).toBe(22); expect(p.targetEnd).toBe('2027-01-27');
+    expect(p.done).toBe(0); expect(p.remaining).toBe(58); expect(p.tests).toBe(8);
   });
 
   it('counts answered questions', () => {
@@ -264,7 +273,7 @@ describe('DSA 40 method', () => {
     expect(cold.length).toBe(6);   // the original Checkpoint 1 cold set, kept on the Day 8 test
     const ix = new Map(cold.map((t, i) => [t.id, [A({ taskId: t.id, result: i < 2 ? 'ac' : 'fail' })]]));
     const g = gate(cur, ix, 'dsa-test1');
-    expect(g.day).toBe(8);
+    expect(g.label).toBe('Test 1');
     expect(g.n).toBe(cold.length); expect(g.ok).toBe(2);
     expect(g.mode).toBe(g.rate! >= 70 ? 'push' : g.rate! >= 40 ? 'steady' : 'repair');
     expect(level(cur, new Map()).n).toBe(0);
@@ -325,10 +334,11 @@ describe('7 + 1 cycle', () => {
 
   it('lists spaced re-derivations from 1, 3, 7, 15 and 30 learning days back', () => {
     const cur = new Curriculum(pack);
-    const t = pack.tasks.find((x) => x.id === 'dsa-d40-respace')!;   // Day 39 is the 35th learning day: learning days 34, 32, 28, 20 and 5
+    const t = pack.tasks.find((x) => x.id === 'dsa-d40-respace')!;   // now Day 40: one problem from each of Days 39, 37, 33, 25 and 10
     expect(t.steps!.length).toBe(5);
-    expect(t.steps!.map((s) => +s.split(':')[0].replace('Day ', ''))).toEqual([38, 36, 31, 22, 5]);
+    expect(t.steps!.map((s) => +s.split(':')[0].replace('Day ', ''))).toEqual([39, 37, 33, 25, 10]);
     expect(cur.unit.get('dsa-d40')!.checklist.some((c) => c.id === 'dsa-d40-brs')).toBe(true);
+    expect(cur.unit.get('dsa-d40')!.label).toBe('Day 40');
   });
 
   it('covers every NeetCode 150 problem as required work', () => {

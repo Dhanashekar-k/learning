@@ -206,6 +206,8 @@ export function unitFraction(cur: Curriculum, unitId: string): number {
 
 export interface Position {
   label: string; total: number; done: number; remaining: number; pct: number;
+  /** Test units of the 7 + 1 cycle (not days or weeks of material); total counts them too. */
+  tests: number;
   reqMinLeft: number; allMinLeft: number; reqMin: number; studiedMin: number;
   targetDays: number; start?: string; startFrom?: 'set' | 'activity'; elapsedDays?: number; targetEnd?: string;
 }
@@ -243,10 +245,11 @@ export function positionOf(cur: Curriculum, trackId: string, today = localDate()
     }
   }
   const total = units.length;
+  const tests = units.filter((u) => u.kind === 'test' || (u.kind === 'final' && /^Final test/.test(u.label))).length;
   const per = t.unitLabel === 'Week' ? 7 : 1;
   const st = trackStartOf(trackId);
   const pos: Position = {
-    label: t.unitLabel, total, done, remaining: Math.max(0, total - done), pct: total ? (100 * done) / total : 0,
+    label: t.unitLabel, total, tests, done, remaining: Math.max(0, total - done), pct: total ? (100 * done) / total : 0,
     reqMinLeft: reqMin - reqMinDone, allMinLeft: allMin - allMinDone, reqMin, studiedMin: minutesLoggedBy(trackId),
     targetDays: total * per,
   };
@@ -256,6 +259,12 @@ export function positionOf(cur: Curriculum, trackId: string, today = localDate()
     pos.targetEnd = addDays(st.date, pos.targetDays - 1);
   }
   return pos;
+}
+
+/** "50 days and 7 tests" (or "52 weeks" when a track has no test units). */
+export function unitsPhrase(p: Position) {
+  const l = p.label.toLowerCase(); const n = p.total - p.tests;
+  return p.tests ? `${n} ${l}s and ${p.tests} test${p.tests === 1 ? '' : 's'}` : `${p.total} ${l}s`;
 }
 
 /** "3.5" rather than "3.50", "0.25" kept, whole numbers without decimals. */

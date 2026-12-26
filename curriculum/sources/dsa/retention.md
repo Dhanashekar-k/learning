@@ -11,7 +11,7 @@ You solved problems and a few weeks later could not solve them again. That is th
 3. **Re-reading a solution feels like knowing it.** Recognising a solution when you see it is not the same as producing it. Taking a test on material improves long-term retention more than studying it again for the same time, even with no feedback (Roediger and Karpicke, 2006).
 4. **Storing code instead of the idea.** Code is a hundred tokens; the invariant is one sentence, and the code can be regenerated from it. If what you try to remember is code, a small change in the problem leaves you with nothing.
 
-How sure this is: the four mechanisms are among the best-replicated findings in learning research (Dunlosky et al., 2013 rate practice testing and distributed practice as the two most useful techniques). Most of that evidence comes from school subjects, not interview problems, so the size of the effect for you is unknown. The test days measure it.
+How sure this is: the four mechanisms are among the best-replicated findings in learning research (Dunlosky et al., 2013 rate practice testing and distributed practice as the two most useful techniques). Most of that evidence comes from school subjects, not interview problems, so the size of the effect for you is unknown. The tests measure it.
 
 ## What NeetCode 150 and Striver's sheet do, and what changes here
 
@@ -21,12 +21,12 @@ This plan keeps their coverage and changes how you meet the material:
 
 | | NeetCode 150 / Striver A2Z, as usually used | DSA 50 with 7 + 1 cycles |
 |---|---|---|
-| Coverage | One list each | Every NeetCode 150 problem is in the plan and required; every Striver A2Z topic is taught (see the coverage map); A2Z problems not already in the plan are an optional bank on the matching day |
-| Order | Topic by topic | Topic by topic for learning, mixed on every test day and in the daily mixed problem |
+| Coverage | One list each | Every NeetCode 150 problem is in the plan and required (the ones that were optional or missing are on each block's coverage day); every Striver A2Z topic is taught (see the coverage map); A2Z problems not already in the plan are an optional bank on the matching day |
+| Order | Topic by topic | Topic by topic for learning; mixed on every coverage day, every test and in the daily mixed problem |
 | First contact | Watch or read the solution | Attempt first, then the lesson card (productive failure: Kapur, 2008) |
 | What you keep | The code | Two sentences per problem: the redundancy and the invariant |
 | Solved problems | Done | Return on a schedule: 1, 3, 7, 15 and 30 learning days later |
-| Testing | Solve more problems | A test day after every seven learning days, in interview formats, with key items carried forward |
+| Testing | Solve more problems | A test after every seven learning days, in interview formats, with key items carried forward |
 | Misses | Re-watch | Return until cleared: the review queue for problems, the still-open list for test items |
 
 ## The five mechanisms
@@ -35,9 +35,9 @@ This plan keeps their coverage and changes how you meet the material:
 
 **2. Spaced re-derivation, every learning day.** Each learning day lists up to five problems you have already solved, one from each of 1, 3, 7, 15 and 30 learning days back, chosen so that each day's core problems come round in turn. About a minute each, without opening anything: the cue in the statement, the brute force and its cost, the redundancy, the invariant, the complexity. Then check. Re-solve only the ones you could not say in full. Saying the derivation is the retrieval; re-typing a remembered solution is not.
 
-**3. Recognition, separately from solving.** Each test day opens its written part with eight statements you have not practised. Name the tool, the words that give it away, the invariant and the target complexity, with no code. It takes two minutes each, so you get many repetitions of the step that fails most in interviews.
+**3. Recognition, separately from solving.** Each test opens its written part with eight statements you have not practised. Name the tool, the words that give it away, the invariant and the target complexity, with no code. It takes two minutes each, so you get many repetitions of the step that fails most in interviews.
 
-**4. A test day after every seven learning days.** Days 8, 16, 24, 32, 40 and 48, then the final on Day 50. Each keeps the cold set (and simulation) of the checkpoint it replaces, which still sets your mode, and adds a written test in the formats coding interviews use:
+**4. A test after every seven learning days.** The 50 learning days come in seven blocks of six lesson days and one coverage day; Test 1 to Test 7 follow the blocks and the final test follows Day 50. Tests are not among the 50 days, so no lesson or problem gave up its place. Tests 1 to 6 keep the cold set (and simulation) of the checkpoint they replace, Test 7 has a new cold set, the cold set sets your mode for the next block, and each adds a written test in the formats coding interviews use:
 
 | Format | What it tests | What it looks like |
 |---|---|---|
@@ -50,13 +50,15 @@ This plan keeps their coverage and changes how you meet the material:
 | Edge cases | Testing your own code | The inputs you would try before submitting |
 | Explain it aloud | Communication | Two minutes, out loud, as to an interviewer |
 
-**5. Carry forward.** Each test marks three or more items as key. A key item from Test k is asked again, as a fresh copy, on Tests k + 1, k + 2 and k + 4, and Day 50 asks one key item from every test. On top of that, everything you mark *Missed* or *Partly* on any test is listed at the top of every later test day until a later copy is marked *Got it*. Cold problems you did not solve independently stay in the review queue, as before.
+**5. Carry forward.** Each test marks three or more items as key. A key item from Test k is asked again, as a fresh copy, on Tests k + 1, k + 2 and k + 4, and the final test asks one key item from every test. On top of that, everything you mark *Missed* or *Partly* on any test is listed at the top of every later test until a later copy is marked *Got it*. Cold problems you did not solve independently stay in the review queue, as before.
 
 ## A day, now
 
 **Learning day:** review queue, spaced re-derivation, the before-the-lesson task, the lesson card, core problems with the full loop, the variation drill, one mixed problem, debrief.
 
-**Test day:** your still-open list, the cold set under exam conditions, the simulation if there is one, the written test, the carried-forward items, marking and post-mortem, then read your gate.
+**Coverage day:** review queue, spaced re-derivation, any coverage lesson, then the block's NeetCode 150 problems in mixed order: before each, name the tool and why the next-closest one fails.
+
+**Test:** your still-open list, the cold set under exam conditions, the simulation if there is one, the written test, the carried-forward items, marking and post-mortem, then read your gate.
 
 ## Grading yourself without fooling yourself
 
@@ -66,7 +68,7 @@ This plan keeps their coverage and changes how you meet the material:
 
 ## How you will know it is working
 
-The outcome that matters is the share of cold problems solved independently inside the limit, test by test (Progress, under Checkpoints). If it has not risen by Day 24, the method is not working for you yet: look at where attempts break (the step tags) and at your still-open list, and change what you do on learning days rather than adding more problems.
+The outcome that matters is the share of cold problems solved independently inside the limit, test by test (Progress, under Tests). If it has not risen by Test 3, the method is not working for you yet: look at where attempts break (the step tags) and at your still-open list, and change what you do on learning days rather than adding more problems.
 
 ## References
 

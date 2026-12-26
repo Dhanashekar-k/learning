@@ -80,11 +80,11 @@ export function reviewLists(ix: Map<string, AttemptState[]>) {
   return { due: due.sort(by), later: later.sort(by), retired };
 }
 
-const dayN = (cur: Curriculum, t: Task) => cur.unit.get(t.unitId)?.n || 0;
+const dayN = (cur: Curriculum, t: Task) => cur.unit.get(t.unitId)?.label || '';
 
 export function gate(cur: Curriculum, ix: Map<string, AttemptState[]>, unitId: string) {
   const ps = (cur.tasksOfUnit.get(unitId) || []).filter((t) => t.meta?.role === 'cold');
-  const g = { day: cur.unit.get(unitId)?.n || 0, unitId, total: ps.length, n: 0, ok: 0, known: 0, todo: 0, rate: null as number | null, mode: null as string | null };
+  const g = { day: cur.unit.get(unitId)?.n || 0, label: cur.unit.get(unitId)?.label || '', unitId, total: ps.length, n: 0, ok: 0, known: 0, todo: 0, rate: null as number | null, mode: null as string | null };
   for (const p of ps) { const a = ix.get(p.id)?.[0]; if (!a) { g.todo++; continue; } if (a.prior === 'known') { g.known++; continue; } g.n++; if (outcome(a) === 'independent') g.ok++; }
   g.rate = g.n ? Math.round((100 * g.ok) / g.n) : null;
   g.mode = g.n < 3 ? null : g.rate! >= 70 ? 'push' : g.rate! >= 40 ? 'steady' : 'repair';
@@ -129,26 +129,26 @@ export function stepCounts() {
 const probLine = (p: Task) => `${p.title} (${p.difficulty}) ${p.url}`;
 export function modeLine(cur: Curriculum, ix: Map<string, AttemptState[]>, n: number) {
   const m = modeFor(cur, ix, n);
-  return m ? `${MODES[m.mode!][0]} (Day ${m.day} test-day cold set: ${m.ok} of ${m.n} solved independently)` : 'Steady (no test-day result yet)';
+  return m ? `${MODES[m.mode!][0]} (${m.label} cold set: ${m.ok} of ${m.n} solved independently)` : 'Steady (no test result yet)';
 }
 export function txLesson(cur: Curriculum, ix: Map<string, AttemptState[]>, unitId: string, discovery: string) {
   const u = cur.unit.get(unitId)!;
-  return `[DSA50 LESSON] Day ${u.n}: ${u.title}\nMode: ${modeLine(cur, ix, u.n)}\n\nMy attempt at the before-the-lesson task:\n${discovery.trim() || '(nothing written yet; ask me for it first)'}\n\nTeach this day's lesson card, one idea at a time. I will say "move on".`;
+  return `[DSA50 LESSON] ${u.label}: ${u.title}\nMode: ${modeLine(cur, ix, u.n)}\n\nMy attempt at the before-the-lesson task:\n${discovery.trim() || '(nothing written yet; ask me for it first)'}\n\nTeach this day's lesson card, one idea at a time. I will say "move on".`;
 }
 export function txHint(cur: Curriculum, p: Task, lvl: string, tried: string) {
-  return `[DSA50 HINT] Day ${dayN(cur, p)}. ${probLine(p)}\nHint level requested: ${lvl}. Give only this level.\n\nWhat I have tried and where I am stuck:\n${tried.trim() || '(not written; ask me first)'}`;
+  return `[DSA50 HINT] ${dayN(cur, p)}. ${probLine(p)}\nHint level requested: ${lvl}. Give only this level.\n\nWhat I have tried and where I am stuck:\n${tried.trim() || '(not written; ask me first)'}`;
 }
 export function txAttempt(cur: Curriculum, a: AttemptState) {
   const p = cur.task.get(a.taskId)!; const role = cur.track.get('dsa')?.roles?.find((r) => r.id === p.meta?.role)?.name.toLowerCase() || p.group;
   const steps = (a.tags || []).map((t) => STEP[t]?.[1] || t).join('; ');
-  return `[DSA50 ATTEMPT] Day ${dayN(cur, p)}, ${role}${a.review ? ' (re-solve)' : ''}\nProblem: ${probLine(p)}\nDate: ${localDate(a.t)}. Time: ${a.minutes} min (limit ${p.meta?.limit || p.minutes}).\nBefore starting: ${a.review ? 're-solve of a problem I have attempted before' : a.prior === 'new' ? 'never seen it' : a.prior === 'seen' ? 'seen it, did not remember the solution' : 'remembered the solution'}.\nHelp used: ${HINTS[a.hint][1]}.\nResult: ${a.result === 'ac' ? 'accepted' : a.result === 'partial' ? 'partly passing' : 'not solved'}. Could explain why it works: ${a.explain === false ? 'no' : 'yes'}.\nTracker logged it as: ${outLabel(a)}.\nWhere it broke: ${steps || 'nothing tagged'}.\n\nMy approach:\n${a.approach || '(not written)'}\n\nWhy it works (the invariant):\n${a.why || '(not written)'}\n\nMy code:\n\`\`\`python\n${a.code || '# not pasted'}\n\`\`\`\n\nReview this attempt as the project instructions describe and end with the COACH FEEDBACK block.`;
+  return `[DSA50 ATTEMPT] ${dayN(cur, p)}, ${role}${a.review ? ' (re-solve)' : ''}\nProblem: ${probLine(p)}\nDate: ${localDate(a.t)}. Time: ${a.minutes} min (limit ${p.meta?.limit || p.minutes}).\nBefore starting: ${a.review ? 're-solve of a problem I have attempted before' : a.prior === 'new' ? 'never seen it' : a.prior === 'seen' ? 'seen it, did not remember the solution' : 'remembered the solution'}.\nHelp used: ${HINTS[a.hint][1]}.\nResult: ${a.result === 'ac' ? 'accepted' : a.result === 'partial' ? 'partly passing' : 'not solved'}. Could explain why it works: ${a.explain === false ? 'no' : 'yes'}.\nTracker logged it as: ${outLabel(a)}.\nWhere it broke: ${steps || 'nothing tagged'}.\n\nMy approach:\n${a.approach || '(not written)'}\n\nWhy it works (the invariant):\n${a.why || '(not written)'}\n\nMy code:\n\`\`\`python\n${a.code || '# not pasted'}\n\`\`\`\n\nReview this attempt as the project instructions describe and end with the COACH FEEDBACK block.`;
 }
 export function txDay(cur: Curriculum, ix: Map<string, AttemptState[]>, unitId: string, note: string) {
   const u = cur.unit.get(unitId)!; const lines: string[] = [];
   const ps = (cur.tasksOfUnit.get(unitId) || []).filter((t) => t.type === 'problem');
   for (const p of ps) for (const a of ix.get(p.id) || []) lines.push(`- ${p.title} [${p.meta?.role}]: ${outLabel(a)}, ${a.minutes} min${(a.tags || []).length ? ', broke at ' + a.tags.join(', ') : ''}${a.explain === false ? ', could not explain' : ''}`);
   const todo = ps.filter((p) => p.required && !ix.get(p.id)).map((p) => p.title);
-  return `[DSA50 DAY] Day ${u.n}: ${u.title}\nMode: ${modeLine(cur, ix, u.n)}\nAttempts:\n${lines.join('\n') || '- none logged'}\nRequired problems not attempted: ${todo.join(', ') || 'none'}\n\nMy day note:\n${note.trim() || '(not written)'}\n\nTell me what today shows and the one thing to change tomorrow.`;
+  return `[DSA50 DAY] ${u.label}: ${u.title}\nMode: ${modeLine(cur, ix, u.n)}\nAttempts:\n${lines.join('\n') || '- none logged'}\nRequired problems not attempted: ${todo.join(', ') || 'none'}\n\nMy day note:\n${note.trim() || '(not written)'}\n\nTell me what today shows and the one thing to change tomorrow.`;
 }
 export function txSnapshot(cur: Curriculum, ix: Map<string, AttemptState[]>) {
   const L: string[] = [`[DSA50 SNAPSHOT] ${localDate()}`];

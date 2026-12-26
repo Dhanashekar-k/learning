@@ -122,7 +122,7 @@ export function Exercises() {
       <section class="panel"><header><h2>Suggested re-solves</h2><span class="small muted">{rl.due.length} due · {rl.later.length} later · {rl.retired} cleared</span></header>
         <div class="body flush">{!rl.due.length ? <Empty>Nothing suggested today. Problems you needed help on come back here a few days later, as the DSA 40 method describes.</Empty> :
           <table class="t"><tbody>{rl.due.map((x) => { const t = cur.task.get(x.taskId)!; return <tr class="click" onClick={() => openTask(t.id)}><td>{t.title}</td><td class="small muted">{x.why}</td><td class="small nowrap">{x.streak}/{x.need}</td></tr>; })}</tbody></table>}</div></section>
-      <section class="panel"><header><h2>DSA test days</h2><a class="small" href="#/analytics?track=dsa">Full readout</a></header>
+      <section class="panel"><header><h2>DSA tests</h2><a class="small" href="#/analytics?track=dsa">Full readout</a></header>
         <div class="body flush"><table class="t"><tbody>{[...gateUnits(cur), ...[finalUnit(cur)].filter(Boolean)].map((u) => { const G = gate(cur, ix, u!.id); return <tr class="click" onClick={() => go(`/unit/${u!.id}`)}><td>{u!.label}</td><td class="small">{G.n ? `${G.ok} of ${G.n} independent` : 'not taken'}</td><td style={{ width: '35%' }}>{G.n ? <Bar pct={G.rate || 0} /> : null}</td></tr>; })}</tbody></table></div></section>
     </div>
     <div class="filters">

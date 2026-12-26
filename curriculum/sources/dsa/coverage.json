@@ -2,9 +2,9 @@
  "note": "Coverage additions for DSA 50 (new, Dec 2026). Day numbers are DSA 50 content numbers; the builder converts them to the 7 + 1 schedule. neetcodeAdd: the 19 NeetCode 150 problems that were not in DSA 50. gapLessons: Striver A2Z topics the original lessons did not teach. The Striver A2Z optional bank is in a2z-bank.json (tools/gen_a2z_bank.py).",
  "roles": [
   {
-   "id": "nc",
-   "name": "NeetCode 150",
-   "hint": "Part of the NeetCode 150 coverage, required in every mode. On a hard one the bar is a correct brute force and a named bottleneck."
+   "id": "cov",
+   "name": "Coverage set (mixed order)",
+   "hint": "NeetCode 150 and Striver A2Z problems from this block's topics, gathered on the coverage day in mixed order so you practise choosing the tool. Required in every mode; on a hard one the bar is a correct brute force and a named bottleneck."
   },
   {
    "id": "a2z",
@@ -234,7 +234,36 @@
    "title": "Coverage lesson: strongly connected components and articulation points",
    "minutes": 45,
    "doc": "gaps/scc-articulation.md",
-   "summary": "Kosaraju's two passes and why the second pass on the reversed graph separates components; articulation points with discovery times and low links, next to the bridges you already know."
+   "summary": "Kosaraju's two passes and why the second pass on the reversed graph separates components; articulation points with discovery times and low links, next to the bridges you already know.",
+   "on": "coverage"
+  }
+ ],
+ "coverageDayNote": "Each block of lesson days ends with a coverage day. It holds the NeetCode 150 problems that were optional or missing on the block's lesson days (and, in the last block, Striver A2Z's DP problems), so the lesson days keep their original size and nothing is skipped. The problems are listed in mixed order on purpose: before each one, name the day's tool it needs and say why the next-closest tool fails. Choosing the tool without being told the topic is the step interviews test and topic-by-topic practice never trains.",
+ "coverageDays": [
+  {
+   "block": 7,
+   "requireA2Z": [
+    "a2z-329",
+    "a2z-603",
+    "a2z-327",
+    "a2z-633",
+    "a2z-851",
+    "a2z-276"
+   ],
+   "note": "The NeetCode 150 problems for Days 43 to 48 were already core problems, so this coverage day holds Striver A2Z's partition DP and LIS problems instead, plus two primitives to rebuild cold.",
+   "tasks": [
+    {
+     "id": "rebuild",
+     "title": "Rebuild two primitives from a blank editor",
+     "minutes": 50,
+     "type": "review",
+     "detail": "No notes. Write the invariant first, then the code, then test it against a brute force on random inputs.",
+     "steps": [
+      "An LRU cache with a hash map and a doubly linked list with sentinels (Days 26 and 45)",
+      "A Fenwick tree with point update and prefix sum, and a range-sum query built on it (Day 41)"
+     ]
+    }
+   ]
   }
  ]
 }

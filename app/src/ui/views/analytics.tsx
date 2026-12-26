@@ -2,7 +2,7 @@ import { app } from '../../core/app';
 import { store } from '../../core/store';
 import {
   assessmentStats, completionsByDay, fmtMin, fmtPct, fmtUnits, positionOf, minutesLoggedBy, moduleProgress, overallProgress, progressOf, statusOf,
-  timeLogs, trackProgress, unitProgress,
+  timeLogs, trackProgress, unitProgress, unitsPhrase,
 } from '../../core/progress';
 import {
   attemptIndex, coldFirsts, gate, gateUnits, finalUnit, LEVELS, level, MODES, OUT, OUT_ORDER, outcome, STEP, stepCounts, topicStats, txSnapshot,
@@ -41,7 +41,7 @@ export function Analytics() {
         <thead><tr><th>Track</th><th class="num">Total</th><th class="num">Completed</th><th class="num">Remaining</th><th class="num">Completion</th><th class="num">Content left</th><th class="num">Studied</th><th>Started</th><th class="num">Calendar time</th><th>Original target date</th></tr></thead>
         <tbody>{cur.tracks.map((t) => { const p = positionOf(cur, t.id); const w = t.unitLabel.toLowerCase();
           return <tr class="click" onClick={() => withQuery('track', t.id)}><td><div class="row"><span class="tdot" style={{ '--c': tc(t) } as any} />{t.name}</div></td>
-            <td class="num nowrap">{p.total} {w}s</td><td class="num">{fmtUnits(p.done)}</td><td class="num">{fmtUnits(p.remaining)}</td><td class="num">{fmtPct(p.pct)}</td>
+            <td class="num nowrap">{unitsPhrase(p)}</td><td class="num">{fmtUnits(p.done)}</td><td class="num">{fmtUnits(p.remaining)}</td><td class="num">{fmtPct(p.pct)}</td>
             <td class="num nowrap">{Math.round(p.reqMinLeft / 60)} h</td><td class="num nowrap">{fmtMin(p.studiedMin)}</td>
             <td class="small nowrap">{p.start || '–'}</td><td class="num nowrap">{p.elapsedDays ? `${p.elapsedDays} d` : '–'}</td><td class="small nowrap">{p.targetEnd || '–'} <span class="muted">(reference)</span></td></tr>; })}</tbody></table></div></section>
       <section class="panel" style={{ marginTop: 14 }}><header><h2>Tasks by track</h2></header><div class="body flush scroll-x"><table class="t">
@@ -131,9 +131,9 @@ function DsaReadout() {
       <div><h3 style={{ marginBottom: 6 }}>Cold problems (first attempts, remembered excluded)</h3><table class="t"><thead><tr><th>Difficulty</th><th class="num">Attempted</th><th class="num">Independent</th><th class="num">Inside limit</th><th>Rate</th></tr></thead>
         <tbody>{['Easy', 'Medium', 'Hard'].map((d) => <tr><td>{d}</td><td class="num">{by[d].n}</td><td class="num">{by[d].ok}</td><td class="num">{by[d].it}</td><td>{by[d].n ? <div class="row"><div class="grow"><Bar pct={(100 * by[d].ok) / by[d].n} /></div><span class="small">{Math.round((100 * by[d].ok) / by[d].n)}%</span></div> : <span class="small muted">no attempts</span>}</td></tr>)}</tbody></table>
         <p class="tiny muted">{known} cold problems excluded because you remembered the solution.</p></div>
-      <div><h3 style={{ marginBottom: 6 }}>Test days (cold sets)</h3><table class="t"><thead><tr><th>Day</th><th class="num">Independent</th><th>Rate</th><th>Mode it suggests</th></tr></thead>
-        <tbody>{[...gateUnits(cur), ...[finalUnit(cur)].filter(Boolean)].map((u) => { const fin = u!.kind === 'final'; const G = gate(cur, ix, u!.id); return <tr class="click" onClick={() => go(`/unit/${u!.id}`)}><td>{u!.label}{u!.kind === 'baseline' ? ' (baseline)' : fin ? ' (final)' : ' (test)'}</td><td class="num">{G.n ? `${G.ok} of ${G.n}` : 'not taken'}</td><td>{G.n ? `${G.rate}%` : ''}</td><td>{G.mode && !fin ? MODES[G.mode][0] : G.n && !fin ? 'too few to decide' : ''}</td></tr>; })}</tbody></table>
-        <p class="tiny muted">The cold set of each test day sets the suggested mode for the next seven learning days. Under 40% suggests Repair, 40% to 69% Steady, 70% and above Push. A cold set has five or six problems, so one problem moves the rate by 17 to 20 points.</p></div>
+      <div><h3 style={{ marginBottom: 6 }}>Tests (cold sets)</h3><table class="t"><thead><tr><th>Test</th><th class="num">Independent</th><th>Rate</th><th>Mode it suggests</th></tr></thead>
+        <tbody>{[...gateUnits(cur), ...[finalUnit(cur)].filter(Boolean)].map((u) => { const fin = u!.kind === 'final'; const G = gate(cur, ix, u!.id); return <tr class="click" onClick={() => go(`/unit/${u!.id}`)}><td>{u!.label}{u!.kind === 'baseline' ? ' (baseline)' : ''}</td><td class="num">{G.n ? `${G.ok} of ${G.n}` : 'not taken'}</td><td>{G.n ? `${G.rate}%` : ''}</td><td>{G.mode && !fin ? MODES[G.mode][0] : G.n && !fin ? 'too few to decide' : ''}</td></tr>; })}</tbody></table>
+        <p class="tiny muted">The cold set of each test sets the suggested mode for the next seven learning days. Under 40% suggests Repair, 40% to 69% Steady, 70% and above Push. A cold set has five or six problems, so one problem moves the rate by 17 to 20 points.</p></div>
       <div><h3 style={{ marginBottom: 6 }}>By topic</h3>{!ts.length ? <Empty>No attempts yet.</Empty> : <table class="t"><thead><tr><th>Topic</th><th class="num">First attempts</th><th>Independent</th><th class="num">Cold</th><th>Breaks most at</th></tr></thead>
         <tbody>{ts.map((x: any) => { const top = Object.keys(x.steps).sort((a, b) => x.steps[b] - x.steps[a])[0]; return <tr><td>{x.name}</td><td class="num">{x.n}</td><td>{x.ok} of {x.n}</td><td class="num">{x.cn ? `${x.cok} of ${x.cn}` : ''}</td><td class="small">{top ? STEP[top]?.[1] : ''}</td></tr>; })}</tbody></table>}</div>
       <div><h3 style={{ marginBottom: 6 }}>Where attempts break</h3>{!sc.length ? <p class="small muted">Tag the first failed step when you log an attempt and the pattern shows up here.</p> :
