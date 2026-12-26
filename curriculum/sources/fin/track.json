@@ -4,10 +4,10 @@
  "color": "#b8452f",
  "icon": "FIN",
  "origin": "adapted",
- "description": "Three months (13 weeks) from the finance and quant journal: your own money first (Stages 0–1), then investing basics (Stage 2), with probability, linear algebra, SQL and Python running alongside toward quant work. The journal's roadmap spread this over six months; each week here holds two of those plan weeks, shown as two study pages.",
+ "description": "Three months (13 weeks) from the finance and quant journal: your own money first (Stages 0–1), then investing basics (Stage 2), with probability, linear algebra, SQL and Python running alongside toward quant work. The journal's roadmap spread this over six months; each week here holds two of those plan weeks, shown as two study pages. Each week opens with a short closed-book test on the week before, with key items carried forward from earlier weeks.",
  "nominal": {
   "weeklyHours": 12.5,
-  "note": "About 12–13 hours of required work a week (two original plan weeks each). The journal planned 8 hours a week over six months; at a fixed three months the same material needs about 12.5."
+  "note": "About 13 hours of required work a week (two original plan weeks each, plus a 30 to 45 minute opening test). The journal planned 8 hours a week over six months; at a fixed three months the same material needs about 12.5 plus the tests."
  },
  "weekPairs": [
   [

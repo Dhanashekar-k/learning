@@ -5,10 +5,11 @@ import { libraryText } from '../../core/pack';
 import {
   addNote, allTasks, answerOf, k, notes, notesFor, statusOf, taskState, topicState, unitProgress, fmtPct,
 } from '../../core/progress';
-import { attemptIndex, outcome, outLabel, reviewLists, gate, GATE_DAYS, FINAL_DAY } from '../../core/dsa';
+import { attemptIndex, outcome, outLabel, reviewLists, gate, gateUnits, finalUnit } from '../../core/dsa';
 import type { LibraryEntry, NoteState, Task } from '../../core/types';
 import { Bar, Empty, Icon, Markdown, Origin, StatusChip, TrackChip, go, openTask, parseHash, useData, withQuery, plural, tc } from '../lib';
 import { AnswerBox, NoteItem, TaskRow } from './task';
+import { stillOpen } from '../../core/carry';
 
 // ====================================================================== Roadmaps
 export function Roadmaps() {
@@ -121,8 +122,8 @@ export function Exercises() {
       <section class="panel"><header><h2>Suggested re-solves</h2><span class="small muted">{rl.due.length} due · {rl.later.length} later · {rl.retired} cleared</span></header>
         <div class="body flush">{!rl.due.length ? <Empty>Nothing suggested today. Problems you needed help on come back here a few days later, as the DSA 40 method describes.</Empty> :
           <table class="t"><tbody>{rl.due.map((x) => { const t = cur.task.get(x.taskId)!; return <tr class="click" onClick={() => openTask(t.id)}><td>{t.title}</td><td class="small muted">{x.why}</td><td class="small nowrap">{x.streak}/{x.need}</td></tr>; })}</tbody></table>}</div></section>
-      <section class="panel"><header><h2>DSA checkpoints</h2><a class="small" href="#/analytics?track=dsa">Full readout</a></header>
-        <div class="body flush"><table class="t"><tbody>{GATE_DAYS.concat([FINAL_DAY]).map((g) => { const G = gate(cur, ix, g); return <tr class="click" onClick={() => go(`/unit/dsa-d${String(g).padStart(2, '0')}`)}><td>Day {g}</td><td class="small">{G.n ? `${G.ok} of ${G.n} independent` : 'not taken'}</td><td style={{ width: '35%' }}>{G.n ? <Bar pct={G.rate || 0} /> : null}</td></tr>; })}</tbody></table></div></section>
+      <section class="panel"><header><h2>DSA test days</h2><a class="small" href="#/analytics?track=dsa">Full readout</a></header>
+        <div class="body flush"><table class="t"><tbody>{[...gateUnits(cur), ...[finalUnit(cur)].filter(Boolean)].map((u) => { const G = gate(cur, ix, u!.id); return <tr class="click" onClick={() => go(`/unit/${u!.id}`)}><td>{u!.label}</td><td class="small">{G.n ? `${G.ok} of ${G.n} independent` : 'not taken'}</td><td style={{ width: '35%' }}>{G.n ? <Bar pct={G.rate || 0} /> : null}</td></tr>; })}</tbody></table></div></section>
     </div>
     <div class="filters">
       <select value={track} onChange={(e) => withQuery('track', (e.target as HTMLSelectElement).value || null)} aria-label="Track"><option value="">All tracks</option>{cur.tracks.map((t) => <option value={t.id}>{t.name}</option>)}</select>
@@ -211,9 +212,12 @@ export function Revision() {
   const libs = store.list<any>('lib').filter(([, s]) => s.revision).map(([id]) => cur.lib.get(id)).filter(Boolean) as LibraryEntry[];
   const weak = store.list<any>('answer').filter(([, a]) => a.selfScore !== undefined && a.selfScore < 2).length;
   const rl = reviewLists(attemptIndex());
+  const opens = cur.tracks.map((t) => ({ t, items: stillOpen(cur, t.id) })).filter((x) => x.items.length);
   const byDate = (a?: string, b?: string) => (a || '9999') < (b || '9999') ? -1 : 1;
   return <div>
     <div class="page-head"><div><h1>Revision</h1><p>Everything you have marked to revisit. Items stay here until you move them; review dates are ones you set.</p></div></div>
+    {!!opens.length && <section class="panel" style={{ marginBottom: 14 }}><header><h2>Still open from tests</h2><span class="small muted">Missed or Partly, not yet marked Got it on a later copy</span></header><div class="body flush"><table class="t"><tbody>
+      {opens.map(({ t, items }) => <tr><td><TrackChip id={t.id} /></td><td class="num">{items.length}</td><td class="small">{items.filter((x) => x.score === 0).length} missed, {items.filter((x) => x.score === 1).length} partly</td><td class="small muted">They appear at the top of your next test{t.unitLabel === 'Week' ? ' (each week opens with one)' : ''}.</td></tr>)}</tbody></table></div></section>}
     <div class="grid cols-2">
       <section class="panel"><header><h2>Tasks in Revision</h2><span class="small muted">{tasks.length}</span></header><div class="body">
         {!tasks.length ? <Empty>Move a card to the Revision column to keep it here.</Empty> : tasks.sort((a, b) => byDate(taskState(a.id)?.reviewOn, taskState(b.id)?.reviewOn)).map((t) => <div><TaskRow task={t} showTrack showUnit />{taskState(t.id)?.reviewOn && <div class="tiny muted">Review on {taskState(t.id)?.reviewOn}</div>}</div>)}</div></section>

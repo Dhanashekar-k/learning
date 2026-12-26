@@ -57,6 +57,35 @@ with sync_playwright() as p:
         except Exception:
             ok = False
         check(f"view #/{path} renders", ok)
+    # ---------------------------------------------------------------- 7 + 1 cycle (Dec 2026)
+    for path, text in {"unit/dsa-test1": "Day 8: Test 1", "unit/sd-t01": "Test 1:", "unit/hld-t07": "Test 7:", "unit/llm-w02": "Week 2",
+                       "unit/dsa-d50": "Day 50", "library/lib-dsa-retention": "The retention method", "library/lib-dsa-coverage": "Coverage map"}.items():
+        pg.goto(BASE + "#/" + path)
+        try:
+            pg.wait_for_selector(f"h1:has-text(\"{text}\")", timeout=8000); ok = True
+        except Exception:
+            ok = False
+        check(f"cycle view #/{path} renders", ok)
+    pg.goto(BASE + "#/unit/dsa-test1"); pg.wait_for_selector("text=Recognise the pattern")
+    check("a DSA test day shows its written test and still-open list", pg.locator("#dsa-test1-test .q").count() >= 19 and pg.locator("#still-open").count() == 1)
+    pg.goto(BASE + "#/unit/llm-w02"); pg.wait_for_selector("text=Opening test on Week 1")
+    check("an LLM week opens with a test on the week before", pg.locator("#llm-w02-ot .q").count() >= 9)
+    pg.goto(BASE + "#/unit/sd-t01"); pg.wait_for_selector("#sd-t01-assess")
+    q = pg.locator("#sd-t01-assess .q").nth(1)          # Test 1's second item is not a key item, so it is not carried
+    q.locator("textarea").fill("only half of it"); q.locator("textarea").blur()
+    q.get_by_role("button", name="Missed it").click()
+    pg.goto(BASE + "#/unit/sd-t02"); pg.wait_for_selector("#still-open")
+    so = pg.locator("#still-open .q")
+    check("a missed item from Test 1 is still open on Test 2", so.count() == 1 and "40 times in parallel" in so.first.inner_text(), str(so.count()))
+    so.first.get_by_role("button", name="Got it").click(); pg.wait_for_timeout(200)
+    check("answering it again on Test 2 marks it cleared there", pg.locator("#still-open .chip.st-done").count() == 1)
+    pg.goto(BASE + "#/unit/sd-t03"); pg.wait_for_selector("#still-open")
+    check("and it is gone from Test 3", pg.locator("#still-open .q").count() == 0)
+    pg.goto(BASE + "#/revision"); pg.wait_for_selector("h1:has-text('Revision')")
+    check("revision page has no still-open panel once everything is cleared", pg.locator("text=Still open from tests").count() == 0)
+    pg.goto(BASE + "#/analytics?track=dsa"); pg.wait_for_selector("text=Test days (cold sets)")
+    check("the DSA readout lists the baseline, six test days and the final", pg.locator("tr:has-text('(test)')").count() == 6)
+
     pg.goto(BASE + "#/topic/sd-d02-t1"); pg.wait_for_timeout(600)
     check("math renders with KaTeX", pg.locator(".katex").count() > 0)
     check("code blocks get copy buttons", pg.locator("pre .copy").count() > 0)
@@ -121,7 +150,7 @@ with sync_playwright() as p:
     pg.locator(".trow select").first.select_option("done"); pg.wait_for_timeout(300)
     pg.goto(BASE + "#/track/sd"); pg.wait_for_selector("text=Where you are")
     big = pg.locator(".panel .big").first.inner_text()
-    check("completing part of Day 1 gives a fractional day", big.startswith("0.") and big.endswith("/ 50"), big)
+    check("completing part of Day 1 gives a fractional day", big.startswith("0.") and big.endswith("/ 57"), big)   # 50 days and 7 tests
 
     # ---------------------------------------------------------------- questions and Ask Claude (copy only)
     pg.goto(BASE + "#/settings"); pg.wait_for_selector("h1:has-text('Settings')")

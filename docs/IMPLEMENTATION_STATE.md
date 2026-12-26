@@ -2,6 +2,25 @@
 
 Persistent record of the consolidation project, kept so work can resume without re-deriving anything.
 Last updated: 2026-12-22, third session (zero-cost and offline requirements). Curriculum pack version 2026.12.22-1ab6ffa6a44e.
+The fuller, current record (theme, calendar, tutor, GitHub deploys) is the claude.ai project doc
+`study-platform/IMPLEMENTATION_STATE.md`; this copy adds only the summary below for later sessions.
+
+## Dec 25 2026: 7 + 1 cycles (sixth session)
+
+A test after every seven learning days, key items carried forward, and a retention-first DSA method covering
+NeetCode 150 and Striver A2Z. Pack 2026.12.26-4abb60695ead. Details: docs/CURRICULUM.md, "The 7 + 1 cycle".
+
+- DSA 50: tests on Days 8, 16, 24, 32, 40, 48 (`dsa-test1..6`, replacing checkpoints d07/14/21/28/35/45 and keeping
+  their cold sets, simulations and the Day 14 lesson card), final Day 50; learning units keep their ids; spaced
+  re-derivation on every learning day; 120 written test items (`sources/dsa/gen_cycle.py`, harness-checked).
+- Coverage: all 150 NeetCode problems in the plan and required (19 added), 7 coverage lessons (`sources/dsa/gaps/`),
+  246 Striver A2Z problems as an optional bank (`a2z-bank.json`).
+- SD and HLD + LLD: Test 1 to 7 after every seventh day (`sources/<track>/tests.txt`), 57 units each.
+- LLM and Finance: each week opens with a test on the week before (`llm-wNN-ot`, `fin-wNN-ot`).
+- App: `core/carry.ts` keeps Missed/Partly test items "still open" on later tests until a later copy is Got it; DSA
+  gates come from unit kinds.
+- Required hours: DSA 195.8 -> 248.3, SD 67.7 -> 79.6, HLD 92.3 -> 104.2, LLM 954.4 -> 1011.4, Finance 163.9 -> 173.1.
+- Verified: 38 unit tests, 76/76 browser tests, task-id diff against the previous pack (no task id removed).
 
 ## Decisions (confirmed with Shekar on 2026-12-22)
 - Five independent tracks: LLM Research Year (52 weeks), DSA 40 (40 days), Finance & Quant (26 weeks, six-month objective), System Design Foundations (40 days, concepts on DDIA 2nd ed.), HLD + LLD Practice (40 days, applies SD concepts).

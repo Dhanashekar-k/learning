@@ -6,7 +6,8 @@ import {
   statusOf, taskState, topicState, toggleTopicCheck, toggleUnitCheck, trackProgress, unitProgress, unitState, k,
 } from '../../core/progress';
 import { attemptIndex, modeFor, MODES, txDay, txLesson } from '../../core/dsa';
-import type { Task, Topic, Unit } from '../../core/types';
+import { openColdProblems, retryId, stillOpen } from '../../core/carry';
+import type { Question, Task, Topic, Unit } from '../../core/types';
 import { Bar, copyText, Empty, Icon, Markdown, Origin, StatusChip, TrackChip, useData, plural, openTask, tc } from '../lib';
 import { AnswerBox, NoteItem, TaskRow } from './task';
 import { AskButton, DoubtsBox, SaveReply, TutorButton } from '../ask';
@@ -195,6 +196,7 @@ export function UnitView({ id }: { id: string }) {
         <p class="tiny muted">Schedule checkboxes are your own tracking of the day's plan; progress percentages come from tasks.</p>
       </section>}
       <section class="section-card"><h2>Tasks</h2><TaskGroups tasks={tasks} /></section>
+      <CycleTests unit={u} />
       {u.trackId === 'dsa' && <section class="section-card"><h2>Day note</h2>
         <p class="small muted">Which step of the loop failed most today? What will you do differently tomorrow? Paste mock scorecards here.</p>
         {notesFor(id).map(([nid, n]) => <NoteItem id={nid} n={n} />)}
@@ -211,10 +213,48 @@ export function UnitView({ id }: { id: string }) {
   </div>;
 }
 
+// ---------------------------------------------------------------- the 7 + 1 cycle: tests on their unit, and what is still open
+function groupByArea(qs: Question[]) {
+  const g: [string, Question[]][] = [];
+  for (const q of qs) { const a = q.area || 'Questions'; const x = g.find((y) => y[0] === a); if (x) x[1].push(q); else g.push([a, [q]]); }
+  return g;
+}
+
+function CycleTests({ unit }: { unit: Unit }) {
+  const cur = app.cur!;
+  const tests = cur.pack.assessments.filter((a) => a.unitId === unit.id && a.cycle);
+  if (!tests.length) return null;
+  const today = new Set(tests.flatMap((a) => (a.questions || []).map((q) => q.from || q.id)));
+  const open = stillOpen(cur, unit.trackId, unit.id).filter((x) => !today.has(x.origin));   // asked again today anyway
+  const cold = unit.trackId === 'dsa' ? openColdProblems(cur, unit.id) : [];
+  return <>
+    <section class="section-card" id="still-open"><h2>Still open from earlier tests <span class="small muted">{open.length + cold.length}</span></h2>
+      {!open.length && !cold.length ? <p class="small muted">Nothing open. Anything you mark Missed or Partly on a test appears here on every later test until you mark a later answer Got it.</p> : <>
+        <p class="small muted">Answer each again from memory before today's test, then open the model answer and mark yourself. Got it clears it from later tests.</p>
+        {open.map((x) => { const rid = retryId(x.origin, unit.id); const r = store.get<any>(`answer:${rid}`);
+          return <div class="q"><div class="row small"><span class={`chip ${x.score === 0 ? 'st-revision' : ''}`}>{x.score === 0 ? 'Missed' : 'Partly'}</span><span class="muted">{x.unitLabel}{x.copies > 1 ? ` · marked ${x.copies} times` : ''}</span>{r?.selfScore === 2 && <span class="chip st-done">Cleared today</span>}</div>
+            <Markdown md={x.q.q} compact /><AnswerBox id={rid} trackId={unit.trackId} rows={2} />
+            <div class="row"><details class="fold grow"><summary>Model answer</summary><Markdown md={x.q.a} compact /></details>
+              <AskButton small quiet label="Ask Claude to mark my answer" prompt={() => pAnswer(cur, unit.trackId, x.q, r?.text || '', unit.topicIds[0])} /></div></div>; })}
+        {!!cold.length && <><h3>Cold problems from earlier test days, not yet cleared</h3><p class="small muted">From the review queue; re-solve them from a blank editor and log the attempt.</p>{cold.map((t) => <TaskRow task={t} />)}</>}
+      </>}
+    </section>
+    {tests.map((a) => <section class="section-card" id={a.id}><h2>{a.title} <span class="small muted">{a.questions!.length} items</span></h2>
+      {a.note && <p class="small muted">{a.note}</p>}
+      {groupByArea(a.questions!).map(([area, qs]) => <div><h3>{area}</h3>
+        {(cur.track.get(unit.trackId) as any)?.cycleAreas?.[area] && <p class="small muted">{(cur.track.get(unit.trackId) as any).cycleAreas[area]}</p>}
+        {qs.map((q, i) => <div class="q"><div><strong>{i + 1}. </strong>{q.key && <span class="chip" title="Key item: it comes back on later tests" style={{ marginRight: 6 }}>key</span>}<Markdown md={q.q} compact /></div>
+          <AnswerBox id={q.id} trackId={a.trackId} rows={3} />
+          <div class="row">{q.a ? <details class="fold grow"><summary>Model answer</summary><Markdown md={q.a} compact /></details> : <p class="tiny muted grow">No model answer: this one is about your own work.</p>}
+            <AskButton small quiet label="Ask Claude to mark my answer" prompt={() => pAnswer(cur, unit.trackId, q, store.get<any>(`answer:${q.id}`)?.text || '', unit.topicIds[0])} /></div></div>)}</div>)}
+    </section>)}
+  </>;
+}
+
 function DsaMode({ unit }: { unit: Unit }) {
   const cur = app.cur!; const ix = attemptIndex(); const m = modeFor(cur, ix, unit.n);
   return <div class="note-box small" style={{ marginBottom: 12 }}>
-    <strong>Suggested mode: {m ? MODES[m.mode!][0] : 'Steady'}</strong> {m ? `(set by the Day ${m.day} checkpoint, ${m.ok} of ${m.n} solved independently). ` : '(no checkpoint result yet). '}
+    <strong>Suggested mode: {m ? MODES[m.mode!][0] : 'Steady'}</strong> {m ? `(set by the Day ${m.day} cold set, ${m.ok} of ${m.n} solved independently). ` : '(no test-day result yet). '}
     {MODES[m ? m.mode! : 'steady'][1]} <span class="muted">A suggestion from the DSA 40 method; the app changes nothing on its own.</span>
   </div>;
 }

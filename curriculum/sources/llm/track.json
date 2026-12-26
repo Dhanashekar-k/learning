@@ -3,9 +3,9 @@
  "short": "LLM",
  "color": "#4a5bd4",
  "icon": "LLM",
- "description": "52 weeks toward LLM research engineering: Python and maths foundations, transformers from scratch, pre-training, post-training, evals and interpretability, ending in a published replication.",
+ "description": "52 weeks toward LLM research engineering: Python and maths foundations, transformers from scratch, pre-training, post-training, evals and interpretability, ending in a published replication. Each week opens with a closed-book test on the week before (its drills asked again, key items from one, two and four weeks back, and a question about your own build); misses stay on a still-open list until you get them right.",
  "nominal": {
   "weeklyHours": 25,
-  "note": "Your budget is 25 hours a week. The plan has about 18.4 hours a week of required work (954 hours over 52 weeks) and about 7 more of optional and stretch items (1,325 hours in all), so 25 hours a week covers the required work plus most of the extras."
+  "note": "Your budget is 25 hours a week. The plan has about 19.5 hours a week of required work (about 1,011 hours over 52 weeks, including a 60 to 75 minute opening test each week) and about 7 more of optional and stretch items, so 25 hours a week covers the required work plus most of the extras."
  }
 }

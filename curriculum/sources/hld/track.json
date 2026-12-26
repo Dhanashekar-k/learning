@@ -3,10 +3,10 @@
  "short": "HLD",
  "color": "#7a52b8",
  "icon": "HLD",
- "description": "Fifty days of design practice, ordered like the System Design School roadmap: the interview method, then read-heavy systems, low-level design foundations, asynchronous and streaming systems, machine coding, storage and consistency, geospatial and search, and AI systems (RAG, LLM serving, a coding agent). Each case is designed by you on a clock first, then compared with the System Design School solution; most days add a second problem as a 25-minute sketch. It applies the System Design track's concepts rather than re-teaching them.",
+ "description": "Fifty days of design practice, ordered like the System Design School roadmap: the interview method, then read-heavy systems, low-level design foundations, asynchronous and streaming systems, machine coding, storage and consistency, geospatial and search, and AI systems (RAG, LLM serving, a coding agent). Each case is designed by you on a clock first, then compared with the System Design School solution; most days add a second problem as a 25-minute sketch. It applies the System Design track's concepts rather than re-teaching them. After every seven days comes a test (Test 1 to 7) with new design scenarios, recall of each day's questions and carried-forward items.",
  "nominal": {
   "weeklyHours": 13,
-  "note": "About 110 minutes a day over 50 days (about 92 hours). Together with System Design about 22 hours a week of written work against your 25-hour budget."
+  "note": "About 104 hours: 50 days of about 110 minutes plus seven tests of about 100 minutes. Together with System Design about 23 hours a week of written work against your 25-hour budget."
  },
  "cycle": {
   "learnPerTest": 7,

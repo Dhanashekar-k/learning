@@ -31,9 +31,11 @@ export const MODES: Record<string, [string, string]> = {
   push: ['Push', 'Core problems, then stretch. Take five minutes off each time limit.'],
 };
 export const COLD = new Set(['cold', 'mixed', 'oa', 'mock']);
-// Checkpoint days in DSA 50 (Day 45 is the new advanced checkpoint); FINAL_DAY is the final measurement.
-export const GATE_DAYS = [1, 7, 14, 21, 28, 35, 45];
-export const FINAL_DAY = 50;
+// Gates: the baseline (Day 1) and the test days of the 7 + 1 cycle (Days 8, 16, 24, 32, 40, 48), read from the
+// curriculum by unit kind so a renumbered plan needs no code change; the final day is the final measurement.
+const GATE_KINDS = new Set(['baseline', 'checkpoint', 'test']);
+export const gateUnits = (cur: Curriculum) => (cur.unitsOf.get('dsa') || []).filter((u) => GATE_KINDS.has(u.kind || ''));
+export const finalUnit = (cur: Curriculum) => (cur.unitsOf.get('dsa') || []).find((u) => u.kind === 'final');
 
 export function outcome(a: AttemptState): Outcome {
   if (a.result !== 'ac') return 'unsolved';
@@ -80,19 +82,18 @@ export function reviewLists(ix: Map<string, AttemptState[]>) {
 
 const dayN = (cur: Curriculum, t: Task) => cur.unit.get(t.unitId)?.n || 0;
 
-export function gate(cur: Curriculum, ix: Map<string, AttemptState[]>, n: number) {
-  const unitId = `dsa-d${String(n).padStart(2, '0')}`;
+export function gate(cur: Curriculum, ix: Map<string, AttemptState[]>, unitId: string) {
   const ps = (cur.tasksOfUnit.get(unitId) || []).filter((t) => t.meta?.role === 'cold');
-  const g = { day: n, total: ps.length, n: 0, ok: 0, known: 0, todo: 0, rate: null as number | null, mode: null as string | null };
+  const g = { day: cur.unit.get(unitId)?.n || 0, unitId, total: ps.length, n: 0, ok: 0, known: 0, todo: 0, rate: null as number | null, mode: null as string | null };
   for (const p of ps) { const a = ix.get(p.id)?.[0]; if (!a) { g.todo++; continue; } if (a.prior === 'known') { g.known++; continue; } g.n++; if (outcome(a) === 'independent') g.ok++; }
   g.rate = g.n ? Math.round((100 * g.ok) / g.n) : null;
   g.mode = g.n < 3 ? null : g.rate! >= 70 ? 'push' : g.rate! >= 40 ? 'steady' : 'repair';
   return g;
 }
-export const dayDone = (n: number) => !!unitState(`dsa-d${String(n).padStart(2, '0')}`)?.doneAt;
+export const dayDone = (unitId: string) => !!unitState(unitId)?.doneAt;
 export function modeFor(cur: Curriculum, ix: Map<string, AttemptState[]>, n: number) {
   let m: ReturnType<typeof gate> | null = null;
-  for (const g of GATE_DAYS) if (g < n && dayDone(g)) { const G = gate(cur, ix, g); if (G.mode) m = G; }
+  for (const u of gateUnits(cur)) if (u.n < n && dayDone(u.id)) { const G = gate(cur, ix, u.id); if (G.mode) m = G; }
   return m;
 }
 export function coldFirsts(cur: Curriculum, ix: Map<string, AttemptState[]>) {
@@ -128,7 +129,7 @@ export function stepCounts() {
 const probLine = (p: Task) => `${p.title} (${p.difficulty}) ${p.url}`;
 export function modeLine(cur: Curriculum, ix: Map<string, AttemptState[]>, n: number) {
   const m = modeFor(cur, ix, n);
-  return m ? `${MODES[m.mode!][0]} (Day ${m.day} checkpoint: ${m.ok} of ${m.n} solved independently)` : 'Steady (no checkpoint result yet)';
+  return m ? `${MODES[m.mode!][0]} (Day ${m.day} test-day cold set: ${m.ok} of ${m.n} solved independently)` : 'Steady (no test-day result yet)';
 }
 export function txLesson(cur: Curriculum, ix: Map<string, AttemptState[]>, unitId: string, discovery: string) {
   const u = cur.unit.get(unitId)!;

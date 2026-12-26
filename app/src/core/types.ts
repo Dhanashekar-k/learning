@@ -21,13 +21,13 @@ export interface Module {
 export interface ChecklistItem { id: string; text: string; detail?: string; minutes?: number }
 export interface Unit {
   id: string; trackId: string; moduleId: string; n: number; label: string; title: string;
-  goal?: string; why?: string; note?: string; gate?: string; kind?: string; nominalDates?: string;
+  goal?: string; why?: string; note?: string; gate?: string; kind?: string; nominalDates?: string; covers?: string; absorbs?: string;
   topicIds: string[]; checklist: ChecklistItem[]; checklistTitle?: string;
   sims?: { kind: string; label: string; minutes: number }[]; origin: Origin;
 }
 export interface Section { kind: string; title: string; md: string }
 export interface Ref { title: string; url?: string; source?: string; note?: string }
-export interface Question { id: string; q: string; a: string; area?: string; legacyId?: string }
+export interface Question { id: string; q: string; a: string; area?: string; legacyId?: string; from?: string; key?: boolean }
 export interface Lesson { derive?: string; idea?: string; invariant?: string; cues?: string[]; switch?: string[]; traps?: string[]; ref?: string }
 export interface Topic {
   id: string; trackId: string; unitId: string; title: string; origin: Origin;
@@ -51,7 +51,7 @@ export interface LibraryEntry {
 }
 export interface Assessment {
   id: string; trackId: string; unitId?: string; kind: string; title: string; origin: Origin;
-  questions?: Question[]; taskIds?: string[]; note?: string;
+  questions?: Question[]; taskIds?: string[]; note?: string; cycle?: 'test' | 'opening';
 }
 export interface Pack {
   schema: number; version: string; contentHash: string; generatedAt: string;

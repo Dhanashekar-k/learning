@@ -336,6 +336,9 @@ def build_dsa():
         ext_notes = {int(k): v for k, v in X["notesOnOriginalDays"].items()}
     byslug = build_library_leetcode()
     method = read(os.path.join(SRC, "dsa", "method.md"))
+    method = ("> **Note (Dec 2026, new).** The loop, the stuck ladder, attempt classification and modes below still apply. The schedule parts "
+              "(a checkpoint every seventh day, the Day 40 target) are replaced by the 7 + 1 cycle: tests on Days 8, 16, 24, 32, 40 and 48, the "
+              "final on Day 50, and spaced re-derivation on learning days. See *The retention method* in the library.\n\n" + method)
     libentry("lib-dsa-method", "dsa", "The DSA 40 method", "markdown", method, "original", path="dsa40/method.md", group="DSA 40")
     libentry("lib-dsa-coach", "dsa", "DSA 40 coach instructions", "markdown",
              "*Copied verbatim from the DSA 40 Tracker (the text its \"Copy coach instructions\" button produced). Original content.*\n\n" + D["coach"],
@@ -662,6 +665,7 @@ def build_dsa():
                    "required": sum(1 for t in probs if t["required"]), "neetcode": sum(1 for t in probs if t["meta"].get("nc150")),
                    "a2zBank": len(BANK["items"]), "tests": len(tests) + 1}
     tr["cycle"] = {"learnPerTest": every, "testDays": [x["_n"] for x in tests], "finalDay": pos[fin["n"]]}
+    tr["cycleAreas"] = CYC["areas"]
     add("tracks", tr)
     return byslug
 
@@ -911,6 +915,7 @@ def build_text_track(trackid, unit_label, prefix):
             add("assessments", assessment)
     if meta.get("cycle"):
         build_text_tests(trackid, unit_label, prefix, meta["cycle"], test_units, mod_objs)
+        tr["cycleAreas"] = TEXT_TEST_AREAS
     disambiguate(trackid)
     add("tracks", tr)
 
@@ -1068,6 +1073,10 @@ def opening_tests(trackid, items_of, key_of, build_prompt, closing=False):
     for u in units:
         if u["n"] >= 2:
             make(u, u["n"] - 1, "ot", "Opening test")
+    tr = next(t for t in P["tracks"] if t["id"] == trackid)
+    tr["cycleAreas"] = {"Carried forward": TEXT_TEST_AREAS["Carried forward"],
+                        "Your own work": "About what you built or decided, so there is no model answer: check it against your own code, notes or results."}
+    tr["cycle"] = {"opening": True}
     if closing:
         make(units[-1], units[-1]["n"], "ct", "Closing test")
 

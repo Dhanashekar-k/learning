@@ -201,7 +201,7 @@
    "absorbs": 14,
    "title": "Test 2: monotonic stacks, binary search, linked lists, intervals, recursion and tree DFS",
    "goal": "Find out whether Days 9 to 15 transfer, run your first online-assessment simulation, and set your mode for Days 17 to 23.",
-   "notes": "Order matters: cold set first, a real break, then the simulation, then the written test.",
+   "notes": "Do the written test after the simulation, with a short break in between.",
    "blocks": [
     {
      "min": 10,
@@ -396,7 +396,7 @@
    "absorbs": 21,
    "title": "Test 3: level order and search trees, heaps, backtracking and graph search",
    "goal": "Find out whether Days 17 to 23 transfer, and set your mode for Days 25 to 31.",
-   "notes": "Trees and graphs are where memorised solutions hide. Before any code, write what dfs returns or what a node and an edge are; if you cannot, log the attempt as remembered.",
+   "notes": "",
    "blocks": [
     {
      "min": 10,
@@ -580,7 +580,7 @@
    "absorbs": 28,
    "title": "Test 4: union-find, shortest paths, tries, dynamic programming and greedy",
    "goal": "Find out whether Days 25 to 31 transfer, and set your mode for Days 33 to 39.",
-   "notes": "For graph problems, write what a node and an edge are before choosing a tool. For DP, write the state and what it means in one sentence before writing a recurrence.",
+   "notes": "For DP items, write the state and what it means in one sentence before any recurrence.",
    "blocks": [
     {
      "min": 10,
@@ -765,7 +765,7 @@
    "absorbs": 35,
    "title": "Test 5: state-machine DP, bits, string algorithms, sweep lines and advanced graphs",
    "goal": "Find out whether Days 33 to 39 transfer, run simulation 3, and set your mode for Days 41 to 47.",
-   "notes": "Several cold problems are a known problem in different clothes. If you see through one, say which known problem it reduces to before you code: that sentence is the skill being measured.",
+   "notes": "",
    "blocks": [
     {
      "min": 10,
@@ -955,7 +955,7 @@
    "absorbs": 45,
    "title": "Test 6: range queries, advanced DP, design and interview performance",
    "goal": "Find out whether the advanced block transfers, run simulation 6, and pick what to repair on Day 49.",
-   "notes": "Advanced topics are asked less often than the core ones: a miss here is information, not a reason to skip the core review on Day 49.",
+   "notes": "",
    "blocks": [
     {
      "min": 10,
