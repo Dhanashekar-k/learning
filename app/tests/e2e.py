@@ -199,11 +199,14 @@ with sync_playwright() as p:
     check("a lesson task's drawer opens its sheet", link.count() == 1 and link.get_attribute("href") == "#/library/lib-dsa-gap-python"
           and "Open the lesson" in link.inner_text())
     link.click()
-    try:
-        pg.wait_for_function("location.hash === '#/library/lib-dsa-gap-python' && document.querySelectorAll('pre code').length >= 100", timeout=15000); ok = True
-    except Exception:
-        ok = False
-    check("the Python fluency sheet renders with its code", ok, str(pg.locator("pre code").count()))
+    pg.wait_for_selector(".md-long .mdsec pre code")
+    first = int(pg.locator(".md-long").get_attribute("data-mounted")); total = int(pg.locator(".md-long").get_attribute("data-sections"))
+    check("a long document mounts only its first sections at first", 0 < first < total and pg.locator("pre code").count() < 20, f"{first}/{total}")
+    for _ in range(80):                                   # scrolling down mounts the rest
+        if pg.locator(".mdsec-more").count() == 0: break
+        pg.locator(".mdsec-more").scroll_into_view_if_needed(); pg.wait_for_timeout(150)
+    check("scrolling a long document mounts every section and all its code", pg.locator(".mdsec").count() == total and pg.locator("pre code").count() == 105,
+          f"{pg.locator('.mdsec').count()}/{total}, {pg.locator('pre code').count()} code blocks")
 
     # ---------------------------------------------------------------- study timer
     pg.goto(BASE + "#/unit/sd-d02?task=sd-d02-read1"); pg.wait_for_selector(".drawer")

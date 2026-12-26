@@ -255,6 +255,9 @@ details.fold > summary::before { content: "▸ "; } details.fold[open] > summary
 .md code { background: var(--code-bg); border-radius: 3px; padding: 1px 4px; }
 .md pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; overflow-x: auto; position: relative; line-height: 1.5; }
 .md pre code { background: none; padding: 0; font-size: 12.5px; }
+.mdsec { content-visibility: auto; contain-intrinsic-size: auto 1400px; }
+.mdsec + .mdsec .md > h2:first-child { margin-top: 24px; }
+.mdsec-more { padding: 18px 0 6px; }
 .md pre .copy { position: absolute; top: 6px; right: 6px; opacity: 0; transition: opacity .1s; }
 .md pre:hover .copy, .md pre:focus-within .copy { opacity: 1; }
 @media (hover: none) { .md pre .copy { opacity: 1; } }

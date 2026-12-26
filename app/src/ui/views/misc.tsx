@@ -75,7 +75,7 @@ export function LibraryDoc({ id }: { id: string }) {
     {text === undefined ? <p class="muted">Loading…</p> : text === null ? <div class="note-box warn">This document is not on this device yet. Sign in so it downloads from your cloud, or import the curriculum pack in Settings.</div> :
       <div class="doc-layout">
         <div class="section-card">{l.kind === 'markdown' ? <Markdown md={text} onToc={setToc} /> : l.kind === 'csv' ? <CsvTable text={text} /> : <Markdown md={'```' + (l.kind === 'code' ? 'python' : '') + '\n' + text + '\n```'} />}</div>
-        {toc.length > 2 && <nav class="toc" aria-label="Contents">{toc.filter((h) => h.level <= 3).map((h) => <a class={'l' + h.level} href={`#/library/${id}`} onClick={(e) => { e.preventDefault(); document.getElementById(h.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{h.text}</a>)}</nav>}
+        {toc.length > 2 && <nav class="toc" aria-label="Contents">{toc.filter((h) => h.level <= 3).map((h) => <a class={'l' + h.level} href={`#/library/${id}`} onClick={(e) => { e.preventDefault(); const to = () => document.getElementById(h.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); if (!document.getElementById(h.id) && (h as any).mount) { (h as any).mount(); setTimeout(to, 60); } else to(); }}>{h.text}</a>)}</nav>}
       </div>}
     <section class="section-card" style={{ marginTop: 14, maxWidth: 900 }}><h2>Notes on this document</h2>
       <div class="stack-s">{notesFor(id).map(([nid, n]) => <NoteItem id={nid} n={n} />)}</div>

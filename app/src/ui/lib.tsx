@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { marked, type TokenizerAndRendererExtension } from 'marked';
 import DOMPurify from 'dompurify';
@@ -87,7 +87,63 @@ export function mdToHtml(md: string) {
   return DOMPurify.sanitize(marked.parse(md || '', { async: false }) as string, { ADD_ATTR: ['target'] });
 }
 
-export function Markdown({ md, compact, onToc }: { md: string; compact?: boolean; onToc?: (h: { id: string; text: string; level: number }[]) => void }) {
+type TocEntry = { id: string; text: string; level: number };
+
+/** Split Markdown at top-level "## " headings that are outside code fences: the preamble, then one chunk per section. */
+export function splitSections(md: string): string[] {
+  const out: string[] = []; let cur: string[] = []; let fence: string | null = null;
+  for (const line of md.split('\n')) {
+    const f = /^\s*(```+|~~~+)/.exec(line);
+    if (f) { if (fence === null) fence = f[1][0]; else if (f[1][0] === fence) fence = null; }
+    if (fence === null && /^## /.test(line) && cur.some((l) => l.trim())) { out.push(cur.join('\n')); cur = []; }
+    cur.push(line);
+  }
+  if (cur.some((l) => l.trim())) out.push(cur.join('\n'));
+  return out;
+}
+function tocFromSource(md: string): TocEntry[] {
+  const out: TocEntry[] = [];
+  for (const t of marked.lexer(md) as any[]) if (t.type === 'heading' && t.depth <= 3) {
+    const html = marked.parseInline(t.text, { async: false }) as string;
+    const tmp = document.createElement('div'); tmp.innerHTML = DOMPurify.sanitize(html);
+    out.push({ id: 'h-' + slugify(html), text: tmp.textContent || '', level: t.depth });
+  }
+  return out;
+}
+/** Documents longer than this are mounted a few sections at a time (a 140 KB sheet laid out whole crashed iOS WebKit). */
+export const LONG_MD = 40000;
+
+export function Markdown(props: { md: string; compact?: boolean; onToc?: (h: TocEntry[]) => void }) {
+  return props.md.length > LONG_MD && !props.compact ? <LongMarkdown {...props} /> : <ShortMarkdown {...props} />;
+}
+
+/** Long documents: the first sections render at once; the rest mount as the reader nears them. Sections far off screen
+ *  also skip layout and painting (content-visibility), so memory stays bounded however long the document is. */
+function LongMarkdown({ md, onToc }: { md: string; onToc?: (h: TocEntry[]) => void }) {
+  const chunks = useMemo(() => splitSections(md), [md]);
+  const [n, setN] = useState(Math.min(3, chunks.length));
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => { setN(Math.min(3, chunks.length)); }, [chunks]);
+  useEffect(() => {
+    if (!onToc) return;
+    const toc = tocFromSource(md);
+    // A contents entry for a section not mounted yet mounts everything up to it first.
+    (onToc as any)(toc.map((h) => ({ ...h, mount: () => setN(chunks.length) })));
+  }, [md]);
+  useEffect(() => {
+    const el = end.current; if (!el || n >= chunks.length) return;
+    if (!('IntersectionObserver' in window)) { setN(chunks.length); return; }
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) setN((x) => Math.min(chunks.length, x + 2)); }, { rootMargin: '1600px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [n, chunks]);
+  return <div class="md-long" data-sections={chunks.length} data-mounted={n}>
+    {chunks.slice(0, n).map((c, i) => <section class="mdsec" key={i}><ShortMarkdown md={c} /></section>)}
+    {n < chunks.length && <div ref={end} class="mdsec-more muted small">Loading the next section…</div>}
+  </div>;
+}
+
+function ShortMarkdown({ md, compact, onToc }: { md: string; compact?: boolean; onToc?: (h: TocEntry[]) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const html = useMemoStr(md);
   useEffect(() => {
