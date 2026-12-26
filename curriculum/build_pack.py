@@ -338,7 +338,8 @@ def dsa_coverage_doc(days, D, BANK, COV, nc):
         for g in d.get("gaps", []):
             gl[g["key"]] = lab(d)
     for g in COV["gapLessons"]:
-        out.append(f"| {g['title']} | {gl.get(g['key'], '?')} | {g['minutes']} |")
+        if g.get("coverageMap", True):        # the Python fluency sheet is not an A2Z coverage lesson
+            out.append(f"| {g['title']} | {gl.get(g['key'], '?')} | {g['minutes']} |")
     return "\n".join(out) + "\n"
 
 def build_dsa():
@@ -418,6 +419,8 @@ def build_dsa():
         byn[b["day"]].setdefault("bank", []).append(b)
     for g in COV["gapLessons"]:
         byn[g["day"]].setdefault("gaps", []).append(g)
+        if g.get("change"):
+            byn[g["day"]].setdefault("_changes", []).append(g["change"])
     # --- the sequence: 50 learning days and 7 test days. Each block is six lesson days and a coverage day, then a
     # test; tests are not days. Tests 1 to 6 follow Days 7 to 42; the last block also holds Day 50 (fifty is seven
     # weeks and one day), and Test 7 is the final test after it. Coverage days take the NeetCode 150 problems that
@@ -565,7 +568,7 @@ def build_dsa():
              path="dsa50/coverage.md", group="DSA 50")
     for g in COV["gapLessons"]:
         libentry(f"lib-dsa-gap-{g['key']}", "dsa", g["title"], "markdown", read(os.path.join(SRC, "dsa", g["doc"])), "new",
-                 path=f"dsa50/{g['doc']}", group="DSA 50 coverage lessons")
+                 path=f"dsa50/{g['doc']}", group=g.get("libGroup", "DSA 50 coverage lessons"))
 
     def add_problem(p, uid, tid, topic, org):
         m = re.search(r"/problems/([a-z0-9-]+)", p["url"])
@@ -753,11 +756,26 @@ def build_dsa():
                                 {"id": f"{uid}-bmark", "text": "Mark and post-mortem", "minutes": 30,
                                  "detail": "Mark every written item against the model answer. For each cold miss, tag the first failed step of the loop."}]
                              + [c for c in checklist if checklist.index(c) > checklist.index(cold_b)])
-            gap_min = sum(g["minutes"] for g in d.get("gaps", []))
+            for g in d.get("gaps", []):
+                sch = g.get("schedule")
+                if not sch:
+                    continue
+                at = next((j for j, c in enumerate(checklist) if c["text"].startswith(sch["before"])), None)
+                if at is None:
+                    err(f"dsa: gap lesson {g['key']}: no schedule block starting with {sch['before']!r} on {uid}")
+                    at = len(checklist)
+                checklist.insert(at, {"id": sch["id"], "text": sch["label"], "detail": sch["detail"], "minutes": g["minutes"]})
+                for pre, extra in sch.get("appendDetail", {}).items():
+                    hit = [c for c in checklist if c["text"].startswith(pre)]
+                    if len(hit) != 1:
+                        err(f"dsa: gap lesson {g['key']}: appendDetail {pre!r} matches {len(hit)} blocks on {uid}")
+                    for c in hit:
+                        c["detail"] = c["detail"].rstrip() + " " + extra
+            gap_min = sum(g["minutes"] for g in d.get("gaps", []) if not g.get("schedule"))
             if gap_min:
                 at = next((j for j, c in enumerate(checklist) if c["text"].lower().startswith("debrief")), len(checklist))
                 checklist.insert(at, {"id": f"{uid}-bcov", "text": "Coverage lesson (Striver A2Z)",
-                                      "detail": " and ".join(g["title"] for g in d["gaps"]) + ". Added in Dec 2026 so that no Striver A2Z topic is skipped.",
+                                      "detail": " and ".join(g["title"] for g in d["gaps"] if not g.get("schedule")) + ". Added in Dec 2026 so that no Striver A2Z topic is skipped.",
                                       "minutes": gap_min})
             dkind, dtitle, dgoal, dnote = d["kind"], d["title"], rew(d, d["goal"]), rew(d, d.get("notes") or "")
         picks = []
@@ -798,7 +816,7 @@ def build_dsa():
         for g in d.get("gaps", []):
             host = f"dsa-d{g['day']:02d}"
             t = task(id=f"{host}-gap-{g['key']}", trackId="dsa", unitId=uid, topicId=tid, type="lesson",
-                     group="Coverage lesson (Striver A2Z)", title=g["title"], minutes=g["minutes"], required=True, origin="new",
+                     group=g.get("group", "Coverage lesson (Striver A2Z)"), title=g["title"], minutes=g["minutes"], required=True, origin="new",
                      detail=g["summary"], meta={"writeup": f"lib-dsa-gap-{g['key']}"})
             topic["taskIds"].append(t["id"])
         for p in d["problems"]:

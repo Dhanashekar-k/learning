@@ -131,8 +131,13 @@ describe('curriculum pack', () => {
     expect(dsa.map((u) => u.n)).toEqual([...dsa.map((u) => u.n)].sort((a, b) => a - b));
     let run = 0;
     for (const u of dsa) { if (isTest(u)) { expect(run).toBe(u.kind === 'test' ? 7 : 8); run = 0; } else run++; }
-    // no day of the plan is longer than the heaviest original-size day (6.9 h), tests included
-    for (const u of dsa) expect(u.checklist.reduce((a, c) => a + (c.minutes || 0), 0)).toBeLessThanOrEqual(415);
+    // no day of the plan is longer than the heaviest original-size day (6.9 h), tests included. The one exception is
+    // the Python fluency sheet Shekar asked for on Day 1 (Dec 26), between the solving loop and the cold problems.
+    const d1 = dsa.find((u) => u.id === 'dsa-d01')!;
+    const py = d1.checklist.findIndex((c) => c.id === 'dsa-d01-bpy');
+    expect(d1.checklist[py - 1].text).toMatch(/^Articulation drill/);
+    expect(d1.checklist[py + 1].text).toMatch(/^Diagnostic/);
+    for (const u of dsa) expect(u.checklist.reduce((a, c) => a + (c.id === 'dsa-d01-bpy' ? 0 : c.minutes || 0), 0)).toBeLessThanOrEqual(415);
     // no lesson day grew: every original lesson day keeps its original schedule plus at most the re-derivation and one coverage lesson
     for (const u of dsa.filter((x) => x.kind === 'concept')) expect(u.checklist.reduce((a, c) => a + (c.minutes || 0), 0)).toBeLessThanOrEqual(420);
     // finance: 13 weeks, each holding two plan weeks as two study pages

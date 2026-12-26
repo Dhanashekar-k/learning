@@ -188,6 +188,22 @@ with sync_playwright() as p:
     pg.goto(BASE + "#/unit/dsa-d01?task=dsa-p1"); pg.wait_for_selector(".drawer")
     href = pg.locator(".drawer a", has_text="Chat with Claude").first.get_attribute("href")
     check("a task's Chat with Claude opens the tutor at that task", href.endswith("#dsa-p1"), href)
+    # Day 1: the Python fluency sheet sits between the solving-loop lesson and the cold set, and its drawer links to the sheet
+    pg.goto(BASE + "#/unit/dsa-d01"); pg.wait_for_selector(".trow")
+    titles = [t.strip() for t in pg.locator(".trow").all_inner_texts()]
+    i_py = next((i for i, t in enumerate(titles) if "Python fluency: the revision sheet" in t), -1)
+    check("Day 1 lists the Python fluency sheet after the lesson and before the cold set",
+          i_py > 0 and "Lesson:" in titles[i_py - 1] and "1207." in titles[i_py + 1], titles[:4])
+    pg.goto(BASE + "#/unit/dsa-d01?task=dsa-d01-gap-python"); pg.wait_for_selector(".drawer")
+    link = pg.locator("[data-testid=writeup-link]")
+    check("a lesson task's drawer opens its sheet", link.count() == 1 and link.get_attribute("href") == "#/library/lib-dsa-gap-python"
+          and "Open the lesson" in link.inner_text())
+    link.click()
+    try:
+        pg.wait_for_function("location.hash === '#/library/lib-dsa-gap-python' && document.querySelectorAll('pre code').length >= 100", timeout=15000); ok = True
+    except Exception:
+        ok = False
+    check("the Python fluency sheet renders with its code", ok, str(pg.locator("pre code").count()))
 
     # ---------------------------------------------------------------- study timer
     pg.goto(BASE + "#/unit/sd-d02?task=sd-d02-read1"); pg.wait_for_selector(".drawer")

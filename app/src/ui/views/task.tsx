@@ -103,10 +103,10 @@ export function TaskDrawer({ id }: { id: string }) {
 
       {task.meta?.pending && <div class="note-box info small">This item waited for your country. The finance track now covers US accounts, taxes and credit in <a href={`#/topic/${task.meta.coveredBy}`}>{cur.unit.get(cur.topic.get(task.meta.coveredBy)?.unitId || '')?.label || 'a later week'}: {cur.topic.get(task.meta.coveredBy)?.title}</a>.</div>}
       {task.detail && <Markdown md={task.detail} compact />}
-      {(task.url || task.links?.length) && <div class="stack-s">
+      {(task.url || task.links?.length || task.meta?.writeup) && <div class="stack-s">
         {task.url && <div><a href={task.url} target="_blank" rel="noopener noreferrer"><Icon n="link" s={14} /> {task.source || new URL(task.url).hostname}</a></div>}
         {task.links?.map((l) => <div><a href={l.url} target="_blank" rel="noopener noreferrer"><Icon n="link" s={14} /> {l.label}</a></div>)}
-        {task.meta?.writeup && <div><a href={`#/library/${task.meta.writeup}`}>Your worked write-up of this problem (library)</a></div>}
+        {task.meta?.writeup && <div><a href={`#/library/${task.meta.writeup}`} data-testid="writeup-link">{task.type === 'lesson' ? `Open the lesson: ${cur.lib.get(task.meta.writeup)?.title || 'library'}` : 'Your worked write-up of this problem (library)'}</a></div>}
       </div>}
       {!!task.steps?.length && <section><h4>Steps</h4><ul class="checks">{task.steps.map((x, i) => {
         const on = !!st?.steps?.[i]; return <li class={on ? 'on' : ''}><input type="checkbox" id={`st-${i}`} checked={on} onChange={() => toggleSub(task.id, 'steps', String(i))} /><label for={`st-${i}`}><Markdown md={x} compact /></label></li>;

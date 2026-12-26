@@ -181,6 +181,27 @@
  ],
  "gapLessons": [
   {
+   "day": 1,
+   "key": "python",
+   "title": "Python fluency: the revision sheet",
+   "minutes": 150,
+   "doc": "gaps/python-fluency.md",
+   "group": "Python fluency",
+   "libGroup": "DSA 50 Python",
+   "coverageMap": false,
+   "summary": "All the Python that DSA 50 and its tests use, from scratch: the LeetCode frame and node classes, numbers and division, control flow, functions and scope, references and copies, list, tuple, str, dict, set, deque, defaultdict, Counter, OrderedDict, heapq, bisect, sortedcontainers, itertools, functools, math, bits, comprehensions, generators, classes, how to instantiate graphs, grids, trees, tries and DP tables, one comparison table of every structure, input and output for online assessments, and error messages. Syntax and costs only, no algorithms. Type every block; every assert in it was run on Python 3.14, LeetCode's version.",
+   "schedule": {
+    "id": "dsa-d01-bpy",
+    "before": "Diagnostic",
+    "label": "Python fluency revision sheet",
+    "detail": "Before the cold problems: work through the Python fluency sheet (the lesson task below the solving-loop lesson). Type each code block into a scratch file and run it; predict the answer to each \"Before you read\" box first. Syntax, instantiation and costs only, no algorithms. On later passes read only the headings and the Traps lists.",
+    "appendDetail": {
+     "Python fluency check": "Close the Python fluency sheet first; its section 25 is the full list."
+    }
+   },
+   "change": "Added on Dec 26 at your request: a Python fluency revision sheet (syntax, instantiation, library calls and costs; no algorithms) now sits between the solving loop and the diagnostic, so the cold problems measure problem solving rather than syntax recall. The Python fluency check later today is the closed-book test of the sheet."
+  },
+  {
    "day": 6,
    "key": "matrix",
    "on": "coverage",
