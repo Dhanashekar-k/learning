@@ -11,6 +11,7 @@ Playwright, the Firebase emulators from firebase-tools 14 on Java 21).
 | Security rules against the Firestore emulator | `cd app && npm run test:rules` | 5 passed |
 | Browser tests, local mode | `cd app && npm run build && npm run preview` then `python3 tests/e2e.py` | 61 passed |
 | Two-device sync against the Auth and Firestore emulators | see below | 17 passed |
+| Curriculum upload from GitHub (`firebase/upload-curriculum.mjs`) against the same emulators: newer pack reaches a signed-in device and a new one, only changed library documents re-sent, re-runs change nothing, older packs never replace newer | as for the sync test, then `python3 tests/e2e_curriculum_upload.py` | 11 passed |
 | Claude tutor page, with a stand-in for Claude and its database | `python3 -m http.server 4180 --directory tutor` then `cd app && python3 tests/tutor_e2e.py` | 20 passed |
 
 ## What the browser tests cover (`app/tests/e2e.py`)

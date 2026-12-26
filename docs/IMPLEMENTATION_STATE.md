@@ -27,6 +27,12 @@ docs/CURRICULUM.md, "The 7 + 1 cycle".
 - Required hours: DSA 195.8 -> 259.3 (lesson days avg 6.2 h, max 6.9 h), SD 67.7 -> 79.6, HLD 92.3 -> 104.2,
   LLM 954.4 -> 1011.4, Finance 163.9 -> 173.1.
 - Verified: 38 unit tests, 79/79 browser tests, task-id diff against the Dec 22 pack (no task id removed).
+- Curriculum from GitHub (Dec 25, late): `.github/workflows/curriculum.yml` builds the pack on pushes touching
+  `curriculum/` and uploads it with `firebase/upload-curriculum.mjs` (firebase-admin; same documents as the app's
+  import; finds the one account with data, or OWNER_UID; skips same or newer cloud versions; prints counts only).
+  Needs the github-deploy service account to get the "Cloud Datastore User" role (Shekar, in Google Cloud IAM);
+  until then the workflow fails with that instruction and importing in Settings still works. Tested against the
+  emulators: 11 checks (tests/e2e_curriculum_upload.py).
 
 ## Decisions (confirmed with Shekar on 2026-12-22)
 - Five independent tracks: LLM Research Year (52 weeks), DSA 40 (40 days), Finance & Quant (26 weeks, six-month objective), System Design Foundations (40 days, concepts on DDIA 2nd ed.), HLD + LLD Practice (40 days, applies SD concepts).

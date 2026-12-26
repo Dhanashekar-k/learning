@@ -33,7 +33,7 @@ Identity Platform, custom domains, paid hosting, Anthropic API keys.
 |---|---|---|---|
 | Firestore stored data | 1 GiB | about 20 MB (curriculum 2 MB, library 14 MB, progress) | about 50× |
 | Firestore reads | 50,000 / day | first sign-in on a device about 1,000 (292 library documents, curriculum, progress); a normal day tens to a few hundred | 50× or more |
-| Firestore writes | 20,000 / day | about two per change (the record plus that day's activity record; changes made close together share one upload); a curriculum upload about 300 | 50× or more |
+| Firestore writes | 20,000 / day | about two per change (the record plus that day's activity record; changes made close together share one upload); a curriculum upload about 300 the first time, then a few dozen (from GitHub or an import: only changed library documents are re-sent) | 50× or more |
 | Firestore outbound | 10 GiB / month | about 16 MB per device setup, small afterwards | very large |
 | Hosting storage | 10 GB | about 3 MB per deployed version (old versions are kept; lower the retention in Hosting settings if you deploy often) | thousands of deploys |
 | Hosting transfer | 360 MB / day | about 3 MB per full app download; updates fetch only changed files | over 100 downloads a day |

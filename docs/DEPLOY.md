@@ -138,6 +138,31 @@ One-time set-up, in a browser:
 If the key step says key creation is disabled by an organisation policy, the project belongs to an
 organisation; personal Google accounts are not affected.
 
+## Curriculum from GitHub (no pack to import)
+
+`.github/workflows/curriculum.yml` builds the curriculum on GitHub whenever `curriculum/` changes on `main` and
+uploads it to your Firestore with `firebase/upload-curriculum.mjs`: the same documents the app writes when you import
+a pack, so every signed-in device switches to it on its next sync. It skips the upload when the cloud already has that
+version or a newer one. The built pack never leaves the runner (not committed, not deployed to Hosting, not kept as an
+artifact), and the step prints versions and counts only, because logs of a public repository are public. Free: a few
+dozen Firestore writes per upload.
+
+It reuses the deploy key above, which can deploy your site but not write to Firestore. One-time set-up:
+
+1. Open <https://console.cloud.google.com/iam-admin/iam?project=learning-71b7f> (your project's IAM page).
+2. On the row for `github-deploy@...iam.gserviceaccount.com`, press the pencil (**Edit principal**) > **Add another
+   role** > **Cloud Datastore User** > **Save**.
+3. **Actions > Upload curriculum to Firestore > Run workflow**. A green tick and "Uploaded curriculum ..." in the
+   run's summary mean your devices will pick it up.
+
+The script finds your account by itself (the rules let only you store data). If it ever reports more than one
+account, add a repository secret `OWNER_UID` with your UID.
+
+What the role allows: that key can now read and change everything in your Firestore, not only the curriculum. It
+could already replace the app itself (Hosting Admin), and a replaced app could read your data once you signed in,
+so the added exposure is small, but keep the key secret all the same. To undo it, remove the role on the same page;
+the workflow then fails with a message saying so, and importing a pack in Settings works as before.
+
 ## What could go wrong
 
 | Symptom | Cause and fix |

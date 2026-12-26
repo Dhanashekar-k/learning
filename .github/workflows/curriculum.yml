@@ -1,0 +1,57 @@
+# Builds the curriculum on GitHub and uploads it to your Firestore whenever the curriculum on main changes, so
+# every signed-in device picks it up on its next sync, with no pack to import.
+# Free: GitHub Actions minutes are free for public repositories, and one upload is a few dozen Firestore writes
+# (index chunks, changed library documents, the manifest), far inside the Spark plan's daily free writes.
+# One-time set-up (docs/DEPLOY.md, "Curriculum from GitHub"): give the service account whose key is in
+# FIREBASE_SERVICE_ACCOUNT the "Cloud Datastore User" role. Optional secret OWNER_UID, only if more than one
+# account has data.
+# Private by design: the built pack is never committed, never deployed to Hosting and never kept as an artifact,
+# and the upload step prints versions and counts only (logs of a public repository are public).
+name: Upload curriculum to Firestore
+
+on:
+  push:
+    branches: [main]
+    paths: ['curriculum/**', 'firebase/upload-curriculum.mjs', '.github/workflows/curriculum.yml']
+  workflow_dispatch: {}
+
+concurrency: { group: upload-curriculum, cancel-in-progress: false }
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check the secrets are set
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          PID: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: |
+          missing=""
+          [ -n "$SA" ] || missing="$missing FIREBASE_SERVICE_ACCOUNT"
+          [ -n "$PID" ] || missing="$missing FIREBASE_PROJECT_ID"
+          if [ -n "$missing" ]; then echo "::error::Missing repository secrets:$missing (see docs/DEPLOY.md)"; exit 1; fi
+
+      - name: Build the curriculum (stops on any error)
+        working-directory: curriculum
+        run: python3 build_pack.py | tail -8
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Install firebase-admin
+        working-directory: firebase
+        run: npm install --no-save --no-package-lock --no-audit --no-fund firebase-admin@14
+
+      - name: Upload to Firestore
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          OWNER_UID: ${{ secrets.OWNER_UID }}
+        run: node firebase/upload-curriculum.mjs curriculum/dist/pack.json
