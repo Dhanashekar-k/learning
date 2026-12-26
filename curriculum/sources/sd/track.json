@@ -7,5 +7,9 @@
  "nominal": {
   "weeklyHours": 9.5,
   "note": "About 80 minutes a day over 50 days (about 68 hours). With HLD + LLD this is about 22 hours a week of written work against your 25-hour budget; the rest is for revision and re-doing designs."
+ },
+ "cycle": {
+  "learnPerTest": 7,
+  "retrievalPerDay": 2
  }
 }

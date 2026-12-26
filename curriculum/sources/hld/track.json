@@ -7,5 +7,9 @@
  "nominal": {
   "weeklyHours": 13,
   "note": "About 110 minutes a day over 50 days (about 92 hours). Together with System Design about 22 hours a week of written work against your 25-hour budget."
+ },
+ "cycle": {
+  "learnPerTest": 7,
+  "retrievalPerDay": 2
  }
 }

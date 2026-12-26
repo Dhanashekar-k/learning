@@ -1,0 +1,240 @@
+{
+ "note": "Coverage additions for DSA 50 (new, Dec 2026). Day numbers are DSA 50 content numbers; the builder converts them to the 7 + 1 schedule. neetcodeAdd: the 19 NeetCode 150 problems that were not in DSA 50. gapLessons: Striver A2Z topics the original lessons did not teach. The Striver A2Z optional bank is in a2z-bank.json (tools/gen_a2z_bank.py).",
+ "roles": [
+  {
+   "id": "nc",
+   "name": "NeetCode 150",
+   "hint": "Part of the NeetCode 150 coverage, required in every mode. On a hard one the bar is a correct brute force and a named bottleneck."
+  },
+  {
+   "id": "a2z",
+   "name": "Striver A2Z bank (optional)",
+   "hint": "Striver's A2Z problems on today's topic that are not already in the plan. Optional, never counted in the percentage. Good material for spare time and for re-derivation."
+  }
+ ],
+ "topics": [
+  {
+   "id": "matrix",
+   "name": "Matrices and simulation"
+  }
+ ],
+ "neetcodeAdd": [
+  {
+   "day": 2,
+   "id": 66,
+   "title": "Plus One",
+   "slug": "plus-one",
+   "diff": "Easy",
+   "topic": "bitmath"
+  },
+  {
+   "day": 3,
+   "id": 271,
+   "title": "Encode and Decode Strings",
+   "slug": "encode-and-decode-strings",
+   "diff": "Medium",
+   "topic": "hash",
+   "premium": true
+  },
+  {
+   "day": 3,
+   "id": 202,
+   "title": "Happy Number",
+   "slug": "happy-number",
+   "diff": "Easy",
+   "topic": "hash"
+  },
+  {
+   "day": 6,
+   "id": 48,
+   "title": "Rotate Image",
+   "slug": "rotate-image",
+   "diff": "Medium",
+   "topic": "matrix"
+  },
+  {
+   "day": 6,
+   "id": 54,
+   "title": "Spiral Matrix",
+   "slug": "spiral-matrix",
+   "diff": "Medium",
+   "topic": "matrix"
+  },
+  {
+   "day": 6,
+   "id": 73,
+   "title": "Set Matrix Zeroes",
+   "slug": "set-matrix-zeroes",
+   "diff": "Medium",
+   "topic": "matrix"
+  },
+  {
+   "day": 11,
+   "id": 4,
+   "title": "Median of Two Sorted Arrays",
+   "slug": "median-of-two-sorted-arrays",
+   "diff": "Hard",
+   "topic": "bsearch"
+  },
+  {
+   "day": 13,
+   "id": 252,
+   "title": "Meeting Rooms",
+   "slug": "meeting-rooms",
+   "diff": "Easy",
+   "topic": "intervals",
+   "premium": true
+  },
+  {
+   "day": 13,
+   "id": 253,
+   "title": "Meeting Rooms II",
+   "slug": "meeting-rooms-ii",
+   "diff": "Medium",
+   "topic": "intervals",
+   "premium": true
+  },
+  {
+   "day": 23,
+   "id": 286,
+   "title": "Walls and Gates",
+   "slug": "walls-and-gates",
+   "diff": "Medium",
+   "topic": "graph",
+   "premium": true
+  },
+  {
+   "day": 24,
+   "id": 269,
+   "title": "Alien Dictionary",
+   "slug": "alien-dictionary",
+   "diff": "Hard",
+   "topic": "graph",
+   "premium": true
+  },
+  {
+   "day": 25,
+   "id": 323,
+   "title": "Number of Connected Components in an Undirected Graph",
+   "slug": "number-of-connected-components-in-an-undirected-graph",
+   "diff": "Medium",
+   "topic": "paths",
+   "premium": true
+  },
+  {
+   "day": 25,
+   "id": 261,
+   "title": "Graph Valid Tree",
+   "slug": "graph-valid-tree",
+   "diff": "Medium",
+   "topic": "paths",
+   "premium": true
+  },
+  {
+   "day": 26,
+   "id": 2013,
+   "title": "Detect Squares",
+   "slug": "detect-squares",
+   "diff": "Medium",
+   "topic": "design"
+  },
+  {
+   "day": 30,
+   "id": 115,
+   "title": "Distinct Subsequences",
+   "slug": "distinct-subsequences",
+   "diff": "Hard",
+   "topic": "dp"
+  },
+  {
+   "day": 32,
+   "id": 1899,
+   "title": "Merge Triplets to Form Target Triplet",
+   "slug": "merge-triplets-to-form-target-triplet",
+   "diff": "Medium",
+   "topic": "greedy"
+  },
+  {
+   "day": 33,
+   "id": 10,
+   "title": "Regular Expression Matching",
+   "slug": "regular-expression-matching",
+   "diff": "Hard",
+   "topic": "dp"
+  },
+  {
+   "day": 36,
+   "id": 7,
+   "title": "Reverse Integer",
+   "slug": "reverse-integer",
+   "diff": "Medium",
+   "topic": "bitmath"
+  },
+  {
+   "day": 40,
+   "id": 332,
+   "title": "Reconstruct Itinerary",
+   "slug": "reconstruct-itinerary",
+   "diff": "Hard",
+   "topic": "advgraph"
+  }
+ ],
+ "gapLessons": [
+  {
+   "day": 8,
+   "key": "stackqueue",
+   "title": "Coverage lesson: implementing stacks and queues",
+   "minutes": 30,
+   "doc": "gaps/stack-queue.md",
+   "summary": "Striver A2Z teaches stacks and queues from the inside: on an array, on linked nodes, and each built from the other (with the amortised argument). Derive each one from its invariant, then do two of today's A2Z bank items."
+  },
+  {
+   "day": 12,
+   "key": "dll",
+   "title": "Coverage lesson: doubly linked lists and building lists by hand",
+   "minutes": 35,
+   "doc": "gaps/doubly-linked.md",
+   "summary": "Insertion and deletion at the head, the tail, position k and before a node, for singly and doubly linked lists, with sentinels so that no case needs its own branch."
+  },
+  {
+   "day": 15,
+   "key": "sorting",
+   "title": "Coverage lesson: sorting algorithms from their invariants",
+   "minutes": 50,
+   "doc": "gaps/sorting.md",
+   "summary": "Selection, insertion and bubble sort by loop invariant; merge sort and counting inversions; quicksort's partition invariant and quickselect. Interviewers ask you to implement or reason about these; derive each before reading its code."
+  },
+  {
+   "day": 17,
+   "key": "treespace",
+   "title": "Coverage lesson: iterative traversals, Morris traversal and tree views",
+   "minutes": 45,
+   "doc": "gaps/tree-traversals.md",
+   "summary": "Pre-, in- and post-order without recursion; O(1)-space Morris traversal; top, bottom, vertical and boundary views; why a traversal pair determines a tree."
+  },
+  {
+   "day": 18,
+   "key": "heapint",
+   "title": "Coverage lesson: inside a heap",
+   "minutes": 40,
+   "doc": "gaps/heap-internals.md",
+   "summary": "The array layout, sift up and sift down, why building a heap is O(n), heap sort, and checking or converting heaps."
+  },
+  {
+   "day": 36,
+   "key": "xortrie",
+   "title": "Coverage lesson: the binary trie for maximum XOR",
+   "minutes": 30,
+   "doc": "gaps/xor-trie.md",
+   "summary": "Numbers as bit strings in a trie, the greedy walk that maximises XOR one bit at a time, and the offline version with a value limit."
+  },
+  {
+   "day": 40,
+   "key": "scc",
+   "title": "Coverage lesson: strongly connected components and articulation points",
+   "minutes": 45,
+   "doc": "gaps/scc-articulation.md",
+   "summary": "Kosaraju's two passes and why the second pass on the reversed graph separates components; articulation points with discovery times and low links, next to the bridges you already know."
+  }
+ ]
+}
