@@ -25,7 +25,7 @@
    "title": "Plus One",
    "slug": "plus-one",
    "diff": "Easy",
-   "topic": "bitmath"
+   "topic": "matrix"
   },
   {
    "day": 3,
@@ -181,6 +181,15 @@
  ],
  "gapLessons": [
   {
+   "day": 6,
+   "key": "matrix",
+   "on": "coverage",
+   "title": "Coverage lesson: matrices and simulation",
+   "minutes": 35,
+   "doc": "gaps/matrix.md",
+   "summary": "NeetCode 150 and Striver A2Z both have matrix problems that no lesson day teaches: rotate in place, spiral order, zeroes with O(1) extra space, digit carries. Each is index arithmetic plus one invariant, using only Days 2 to 6. Read it before today's matrix problems."
+  },
+  {
    "day": 8,
    "key": "stackqueue",
    "title": "Coverage lesson: implementing stacks and queues",
@@ -264,6 +273,29 @@
      ]
     }
    ]
+  }
+ ],
+ "moveNc": [
+  {
+   "id": 136,
+   "from": 33,
+   "to": 36,
+   "why": "bit manipulation: taught on Day 36",
+   "topic": "bitmath"
+  },
+  {
+   "id": 191,
+   "from": 33,
+   "to": 36,
+   "why": "bit manipulation: taught on Day 36",
+   "topic": "bitmath"
+  },
+  {
+   "id": 338,
+   "from": 33,
+   "to": 36,
+   "why": "bit manipulation: taught on Day 36",
+   "topic": "bitmath"
   }
  ]
 }

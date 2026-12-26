@@ -232,7 +232,7 @@
      "id": "p2",
      "area": "Prove it",
      "q": "The sliding window for \"longest subarray with sum <= k\" is correct when every value is non-negative and wrong when values can be negative. Why? Give a counterexample.",
-     "a": "With non-negative values the window sum is monotone: extending a window never decreases it, so once `[l, r]` exceeds k, every `[l, r']` with `r' >= r` does too, and dropping `l` loses nothing. With negatives a later element can bring the sum back down, so dropping `l` can lose the answer. Counterexample: `nums = [2, -3, 2], k = 1`. The window drops index 0 at the start and returns 2; the whole array has sum 1 and length 3. Use prefix sums with a sorted structure or a monotonic deque instead.",
+     "a": "With non-negative values the window sum is monotone: extending a window never decreases it, so once `[l, r]` exceeds k, every `[l, r']` with `r' >= r` does too, and dropping `l` loses nothing. With negatives a later element can bring the sum back down, so dropping `l` can lose the answer. Counterexample: `nums = [2, -3, 2], k = 1`. The window drops index 0 at the start and returns 2; the whole array has sum 1 and length 3. Prefix sums (Day 6) handle negative values; Day 9's monotonic deque makes that version O(n).",
      "min": 4
     },
     {
@@ -404,7 +404,7 @@
      "id": "c1",
      "area": "Complexity",
      "q": "Time? Then give a better approach.\n\n```python\ndef merge_k(lists):          # k sorted Python lists, N items in total\n    out = []\n    for l in lists:\n        out = sorted(out + l)\n    return out\n```",
-     "a": "Each step sorts `out + l`. Timsort detects the two sorted runs and merges them, so each step is close to linear, O(|out| + |l|), and the total is O(k * N) (out grows to N; summing over k steps). With a sort that ignored runs it would be O(k * N log N). Better: a heap of the k list heads, O(N log k); or merge pairs of lists level by level, also O(N log k).",
+     "a": "Each step sorts `out + l`. Timsort detects the two sorted runs and merges them, so each step is close to linear, O(|out| + |l|), and the total is O(k * N) (out grows to N; summing over k steps). With a sort that ignored runs it would be O(k * N log N). Better: merge pairs of lists level by level with the merge step of merge sort (Day 13), O(N log k): every level touches each item once, and there are log k levels. A heap of the k list heads gives the same bound; heaps come on Day 18.",
      "min": 3
     },
     {
@@ -743,7 +743,7 @@
      "id": "r7",
      "area": "Recognise the pattern",
      "q": "Design a graph class: add a directed weighted edge at any time, and answer the cheapest path cost between two nodes. Up to 100 nodes, 100 edge additions and 100 queries.",
-     "a": "**Dijkstra per query** on an adjacency list (O(E log V) each), enough at these sizes. If queries dominated and n stayed small, run Floyd-Warshall once (O(n^3)) and update all pairs in O(n^2) per new edge u to v of weight w: `d[i][j] = min(d[i][j], d[i][u] + w + d[v][j])`. Choose from the operation counts, and say so. (LeetCode 2642.)",
+     "a": "**Dijkstra per query** on an adjacency list (O(E log V) each), enough at these sizes: 100 queries on at most 100 nodes and a few hundred edges are tiny. Choose from the operation counts, and say so. (Day 39 adds an all-pairs alternative for when queries dominate.) (LeetCode 2642.)",
      "min": 2,
      "key": true,
      "lc": 2642
@@ -766,8 +766,8 @@
     {
      "id": "f2",
      "area": "Follow-up ladder",
-     "q": "Base: Dijkstra from one source.\n\n1. Every edge weight is 0 or 1.\n2. Some edges are negative (no negative cycles).\n3. At most k edges may be used (cheapest flights within k stops).",
-     "a": "1. **0-1 BFS** with a deque: 0-edges go to the front, 1-edges to the back. O(V + E).\n2. Dijkstra's invariant (a popped distance is final) breaks. **Bellman-Ford**, O(VE); a further improvement after V - 1 rounds reveals a negative cycle.\n3. Bellman-Ford limited to k + 1 rounds, updating from a copy of the previous round's distances so each round adds at most one edge; or BFS over (node, edges used) states. O(k * E).",
+     "q": "Base: Dijkstra from one source.\n\n1. Every edge has the same weight.\n2. Some edges are negative (no negative cycles).\n3. At most k edges may be used (cheapest flights within k stops).",
+     "a": "1. **Plain BFS** (Day 23): with equal weights, the first time BFS reaches a node it has used the fewest edges, which is also the cheapest path. O(V + E), no heap.\n2. Dijkstra's invariant (a popped distance is final) breaks. **Bellman-Ford**, O(VE); a further improvement after V - 1 rounds reveals a negative cycle.\n3. Bellman-Ford limited to k + 1 rounds, updating from a copy of the previous round's distances so each round adds at most one edge; or BFS over (node, edges used) states. O(k * E).",
      "min": 6
     },
     {
@@ -935,7 +935,7 @@
      "id": "r7",
      "area": "Recognise the pattern",
      "q": "Two players take turns choosing an unused integer from 1 to m and add it to a running total; whoever reaches at least target wins. Can the first player force a win? m <= 20.",
-     "a": "**Memoised game search over a bitmask** of used numbers: a state wins if some move reaches the target or leads to a losing state for the opponent. The total is determined by the mask, so the mask alone is the state. O(2^m * m). (LeetCode 464.)",
+     "a": "**Memoised game search where the state is the set of numbers already used** (Day 33's memoised search, and Day 34's cue: m <= 20 next to 'can you force' means the state can be a subset). Key the memo by a frozenset or a tuple of booleans. A state wins if some move reaches the target or leads to a losing state for the opponent; the running total follows from the set, so the set alone is the state. About 2^m states, O(2^m * m). (Day 36 shows the faster bitmask form.) (LeetCode 464.)",
      "min": 2,
      "lc": 464
     },
@@ -1039,7 +1039,21 @@
    "absorbs": 45,
    "title": "Test 6: bits, string algorithms, sweep lines, advanced graphs and range queries",
    "goal": "Find out whether the advanced topics transfer, run simulation 6, and choose what to repair on Days 46 and 50.",
-   "notes": "",
+   "notes": "The checkpoint this test replaces also had 1043 (Partition Array for Maximum Sum), which needs Day 43's partition DP. Nothing here needs a day you have not had yet, so 1043 moved to Day 49's coverage set and 2080 (range queries, Day 41) took its place.",
+   "coldOut": [
+    1043
+   ],
+   "cold": [
+    {
+     "id": 2080,
+     "title": "Range Frequency Queries",
+     "url": "https://leetcode.com/problems/range-frequency-queries/",
+     "diff": "Medium",
+     "role": "cold",
+     "topic": "rangeq",
+     "limit": 30
+    }
+   ],
    "blocks": [
     {
      "min": 10,

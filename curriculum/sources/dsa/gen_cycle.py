@@ -346,7 +346,7 @@ T.append({
         Q("p1", "Prove it", "Container With Most Water: you are at (lo, hi) and height[lo] <= height[hi]. Why is it safe to move lo inward?",
           "Every container that keeps `lo` and uses a nearer right wall `j < hi` has a smaller width and height at most `height[lo]`, so its area is at most `height[lo] * (j - lo) < height[lo] * (hi - lo)`, which is the area already counted. So no unconsidered container that uses `lo` can beat the best so far, and `lo` can be discarded.", key=True),
         Q("p2", "Prove it", "The sliding window for \"longest subarray with sum <= k\" is correct when every value is non-negative and wrong when values can be negative. Why? Give a counterexample.",
-          "With non-negative values the window sum is monotone: extending a window never decreases it, so once `[l, r]` exceeds k, every `[l, r']` with `r' >= r` does too, and dropping `l` loses nothing. With negatives a later element can bring the sum back down, so dropping `l` can lose the answer. Counterexample: `nums = [2, -3, 2], k = 1`. The window drops index 0 at the start and returns 2; the whole array has sum 1 and length 3. Use prefix sums with a sorted structure or a monotonic deque instead."),
+          "With non-negative values the window sum is monotone: extending a window never decreases it, so once `[l, r]` exceeds k, every `[l, r']` with `r' >= r` does too, and dropping `l` loses nothing. With negatives a later element can bring the sum back down, so dropping `l` can lose the answer. Counterexample: `nums = [2, -3, 2], k = 1`. The window drops index 0 at the start and returns 2; the whole array has sum 1 and length 3. Prefix sums (Day 6) handle negative values; Day 9's monotonic deque makes that version O(n)."),
         Q("t1", "Trace it", "Run subarray-sum-equals-k (with `seen = {0: 1}`) on `nums = [1, 2, 1, 2, 1], k = 3`. Give the prefix sums, the count after each step, and the final answer.",
           "Prefix sums: 1, 3, 4, 6, 7. The count after each step: 0 (looks up -2), 1 (looks up 0), 2 (looks up 1), 3 (looks up 3), 4 (looks up 4). Final answer **4**: [1,2], [2,1], [1,2], [2,1]."),
         Q("e1", "Edge cases", "Your 3Sum (sort, fix i, two pointers on the rest). Which inputs do you test before submitting?",
@@ -406,7 +406,7 @@ T.append({
         Q("b2", "Find the bug", "For each element, the next strictly greater element to its right, or -1:\n\n" + code("t2_ng"),
           "The comparison must be `<`, not `<=`: with `<=`, an equal value pops the earlier one and is recorded as its next greater element. Input `[2, 2]` returns `[2, -1]`; the answer is `[-1, -1]`. Fix: `while st and nums[st[-1]] < x`."),
         Q("c1", "Complexity", "Time? Then give a better approach.\n\n" + code("t2_mergek"),
-          "Each step sorts `out + l`. Timsort detects the two sorted runs and merges them, so each step is close to linear, O(|out| + |l|), and the total is O(k * N) (out grows to N; summing over k steps). With a sort that ignored runs it would be O(k * N log N). Better: a heap of the k list heads, O(N log k); or merge pairs of lists level by level, also O(N log k)."),
+          "Each step sorts `out + l`. Timsort detects the two sorted runs and merges them, so each step is close to linear, O(|out| + |l|), and the total is O(k * N) (out grows to N; summing over k steps). With a sort that ignored runs it would be O(k * N log N). Better: merge pairs of lists level by level with the merge step of merge sort (Day 13), O(N log k): every level touches each item once, and there are log k levels. A heap of the k list heads gives the same bound; heaps come on Day 18."),
         Q("cn1", "Complexity", "A monotonic-stack loop has a `while` inside a `for`. Why is it O(n) and not O(n^2)?",
           "Count the work over the whole run, not per outer step: each index is pushed once and popped at most once, so all the `while` iterations together are at most n. With the n pushes that is at most 2n stack operations, O(n) (amortised O(1) per element). The same argument covers two pointers and sliding windows: count the total moves of each pointer.", key=True),
         Q("p1", "Prove it", "\"Binary search on the answer\" needs a monotone predicate. Why, and why is \"Koko can finish in h hours at speed k\" monotone?",
@@ -512,7 +512,7 @@ T.append({
         Q("rn1", "Recognise the pattern", "n courses with prerequisite pairs; any number of courses per semester once their prerequisites are done. The minimum number of semesters, or -1 if impossible.",
           "**Topological sort by levels (Kahn's algorithm as BFS)**: start with every course of in-degree 0; each BFS layer is one semester; -1 if some course is never reached (there is a cycle). The answer is the number of nodes on the longest path of the DAG. O(V + E). (LeetCode 1136.)", lc=1136),
         Q("rn2", "Recognise the pattern", "Design a graph class: add a directed weighted edge at any time, and answer the cheapest path cost between two nodes. Up to 100 nodes, 100 edge additions and 100 queries.",
-          "**Dijkstra per query** on an adjacency list (O(E log V) each), enough at these sizes. If queries dominated and n stayed small, run Floyd-Warshall once (O(n^3)) and update all pairs in O(n^2) per new edge u to v of weight w: `d[i][j] = min(d[i][j], d[i][u] + w + d[v][j])`. Choose from the operation counts, and say so. (LeetCode 2642.)", key=True, lc=2642),
+          "**Dijkstra per query** on an adjacency list (O(E log V) each), enough at these sizes: 100 queries on at most 100 nodes and a few hundred edges are tiny. Choose from the operation counts, and say so. (Day 39 adds an all-pairs alternative for when queries dominate.) (LeetCode 2642.)", key=True, lc=2642),
         Q("rn3", "Recognise the pattern", "Design an authentication manager: a token expires ttl seconds after it is generated or renewed; renewing an expired token does nothing; count the unexpired tokens at a given time. Times only increase.",
           "**Hash map from token to expiry**, kept in expiry order: an `OrderedDict` works because renewing moves a token to the end and times only increase, so expiries stay sorted; drop expired tokens from the front before counting (amortised O(1)). A plain dict with an O(n) scan per count is also correct for small inputs. (LeetCode 1797.)", lc=1797),
         Q("f2", "Follow-up ladder", """
@@ -529,11 +529,11 @@ T.append({
         Q("f2", "Follow-up ladder", """
             Base: Dijkstra from one source.
 
-            1. Every edge weight is 0 or 1.
+            1. Every edge has the same weight.
             2. Some edges are negative (no negative cycles).
             3. At most k edges may be used (cheapest flights within k stops).
         """, """
-            1. **0-1 BFS** with a deque: 0-edges go to the front, 1-edges to the back. O(V + E).
+            1. **Plain BFS** (Day 23): with equal weights, the first time BFS reaches a node it has used the fewest edges, which is also the cheapest path. O(V + E), no heap.
             2. Dijkstra's invariant (a popped distance is final) breaks. **Bellman-Ford**, O(VE); a further improvement after V - 1 rounds reveals a negative cycle.
             3. Bellman-Ford limited to k + 1 rounds, updating from a copy of the previous round's distances so each round adds at most one edge; or BFS over (node, edges used) states. O(k * E).
         """),
@@ -578,7 +578,7 @@ T.append({
         Q("r1", "Recognise the pattern", "Maximum sum of a non-empty subarray in which you may delete at most one element (the result must stay non-empty).",
           "**State-machine DP with two states**: `keep` = best sum ending here with no deletion (Kadane), `deleted` = best ending here with one deletion: `deleted = max(deleted + x, keep_previous)`, `keep = max(keep + x, x)`. Answer the maximum over both. O(n), O(1). (LeetCode 1186.)", key=True, lc=1186),
         Q("r8", "Recognise the pattern", "Two players take turns choosing an unused integer from 1 to m and add it to a running total; whoever reaches at least target wins. Can the first player force a win? m <= 20.",
-          "**Memoised game search over a bitmask** of used numbers: a state wins if some move reaches the target or leads to a losing state for the opponent. The total is determined by the mask, so the mask alone is the state. O(2^m * m). (LeetCode 464.)", lc=464),
+          "**Memoised game search where the state is the set of numbers already used** (Day 33's memoised search, and Day 34's cue: m <= 20 next to 'can you force' means the state can be a subset). Key the memo by a frozenset or a tuple of booleans. A state wins if some move reaches the target or leads to a losing state for the opponent; the running total follows from the set, so the set alone is the state. About 2^m states, O(2^m * m). (Day 36 shows the faster bitmask form.) (LeetCode 464.)", lc=464),
         Q("rn1", "Recognise the pattern", "The length of the longest subarray whose product is positive (the array may contain zeros).",
           "**State-machine DP with two lengths per index**: the longest subarray ending here with a positive product, and with a negative one. A positive value extends both (the negative one only if it exists); a negative value swaps them and adds 1; a zero resets both to 0. O(n), O(1). (LeetCode 1567.)", lc=1567),
         Q("f1", "Follow-up ladder", """
@@ -630,7 +630,11 @@ T.append({
 T.append({
     "absorbs": 45, "title": "Test 6: bits, string algorithms, sweep lines, advanced graphs and range queries",
     "goal": "Find out whether the advanced topics transfer, run simulation 6, and choose what to repair on Days 46 and 50.",
-    "notes": "",
+    "notes": ("The checkpoint this test replaces also had 1043 (Partition Array for Maximum Sum), which needs Day 43's partition DP. "
+              "Nothing here needs a day you have not had yet, so 1043 moved to Day 49's coverage set and 2080 (range queries, Day 41) took its place."),
+    "coldOut": [1043],
+    "cold": [{"id": 2080, "title": "Range Frequency Queries", "url": "https://leetcode.com/problems/range-frequency-queries/",
+              "diff": "Medium", "role": "cold", "topic": "rangeq", "limit": 30}],
     "blocks": blocks(165, "Five problems at their limits. No hints, no notes, no searching. Classify each one before you code: which day's tool is it?", oa=("Online-assessment simulation 6", 70), mode_days="Days 43 to 49"),
     "questions": [
         Q("r2", "Recognise the pattern", "Count the triplets i < j <= k with a[i] ^ ... ^ a[j-1] == a[j] ^ ... ^ a[k].",

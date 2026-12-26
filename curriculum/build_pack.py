@@ -402,6 +402,13 @@ def build_dsa():
                     p["role"] = "nc"
     for s in set(nc) - nc_seen:
         err(f"NeetCode 150 problem not in DSA 50: {s}")
+    for mv in COV.get("moveNc", []):          # a problem that needs a later day's topic moves to that day's block
+        src = byn[mv["from"]]["problems"]
+        pr = next((p for p in src if p["id"] == mv["id"]), None)
+        if not pr:
+            err(f"dsa: moveNc {mv['id']} is not on DSA 50 day {mv['from']}"); continue
+        src.remove(pr)
+        byn[mv["to"]]["problems"].append(dict(pr, topic=mv.get("topic", pr["topic"]), _org=pr.get("_org", byn[mv["from"]].get("origin", "original"))))
     have_slugs = {p["url"].rstrip("/").split("/")[-1] for d in D["days"] for p in d["problems"]}
     BANK = json.loads(read(os.path.join(SRC, "dsa", "a2z-bank.json")))
     for b in BANK["items"]:
@@ -462,6 +469,14 @@ def build_dsa():
         final_day["notes"] = final_day["notes"].replace("between the cold set and the simulation", "between the cold set and the written test")
     late = {"problems": [mixed[1765]], "blocks": [invariant],
             "change": "1765. Map of Highest Peak and the invariant sheet moved here from Day 50, where Test 7's cold set now opens the day."}
+    # a cold problem whose topic comes after its test moves to the last coverage day (tests use only days already taught)
+    for x in tests:
+        for pid in x.get("coldOut", []):
+            cp = cps[x["absorbs"]]
+            pr = next(p for p in cp["problems"] if p["id"] == pid)
+            cp["problems"].remove(pr)
+            late["problems"].append(dict(pr, role="cov", _org=pr.get("_org", cp.get("origin", "original"))))
+            late["change"] += f" {pr['id']}. {pr['title']} moved here from Test 6: it needs Day 43's partition DP."
     covcfg = {c["block"]: c for c in COV.get("coverageDays", [])}
     bank_by_id = {b["a2z"]: b for b in BANK["items"]}
     used = set()
@@ -634,7 +649,7 @@ def build_dsa():
                          minutes=sum(q.get("min", 3) for q in qs), required=True, origin="new",
                          detail=CYC["areas"].get(area, ""), meta={"assessment": f"{uid}-test"})
                 topic["taskIds"].append(t["id"])
-            probs = cp["problems"] if cp else x["cold"]
+            probs = cp["problems"] + [dict(p, _org="new") for p in x.get("cold", [])] if cp else x["cold"]
             for p in probs:
                 add_problem(p, uid, tid, topic, cp.get("origin", "original") if cp else "new")
             add("assessments", {"id": f"{uid}-gate", "trackId": "dsa", "unitId": uid, "kind": "problem-set",
@@ -848,6 +863,27 @@ def build_dsa():
                    "required": sum(1 for t in probs if t["required"]), "neetcode": sum(1 for t in probs if t["meta"].get("nc150")),
                    "a2zBank": sum(1 for t in P["tasks"] if t["trackId"] == "dsa" and t.get("meta", {}).get("role") == "a2z"),
                    "tests": len(tests)}
+    # nothing required is asked before its topic is taught (Day 1's baseline excepted): a problem's topic must have
+    # been a core topic on an earlier day, or on the same day when the problem is practice rather than a test, or be
+    # taught by a coverage lesson on or before that day
+    order = {u["id"]: i for i, u in enumerate(u for u in P["units"] if u["trackId"] == "dsa")}
+    ukind = {u["id"]: u["kind"] for u in P["units"] if u["trackId"] == "dsa"}
+    dprobs = sorted((t for t in P["tasks"] if t["trackId"] == "dsa" and t["type"] == "problem"), key=lambda t: order[t["unitId"]])
+    first = {}
+    for t in dprobs:
+        if t["meta"]["role"] == "core" and t["meta"].get("dsaTopic"):
+            first.setdefault(t["meta"]["dsaTopic"], order[t["unitId"]])
+    for t in P["tasks"]:
+        if t["trackId"] == "dsa" and t["id"].endswith(tuple(f"-gap-{g['key']}" for g in COV["gapLessons"])):
+            key = t["id"].rsplit("-gap-", 1)[1]
+            first[key] = min(first.get(key, 10 ** 6), order[t["unitId"]])
+    for t in dprobs:
+        tp, role, at = t["meta"].get("dsaTopic"), t["meta"]["role"], order[t["unitId"]]
+        if not t["required"] or ukind[t["unitId"]] == "baseline" or not tp:
+            continue
+        testlike = role in ("cold", "oa", "mock", "mixed") or ukind[t["unitId"]] in ("test", "final")
+        if tp not in first or at < first[tp] or (testlike and at == first[tp] and ukind[t["unitId"]] != "coverage"):
+            err(f"dsa: {t['title']} ({tp}) is required on {t['unitId']} before its topic is taught")
     tr["cycle"] = {"learnPerTest": every, "learningDays": 50, "tests": [f"Test {x['_k']}" for x in tests],
                    "finalTest": f"Test {t7['_k']}", "finalAfterDay": 50}
     tr["cycleAreas"] = CYC["areas"]

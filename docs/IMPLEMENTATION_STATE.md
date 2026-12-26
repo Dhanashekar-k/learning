@@ -27,6 +27,12 @@ docs/CURRICULUM.md, "The 7 + 1 cycle".
 - Required hours: DSA 195.8 -> 259.3 (lesson days avg 6.2 h, max 6.9 h), SD 67.7 -> 79.6, HLD 92.3 -> 104.2,
   LLM 954.4 -> 1011.4, Finance 163.9 -> 173.1.
 - Verified: 38 unit tests, 79/79 browser tests, task-id diff against the Dec 22 pack (no task id removed).
+- Taught-before rule (Dec 26): checked every required problem against the day its topic is first taught and every
+  test item for later techniques. Fixed: Single Number, Number of 1 Bits, Counting Bits moved from Day 35 to Day 42
+  (bits are Day 36); 1043 left Test 6 for Day 49 (needs Day 43's partition DP), 2080 replaced it; a Test 4 follow-up
+  rung asked for 0-1 BFS (Day 39), now plain BFS; four model answers no longer lean on later days; new coverage
+  lesson "matrices and simulation" on Day 7 (gaps/matrix.md, code tested) for Rotate Image, Spiral Matrix, Set
+  Matrix Zeroes and Plus One, which no lesson taught. The builder now errors on any future violation.
 - Curriculum from GitHub (Dec 25, late): `.github/workflows/curriculum.yml` builds the pack on pushes touching
   `curriculum/` and uploads it with `firebase/upload-curriculum.mjs` (firebase-admin; same documents as the app's
   import; finds the one account with data, or OWNER_UID; skips same or newer cloud versions; prints counts only).
