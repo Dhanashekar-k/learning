@@ -188,25 +188,25 @@ with sync_playwright() as p:
     pg.goto(BASE + "#/unit/dsa-d01?task=dsa-p1"); pg.wait_for_selector(".drawer")
     href = pg.locator(".drawer a", has_text="Chat with Claude").first.get_attribute("href")
     check("a task's Chat with Claude opens the tutor at that task", href.endswith("#dsa-p1"), href)
-    # Day 1: the 13-part Python fluency course sits between the solving-loop lesson and the cold set; each part's drawer opens it
+    # Day 1: the 5-part Python fluency course sits between the solving-loop lesson and the cold set; each part's drawer opens it
     pg.goto(BASE + "#/unit/dsa-d01"); pg.wait_for_selector(".trow")
     titles = [t.strip() for t in pg.locator(".trow").all_inner_texts()]
-    i_py = next((i for i, t in enumerate(titles) if "Python fluency 1 of 13" in t), -1)
-    in_order = i_py > 0 and all(f"Python fluency {k} of 13" in titles[i_py + k - 1] for k in range(1, 14))
-    check("Day 1 lists the 13 Python fluency parts in order after the lesson and before the cold set",
-          in_order and "Lesson:" in titles[i_py - 1] and "1207." in titles[i_py + 13], titles[:4])
+    i_py = next((i for i, t in enumerate(titles) if "Python fluency 1 of 5" in t), -1)
+    in_order = i_py > 0 and all(f"Python fluency {k} of 5" in titles[i_py + k - 1] for k in range(1, 6))
+    check("Day 1 lists the 5 Python fluency parts in order after the lesson and before the cold set",
+          in_order and "Lesson:" in titles[i_py - 1] and "1207." in titles[i_py + 5], titles[:4])
     pg.goto(BASE + "#/unit/dsa-d01?task=dsa-d01-gap-python"); pg.wait_for_selector(".drawer")
     link = pg.locator("[data-testid=writeup-link]")
     check("a lesson task's drawer opens its part of the course", link.count() == 1 and link.get_attribute("href") == "#/library/lib-dsa-gap-python"
-          and "Open the lesson: Python fluency 1 of 13" in link.inner_text())
-    pg.goto(BASE + "#/library/lib-dsa-gap-python-11")     # Part 11, the longest document: mounted in sections
+          and "Open the lesson: Python fluency 1 of 5" in link.inner_text())
+    pg.goto(BASE + "#/library/lib-dsa-gap-python-04")     # Part 4, the longest document: mounted in sections
     pg.wait_for_selector(".md-long .mdsec h1")
     first = int(pg.locator(".md-long").get_attribute("data-mounted")); total = int(pg.locator(".md-long").get_attribute("data-sections"))
     check("a long document mounts only its first sections at first", 0 < first < total and pg.locator("pre code").count() < 15, f"{first}/{total}")
     for _ in range(80):                                   # scrolling down mounts the rest
         if pg.locator(".mdsec-more").count() == 0: break
         pg.locator(".mdsec-more").scroll_into_view_if_needed(); pg.wait_for_timeout(150)
-    check("scrolling a long document mounts every section and all its code", pg.locator(".mdsec").count() == total and pg.locator("pre code").count() == 36,
+    check("scrolling a long document mounts every section and all its code", pg.locator(".mdsec").count() == total and pg.locator("pre code").count() == 53,
           f"{pg.locator('.mdsec').count()}/{total}, {pg.locator('pre code').count()} code blocks")
     folds = pg.locator(".md details")
     check("spoiler folds render closed, with their code inside", folds.count() == 15 and pg.locator(".md details[open]").count() == 0
