@@ -3,7 +3,7 @@
 // Suggestions only: nothing here reschedules, skips or selects work.
 
 import type { Curriculum } from './pack';
-import type { AttemptState, Task } from './types';
+import type { AttemptState, LibraryEntry, Task } from './types';
 import { attempts, unitState } from './progress';
 import { localDate } from './store';
 
@@ -57,6 +57,24 @@ export function attemptIndex(): Map<string, AttemptState[]> {
   const ix = new Map<string, AttemptState[]>();
   for (const a of attempts().sort((x, y) => x.t - y.t)) { if (!ix.has(a.taskId)) ix.set(a.taskId, []); ix.get(a.taskId)!.push(a); }
   return ix;
+}
+
+// ------------------------------------------------------------------ model loops and solutions (locked documents)
+/** Task ids with at least one logged attempt. */
+export const attemptedTasks = () => new Set(attempts().map((a) => a.taskId));
+/** A model 7-step loop or solutions document stays locked (out of the library list, search and reading) until
+ * its problem has a logged attempt, so you compare your reasoning with it only after you have tried. */
+export const isLocked = (l: LibraryEntry | undefined, done: Set<string> = attemptedTasks()) => !!l?.lockedBy && !done.has(l.lockedBy);
+/** The library as you may see it now: locked documents left out. */
+export function visibleLibrary(cur: Curriculum): LibraryEntry[] {
+  const done = attemptedTasks();
+  return cur.pack.library.filter((l) => !isLocked(l, done));
+}
+/** The two locked documents of a problem task, and whether they are open yet. */
+export function modelDocs(cur: Curriculum, task: Task) {
+  const loop = task.meta?.modelLoop ? cur.lib.get(task.meta.modelLoop) : undefined;
+  const sol = task.meta?.solutions ? cur.lib.get(task.meta.solutions) : undefined;
+  return { loop, sol, open: attemptedTasks().has(task.id) };
 }
 
 function addDays(s: string, n: number) { const [y, m, d] = s.split('-').map(Number); const dt = new Date(y, m - 1, d + n); return localDate(dt.getTime()); }

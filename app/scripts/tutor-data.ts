@@ -24,5 +24,11 @@ for (const t of cur.tracks) for (const u of cur.unitsOf.get(t.id) || []) {
     }
   }
 }
-writeFileSync(out, '[\n' + recs.map((r) => JSON.stringify(r)).join(',\n') + '\n]\n');
+const json = '[\n' + recs.map((r) => JSON.stringify(r)).join(',\n') + '\n]\n';
+// The DSA model loops and solutions are locked until you attempt each problem; the tutor never gets them.
+for (const l of cur.pack.library.filter((x) => x.lockedBy)) {
+  const head = (cur.pack.libraryText?.[l.id] || '').split('\n', 1)[0];
+  if (json.includes(l.id) || (head && json.includes(head))) { console.error(`tutor data would contain locked document ${l.id}`); process.exit(1); }
+}
+writeFileSync(out, json);
 console.log(`${recs.length} records, ${(readFileSync(out).length / 1e6).toFixed(2)} MB, pack ${cur.pack.version}`);

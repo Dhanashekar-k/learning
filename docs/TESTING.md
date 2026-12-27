@@ -12,6 +12,7 @@ Playwright, the Firebase emulators from firebase-tools 14 on Java 21).
 | Browser tests, local mode | `cd app && npm run build && npm run preview` then `python3 tests/e2e.py` | 61 passed |
 | Two-device sync against the Auth and Firestore emulators | see below | 17 passed |
 | Curriculum upload from GitHub (`firebase/upload-curriculum.mjs`) against the same emulators: newer pack reaches a signed-in device and a new one, only changed library documents re-sent, re-runs change nothing, older packs never replace newer | as for the sync test, then `python3 tests/e2e_curriculum_upload.py` | 11 passed |
+| DSA model loops and solutions: every approach in each `solutions.md` against its brute force (300+ random small inputs, hand-picked edge cases), `loop.md`'s adversarial tests, timing at the maximum constraint size, on Python 3.14 (LeetCode's version) | `python3 curriculum/tools/check_solutions.py --block 1 --require` (or `--all`) | 53 of 53 passed (block 1, Dec 27) |
 | Claude tutor page, with a stand-in for Claude and its database | `python3 -m http.server 4180 --directory tutor` then `cd app && python3 tests/tutor_e2e.py` | 20 passed |
 
 ## What the browser tests cover (`app/tests/e2e.py`)
@@ -27,6 +28,10 @@ the original method; legacy import (finance ticks and all 20 diagnostic answers)
 (progress only) and restore into a fresh browser; the app starting with the network off (service
 worker), library documents readable offline, and progress changed offline; iPhone 14 emulation with
 no horizontal overflow, the menu, and a touch long-press drag; iPad Pro 11 emulation in dark mode.
+Model 7-step loop and Solutions (Dec 27): both buttons disabled with "Log an attempt first" before an attempt;
+the two documents absent from the library list and from title and in-document search; a locked document opened by its
+address shows only the lock notice; after an attempt both open separately (the loop without code, the solutions with
+code) and appear in the library.
 Screenshots are written to `shots/e2e/`.
 
 ## What the sync test covers (`app/tests/e2e_sync.py`)

@@ -7,9 +7,9 @@ import { TimerButton } from '../timer';
 import {
   addNote, k, logTime, notesFor, patchTask, setStatus, statusOf, taskState, toggleSub, toggleTaskFlag, allTasks,
 } from '../../core/progress';
-import { attemptIndex, HINTS, outcome, outLabel, OUT, reviewOf, STEPS, txAttempt, txHint } from '../../core/dsa';
+import { attemptIndex, HINTS, modelDocs, outcome, outLabel, OUT, reviewOf, STEPS, txAttempt, txHint } from '../../core/dsa';
 import { STATUSES, STATUS_LABEL, type AttemptState, type Status, type Task } from '../../core/types';
-import { Bar, copyText, Icon, Markdown, Modal, openTask, Origin, StatusChip, toast, TrackChip, withQuery, useData } from '../lib';
+import { Bar, copyText, go, Icon, Markdown, Modal, openTask, Origin, StatusChip, toast, TrackChip, withQuery, useData } from '../lib';
 
 export function StatusSelect({ task }: { task: Task }) {
   const s = statusOf(task.id);
@@ -187,11 +187,24 @@ function Attempts({ task }: { task: Task }) {
     {rv && !rv.done && <div class="small muted">Suggested re-solve: {rv.due} ({rv.why}; {rv.streak} of {rv.need} clean re-solves). A suggestion only.</div>}
     {rv?.done && <div class="small muted">Cleared by clean re-solves.</div>}
     {!at.length && <div class="small muted">No attempts logged.</div>}
+    <ModelDocs task={task} />
     {at.map((a) => <div class="row small"><span class={`chip`}>{outLabel(a)}</span><span>{new Date(a.t).toLocaleDateString()}, {a.minutes} min</span>
       <button class="btn sm quiet" onClick={() => setForm({ edit: a })}>Open</button><AskButton small quiet label="Ask Claude to review" prompt={() => pDsa(cur, task.unitId, txAttempt(cur, a))} /></div>)}
     {form && <AttemptForm task={task} prior={at} edit={form.edit} onClose={() => setForm(null)} />}
     {hint && <HintForm task={task} onClose={() => setHint(false)} />}
   </section>;
+}
+
+/** The model 7-step loop and the solutions, two separate documents, locked until an attempt is logged. */
+function ModelDocs({ task }: { task: Task }) {
+  const { loop, sol, open } = modelDocs(app.cur!, task);
+  if (!loop && !sol) return null;
+  const why = open ? undefined : 'Log an attempt first';
+  return <div class="row small" data-testid="model-docs">
+    {loop && <button class="btn sm" data-testid="open-model-loop" disabled={!open} title={why || 'The reasoning to compare with yours, step by step'} onClick={() => go(`/library/${loop.id}`)}>Model 7-step loop</button>}
+    {sol && <button class="btn sm" data-testid="open-solutions" disabled={!open} title={why || 'Brute force and every optimised approach, with code'} onClick={() => go(`/library/${sol.id}`)}>Solutions</button>}
+    {!open && <span class="muted" data-testid="model-docs-locked">Log an attempt first</span>}
+  </div>;
 }
 
 function HintForm({ task, onClose }: { task: Task; onClose: () => void }) {

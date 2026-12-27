@@ -101,6 +101,40 @@ Every seven learning days are followed by a test, and tests are not counted amon
 
 **Ids.** Learning units keep their ids (`dsa-d42` is now shown as Day 43; most keep their number); coverage days are `dsa-cov1..7`; tests are `dsa-test1..6`, `sd-t01..07`, `hld-t01..07`, labelled "Test k" with `n = 7k + 0.5`; DSA's Test 7 is `dsa-d50` (label "Test 7 (final)", n = 50.5; its written part keeps the ids `dsa-test7-*`); opening tests are assessments `llm-wNN-ot` and `fin-wNN-ot` with tasks `<id>-task`.
 
+## DSA model loops and solutions (Dec 2026)
+
+Each DSA problem can have a folder `sources/dsa/solutions/<LeetCode number>/` (or `a2z-<n>/` for Striver A2Z problems
+without a LeetCode number) with three files:
+
+- `loop.md`: the model 7-step loop, no code. First line `# <task title>: model 7-step loop`; sections exactly
+  `## 1. Constraints`, `## 2. Contract`, `## 3. Brute force`, `## 4. Target complexity`, `## 5. Redundancy` (one quoted
+  `> ` line of one sentence), `## 6. Tool and invariant` (one quoted line of one or two sentences),
+  `## 7. Plan and adversarial tests` (a table of 4 to 6 rows: `` `name = value, ...` `` | `` `expected` `` | what it
+  catches) and `## If you got stuck` (steps 3, 5 and 7). Steps 1 to 7 each have one `**Common wrong turn here:**` line.
+  Tools follow the taught-before rule: a problem on a day for that day's topic uses only tools taught by that day;
+  cold sets, the baseline and tests use the best tool and say which day teaches it.
+- `solutions.md`: `# <task title>: solutions`, then `## Brute force`, `## Approach 1: <name>`, `## Approach 2: ...`
+  and `## Interview choice`. Each coded section has `**Idea.**`, `**Complexity.**` (time and space) and Python 3 code
+  with LeetCode's signature; each approach also has `**Why it works.**` (its invariant).
+- `check.py`: describes the inputs only (a random generator, edge cases, maximum-size inputs, how outputs compare).
+  `solutions/harness.py` executes the code blocks of `solutions.md` themselves (so the code you read is the code that
+  was tested), runs every approach against the brute force on at least 300 random inputs and the edge cases, checks
+  `loop.md`'s table, and times the approaches at the maximum size. Trees and linked lists go through `tree()` and
+  `linked()`; design problems are operation sequences compared call by call with the brute force class as the
+  reference model; problems with several valid answers use `validate`.
+
+`tools/check_solutions.py --block k [--require]` runs a block's checkers (blocks are read from the built pack: the
+learning days before Test k plus Test k) on Python 3.14 (`uv python install 3.14`); `--all` runs every checker.
+
+The builder validates both Markdown files strictly (it stops on a malformed one), adds them as library documents
+`lib-dsa-loop-<id>` and `lib-dsa-sol-<id>` (groups "DSA 50 model loops" and "DSA 50 solutions") with
+`lockedBy: <task id>`, links them from the task (`meta.modelLoop`, `meta.solutions`), never attaches them to a study
+page, and reports how many required and optional problems have both. The app keeps a locked document out of the
+library list, search and reading until that problem has a logged attempt (`isLocked` in `core/dsa.ts`); the task
+drawer's Attempts section shows "Model 7-step loop" and "Solutions" buttons, disabled with "Log an attempt first"
+until then. The Claude tutor's data never includes library documents, and `scripts/tutor-data.ts` refuses to write a
+file that would contain a locked one.
+
 ## Keeping progress attached
 
 Progress is keyed by task id, so ids must not change:

@@ -13,3 +13,4 @@ app/dist-emu/
 design/
 tutor/lessons.json
 firebase/public/
+__pycache__/

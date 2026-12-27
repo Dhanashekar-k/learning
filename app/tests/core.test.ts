@@ -4,7 +4,7 @@ import { StateStore, store, newer, localDate } from '../src/core/store';
 import { closeDb, wipeLocal } from '../src/core/idb';
 import { Curriculum, validatePack, saveLocalPack, loadLocalPack, libraryText } from '../src/core/pack';
 import { progressOf, setStatus, statusOf, trackProgress, overallProgress, moduleProgress, unitProgress, assessmentStats, saveAnswer, positionOf } from '../src/core/progress';
-import { outcome, reviewOf, isClean, gate, attemptIndex, level } from '../src/core/dsa';
+import { outcome, reviewOf, isClean, gate, attemptIndex, level, isLocked, visibleLibrary, modelDocs } from '../src/core/dsa';
 import { makeBackup, validateBackup, restoreBackup, applyLegacy } from '../src/core/backup';
 import { retryPolicy } from '../src/core/sync';
 import type { AttemptState, Pack, Task } from '../src/core/types';
@@ -286,6 +286,45 @@ describe('DSA 40 method', () => {
     expect(g.mode).toBe(g.rate! >= 70 ? 'push' : g.rate! >= 40 ? 'steady' : 'repair');
     expect(level(cur, new Map()).n).toBe(0);
     expect(attemptIndex().size).toBe(0);
+  });
+});
+
+describe('model loops and solutions (locked until attempted)', () => {
+  beforeEach(fresh);
+  it('links both documents from the problem task, kept separate and locked by that task', () => {
+    const cur = new Curriculum(pack);
+    const t = cur.task.get('dsa-p1')!;
+    expect(t.meta?.modelLoop).toBe('lib-dsa-loop-1'); expect(t.meta?.solutions).toBe('lib-dsa-sol-1');
+    const loop = cur.lib.get('lib-dsa-loop-1')!; const sol = cur.lib.get('lib-dsa-sol-1')!;
+    expect(loop.lockedBy).toBe('dsa-p1'); expect(sol.lockedBy).toBe('dsa-p1');
+    expect(loop.topicIds).toEqual([]);                     // never attached to a study page
+    for (const tp of pack.topics) expect(tp.libraryIds.some((l) => l.startsWith('lib-dsa-loop-') || l.startsWith('lib-dsa-sol-'))).toBe(false);
+    // every problem that has one has both, and every locked document points at a DSA problem task
+    for (const l of pack.library.filter((x) => x.lockedBy)) expect(cur.task.get(l.lockedBy!)?.type).toBe('problem');
+  });
+  it('hides them from the library until an attempt is logged, then shows both; deleting the attempt locks again', () => {
+    const cur = new Curriculum(pack);
+    const ids = () => new Set(visibleLibrary(cur).map((l) => l.id));
+    expect(isLocked(cur.lib.get('lib-dsa-loop-1'))).toBe(true);
+    expect(ids().has('lib-dsa-loop-1') || ids().has('lib-dsa-sol-1')).toBe(false);
+    expect(ids().has('lib-dsa-method')).toBe(true);        // ordinary documents are unaffected
+    expect(modelDocs(cur, cur.task.get('dsa-p1')!).open).toBe(false);
+    store.set('attempt:a1', { taskId: 'dsa-p1', t: Date.now(), review: false, prior: 'new', hint: 0, result: 'fail', explain: false, minutes: 15, tags: [] } as any);
+    expect(isLocked(cur.lib.get('lib-dsa-loop-1'))).toBe(false);
+    expect(ids().has('lib-dsa-loop-1') && ids().has('lib-dsa-sol-1')).toBe(true);
+    expect(modelDocs(cur, cur.task.get('dsa-p1')!)).toMatchObject({ open: true, loop: { id: 'lib-dsa-loop-1' }, sol: { id: 'lib-dsa-sol-1' } });
+    const other = pack.library.find((l) => l.lockedBy && l.lockedBy !== 'dsa-p1');
+    if (other) expect(isLocked(other)).toBe(true);         // one problem's attempt opens only its own documents
+    store.remove('attempt:a1');
+    expect(isLocked(cur.lib.get('lib-dsa-sol-1'))).toBe(true);
+  });
+  it('keeps model loops and solutions out of the Claude tutor data', () => {
+    const out = resolve(__dirname, '../../tutor/lessons.json');
+    if (!existsSync(out)) return;                         // built by npm run tutor:data
+    const txt = readFileSync(out, 'utf8');
+    expect(txt.includes('model 7-step loop')).toBe(false);
+    expect(txt.includes('Common wrong turn here')).toBe(false);
+    expect(txt.includes('lib-dsa-sol-')).toBe(false);
   });
 });
 

@@ -48,6 +48,8 @@ export interface Task {
 export interface LibraryEntry {
   id: string; trackId: string; title: string; kind: 'markdown' | 'code' | 'csv' | 'text'; bytes: number; hash: string;
   origin: Origin; path: string; topicIds: string[]; group: string; description?: string;
+  /** A DSA model loop or solutions document: hidden until this problem task has a logged attempt. */
+  lockedBy?: string;
 }
 export interface Assessment {
   id: string; trackId: string; unitId?: string; kind: string; title: string; origin: Origin;

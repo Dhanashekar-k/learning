@@ -130,6 +130,23 @@ with sync_playwright() as p:
     pg.goto(BASE + "#/notes"); pg.wait_for_selector("h1:has-text('Notes')")
     check("note appears in Notes", pg.get_by_text("Little's law").count() > 0)
 
+    # model 7-step loop and solutions: locked everywhere until the problem has a logged attempt
+    pg.goto(BASE + "#/exercises?task=dsa-p1"); pg.wait_for_selector(".drawer [data-testid=model-docs]")
+    ml, sl = pg.locator("[data-testid=open-model-loop]"), pg.locator("[data-testid=open-solutions]")
+    check("before an attempt, Model 7-step loop and Solutions are disabled with 'Log an attempt first'",
+          ml.is_disabled() and sl.is_disabled() and pg.locator("[data-testid=model-docs-locked]").inner_text() == "Log an attempt first")
+    pg.goto(BASE + "#/library?track=dsa"); pg.wait_for_selector("h1:has-text('Library')")
+    check("locked model loops and solutions are not in the library list",
+          pg.get_by_text("Two Sum: model 7-step loop").count() == 0 and pg.locator("h2", has_text="DSA 50 solutions").count() == 0
+          and pg.locator("h2", has_text="DSA 50 model loops").count() == 0)
+    pg.goto(BASE + "#/search?q=two%20sum"); pg.wait_for_selector("h1:has-text('Search')")
+    pg.get_by_role("button", name="Search inside library documents").click(); pg.wait_for_selector("h2:has-text('Inside documents')", timeout=60000)
+    found = pg.locator(".panel").all_inner_texts()
+    check("search finds neither locked document, by title or inside documents",
+          not any("model 7-step loop" in x or "Two Sum: solutions" in x for x in found))
+    pg.goto(BASE + "#/library/lib-dsa-sol-1"); pg.wait_for_selector("[data-testid=locked-doc]")
+    check("opening a locked document by its address shows only the lock notice",
+          pg.locator(".md").count() == 0 and "Approach 1" not in pg.locator("main").inner_text())
     pg.goto(BASE + "#/exercises?task=dsa-p1"); pg.wait_for_selector(".drawer")
     pg.get_by_role("button", name="Log attempt").click(); pg.wait_for_selector(".modal")
     pg.get_by_role("radio", name="Never seen it").click()
@@ -140,6 +157,23 @@ with sync_playwright() as p:
     pg.get_by_role("button", name="Save attempt").click(); pg.wait_for_timeout(300)
     check("attempt logged and classified as hinted", pg.locator(".drawer").get_by_text("Hinted L2").count() > 0)
     check("hinted attempt gets a suggested re-solve", pg.locator(".drawer").get_by_text("Suggested re-solve").count() > 0)
+    check("after an attempt both buttons are enabled and the lock note is gone",
+          ml.is_enabled() and sl.is_enabled() and pg.locator("[data-testid=model-docs-locked]").count() == 0)
+    ml.click(); pg.wait_for_selector("h1:has-text('1. Two Sum: model 7-step loop')"); pg.wait_for_selector(".md h2")
+    body = pg.locator(".md").inner_text()
+    check("Model 7-step loop opens its own document: the seven steps, wrong turns and tests, no code",
+          all(x in body for x in ["1. Constraints", "7. Plan and adversarial tests", "Common wrong turn here", "If you got stuck"])
+          and "Approach 1" not in body and pg.locator(".md pre code").count() == 0)
+    pg.goto(BASE + "#/exercises?task=dsa-p1"); pg.wait_for_selector("[data-testid=open-solutions]:enabled")
+    pg.locator("[data-testid=open-solutions]").click(); pg.wait_for_selector("h1:has-text('1. Two Sum: solutions')"); pg.wait_for_selector(".md pre code")
+    body = pg.locator(".md").inner_text()
+    check("Solutions opens a separate document: brute force, approaches with code, interview choice",
+          all(x in body for x in ["Brute force", "Approach 1", "Interview choice"]) and "Common wrong turn here" not in body
+          and pg.locator(".md pre code").count() >= 3)
+    pg.goto(BASE + "#/library?track=dsa"); pg.wait_for_selector("h2:has-text('DSA 50 solutions')")
+    check("once unlocked, both documents are listed in the library", pg.get_by_text("1. Two Sum: model 7-step loop").count() == 1
+          and pg.get_by_text("1. Two Sum: solutions").count() == 1)
+    pg.goto(BASE + "#/exercises?task=dsa-p1"); pg.wait_for_selector(".drawer")
     pg.keyboard.press("Escape")
 
     # ---------------------------------------------------------------- material-based position

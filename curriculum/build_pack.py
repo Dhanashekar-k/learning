@@ -1448,6 +1448,148 @@ def load_fin_answers():
         FIN_DIAG_ANSWERS.update(json.loads(read(p)))
 
 # ====================================================================== validate + write
+# ====================================================================== DSA model loops and solutions
+# sources/dsa/solutions/<lc or a2z-n>/loop.md (the model 7-step loop) and solutions.md (brute force and every
+# optimised approach), each checked by its check.py (tools/check_solutions.py runs them on Python 3.14). Both
+# become library documents that the app keeps locked until the problem has a logged attempt (lockedBy).
+SOLDIR = os.path.join(SRC, "dsa", "solutions")
+LOOP_STEPS = ["1. Constraints", "2. Contract", "3. Brute force", "4. Target complexity", "5. Redundancy",
+              "6. Tool and invariant", "7. Plan and adversarial tests", "If you got stuck"]
+LABEL = re.compile(r"\[(Certain|Likely|Unclear|Guessing)\]")
+SOLREPORT = []
+
+def _sentences(s):
+    s = re.sub(r"`[^`]*`", "x", s).strip()
+    return len([x for x in re.split(r"(?<=[.!?])\s+(?=[A-Z(\"'*])", s) if x.strip()])
+
+def check_loop(pid, title, text):
+    sys.path.insert(0, SOLDIR)
+    import harness
+    where = f"dsa solutions {pid}/loop.md"
+    probs = []
+    if not text.startswith(f"# {title}: model 7-step loop\n"):
+        probs.append(f"first line must be '# {title}: model 7-step loop'")
+    if "```" in text:
+        probs.append("no code allowed (fenced block found)")
+    secs = harness.md_sections(text)
+    heads = [h for h, _ in secs]
+    if heads != LOOP_STEPS:
+        probs.append(f"sections must be exactly {LOOP_STEPS}, found {heads}")
+    body = {h: "\n".join(b) for h, b in secs}
+    for h in LOOP_STEPS[:7]:
+        if body.get(h, "").count("**Common wrong turn here:**") != 1:
+            probs.append(f"'{h}' needs exactly one '**Common wrong turn here:**' line")
+    for h, lo, hi in (("5. Redundancy", 1, 1), ("6. Tool and invariant", 1, 2)):
+        quotes = [l[1:].strip() for l in body.get(h, "").split("\n") if l.startswith(">")]
+        if len(quotes) != 1 or not lo <= _sentences(quotes[0]) <= hi:
+            probs.append(f"'{h}' needs one quoted line ('> ...') of {lo}{'' if lo == hi else ' or ' + str(hi)} sentence(s)")
+    try:
+        tests = harness.loop_tests_text(text)
+        if not 4 <= len(tests) <= 6:
+            probs.append(f"step 7 needs 4 to 6 tests in its table, found {len(tests)}")
+    except Exception as e:  # malformed table cell
+        probs.append(f"step 7 table: {e}")
+    stuck = body.get("If you got stuck", "").lower()
+    for k in ("step 3", "step 5", "step 7"):
+        if k not in stuck:
+            probs.append(f"'If you got stuck' must cover {k}")
+    if not LABEL.search(text):
+        probs.append("no [Certain]/[Likely]/[Unclear]/[Guessing] label")
+    for x in probs:
+        err(f"{where}: {x}")
+    return not probs
+
+def check_solutions_md(pid, title, text):
+    sys.path.insert(0, SOLDIR)
+    import harness
+    where = f"dsa solutions {pid}/solutions.md"
+    probs = []
+    if not text.startswith(f"# {title}: solutions\n"):
+        probs.append(f"first line must be '# {title}: solutions'")
+    secs = harness.md_sections(text)
+    heads = [h for h, _ in secs]
+    if not heads or heads[0] != "Brute force":
+        probs.append("the first section must be '## Brute force'")
+    apps = [h for h in heads if re.match(r"Approach \d+: \S", h)]
+    if [int(re.match(r"Approach (\d+)", h).group(1)) for h in apps] != list(range(1, len(apps) + 1)):
+        probs.append(f"approach sections must be 'Approach 1: ...', 'Approach 2: ...' in order, found {apps}")
+    if not apps:
+        probs.append("at least one '## Approach 1: <name>' section is required")
+    if "Interview choice" not in heads:
+        probs.append("missing '## Interview choice'")
+    for h, b in secs:
+        blocks = harness.python_blocks(b)
+        for i, code in enumerate(blocks):
+            try:
+                compile(code, f"{pid}:{h}:{i}", "exec")
+            except SyntaxError as e:
+                probs.append(f"'{h}' block {i + 1} does not compile: {e}")
+        if h == "Brute force" or h in apps:
+            txt = "\n".join(b)
+            need = ["**Idea.**", "**Complexity.**"] + (["**Why it works.**"] if h in apps else [])
+            for k in need:
+                if k not in txt:
+                    probs.append(f"'{h}' is missing {k}")
+            cx = re.search(r"\*\*Complexity\.\*\*([^\n]*)", txt)
+            if cx and not ("time" in cx.group(1).lower() and "space" in cx.group(1).lower()):
+                probs.append(f"'{h}' complexity line must give time and space")
+            if not blocks:
+                probs.append(f"'{h}' has no python code")
+    if not LABEL.search(text):
+        probs.append("no [Certain]/[Likely]/[Unclear]/[Guessing] label")
+    for x in probs:
+        err(f"{where}: {x}")
+    return not probs
+
+def build_dsa_solutions():
+    if not os.path.isdir(SOLDIR):
+        return
+    probs = [t for t in P["tasks"] if t["trackId"] == "dsa" and t["type"] == "problem"]
+    by = {}
+    for t in probs:
+        m = t.get("meta") or {}
+        key = str(m["lc"]) if m.get("lc") else m.get("a2z")
+        if key:
+            by[key] = t
+    n_loop = n_sol = 0
+    for pid in sorted(os.listdir(SOLDIR), key=lambda d: (not d.isdigit(), int(d) if d.isdigit() else 0, d)):
+        d = os.path.join(SOLDIR, pid)
+        if not os.path.isdir(d) or not re.fullmatch(r"\d+|a2z-\d+", pid):
+            continue
+        t = by.get(pid)
+        if not t:
+            err(f"dsa solutions {pid}: no DSA problem task with this LeetCode number or A2Z id")
+            continue
+        if not os.path.isfile(os.path.join(d, "check.py")):
+            err(f"dsa solutions {pid}: check.py missing (every problem needs a checker)")
+        for fname, kind in (("loop.md", "loop"), ("solutions.md", "sol")):
+            f = os.path.join(d, fname)
+            if not os.path.isfile(f):
+                err(f"dsa solutions {pid}: {fname} missing")
+                continue
+            text = read(f)
+            ok = check_loop(pid, t["title"], text) if kind == "loop" else check_solutions_md(pid, t["title"], text)
+            if not ok:
+                continue
+            lid = f"lib-dsa-{kind}-{pid}"
+            e = libentry(lid, "dsa", text.split("\n", 1)[0][2:].strip(), "markdown", text, "new",
+                         path=f"dsa/solutions/{pid}/{fname}",
+                         group="DSA 50 model loops" if kind == "loop" else "DSA 50 solutions",
+                         description="Locked until you log an attempt on this problem.")
+            e["lockedBy"] = t["id"]
+            t["meta"]["modelLoop" if kind == "loop" else "solutions"] = lid
+            if kind == "loop":
+                n_loop += 1
+            else:
+                n_sol += 1
+    def both(ts):
+        return sum(1 for t in ts if t["meta"].get("modelLoop") and t["meta"].get("solutions"))
+    req = [t for t in probs if t["required"]]
+    opt = [t for t in probs if not t["required"]]
+    SOLREPORT.append(f"dsa solutions: model loops {n_loop}, solutions {n_sol}; required problems with both "
+                     f"{both(req)} of {len(req)}, optional {both(opt)} of {len(opt)}")
+
+
 def validate():
     # cloud sync stores each library document as one Firestore document (limit 1 MiB)
     for lid, txt in LIBTEXT.items():
@@ -1510,6 +1652,7 @@ def main():
                   lambda w: f"Without notes: what does your Week {w} build do, one way it could be silently wrong, and how would you detect it?",
                   closing=True)
     build_dsa()
+    build_dsa_solutions()
     build_fin()
     opening_tests("fin", fin_items, fin_keys,
                   lambda w: f"Without notes: what did you build or decide in Week {w}, and what would you now do differently?")
@@ -1531,7 +1674,7 @@ def main():
     for i, t in enumerate(P["tracks"]):
         t["order"] = i
     validate()
-    rep = summarise()
+    rep = summarise() + SOLREPORT
     content_hash = hashlib.sha256(json.dumps(P, sort_keys=True).encode() + json.dumps(LIBTEXT, sort_keys=True).encode()).hexdigest()[:12]
     now = datetime.now(timezone.utc)
     pack = {"schema": SCHEMA, "version": now.strftime("%Y.%m.%d-") + content_hash, "contentHash": content_hash,

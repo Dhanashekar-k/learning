@@ -5,7 +5,7 @@ import { libraryText } from '../../core/pack';
 import {
   addNote, allTasks, answerOf, k, notes, notesFor, statusOf, taskState, topicState, unitProgress, fmtPct,
 } from '../../core/progress';
-import { attemptIndex, outcome, outLabel, reviewLists, gate, gateUnits, finalUnit } from '../../core/dsa';
+import { attemptIndex, outcome, outLabel, reviewLists, gate, gateUnits, finalUnit, isLocked, visibleLibrary } from '../../core/dsa';
 import type { LibraryEntry, NoteState, Task } from '../../core/types';
 import { Bar, Empty, Icon, Markdown, Origin, StatusChip, TrackChip, go, openTask, parseHash, useData, withQuery, plural, tc } from '../lib';
 import { AnswerBox, NoteItem, TaskRow } from './task';
@@ -34,7 +34,7 @@ export function Library() {
   const r = parseHash();
   const track = r.q.get('track') || '';
   const [q, setQ] = useState('');
-  const items = cur.pack.library.filter((l) => (!track || l.trackId === track) && (!q || (l.title + ' ' + l.path + ' ' + l.group).toLowerCase().includes(q.toLowerCase())));
+  const items = visibleLibrary(cur).filter((l) => (!track || l.trackId === track) && (!q || (l.title + ' ' + l.path + ' ' + l.group).toLowerCase().includes(q.toLowerCase())));
   const groups = new Map<string, LibraryEntry[]>();
   for (const l of items) { const g = `${l.trackId}|${l.group || 'Other'}`; if (!groups.has(g)) groups.set(g, []); groups.get(g)!.push(l); }
   return <div>
@@ -60,8 +60,17 @@ export function LibraryDoc({ id }: { id: string }) {
   const [text, setText] = useState<string | null | undefined>(undefined);
   const [toc, setToc] = useState<{ id: string; text: string; level: number }[]>([]);
   const [note, setNote] = useState('');
-  useEffect(() => { setText(undefined); libraryText(id).then(setText); }, [id]);
+  const locked = isLocked(l);
+  useEffect(() => { setText(undefined); if (!locked) libraryText(id).then(setText); }, [id, locked]);
   if (!l) return <Empty>Unknown document.</Empty>;
+  if (locked) {
+    const t = cur.task.get(l.lockedBy!);
+    return <div data-testid="locked-doc">
+      <div class="crumbs"><a href={`#/library?track=${l.trackId}`}>Library</a>›<span>{l.group}</span></div>
+      <div class="page-head"><div><h1>Locked until you attempt the problem</h1></div></div>
+      <div class="note-box info">This document opens after you log an attempt on {t ? <a href={`#/unit/${t.unitId}?task=${t.id}`}>{t.title}</a> : 'its problem'}, so you compare your reasoning with it only after you have tried. Log the attempt in the task's Attempts section, whatever the result.</div>
+    </div>;
+  }
   const st = store.get<any>(k.lib(id));
   const topics = cur.topicsByLib.get(id) || [];
   return <div>
@@ -288,12 +297,13 @@ export function Search() {
   const m = (s: string) => terms.length > 0 && terms.every((t) => s.includes(t));
   const tasks = terms.length ? allTasks(cur).filter((t) => m((t.title + ' ' + (t.detail || '') + ' ' + (t.tags || []).join(' ')).toLowerCase())).slice(0, 80) : [];
   const topics = terms.length ? cur.pack.topics.filter((t) => m((t.title + ' ' + t.sections.map((s) => s.md).join(' ') + ' ' + t.objectives.join(' ')).toLowerCase())).slice(0, 60) : [];
-  const libs = terms.length ? cur.pack.library.filter((l) => m((l.title + ' ' + l.path).toLowerCase())).slice(0, 60) : [];
+  const visible = visibleLibrary(cur);
+  const libs = terms.length ? visible.filter((l) => m((l.title + ' ' + l.path).toLowerCase())).slice(0, 60) : [];
   const ns = terms.length ? notes().filter(([, n]) => m((n.md + ' ' + (n.title || '')).toLowerCase())).slice(0, 40) : [];
   const deep = async () => {
     setBusy(true);
     const hits: { id: string; snip: string }[] = [];
-    for (const l of cur.pack.library) {
+    for (const l of visible) {             // locked model loops and solutions are never searched
       const t = await libraryText(l.id); if (!t) continue;
       const low = t.toLowerCase(); if (!terms.every((x) => low.includes(x))) continue;
       const i = low.indexOf(terms[0]); hits.push({ id: l.id, snip: t.slice(Math.max(0, i - 80), i + 160).replace(/\s+/g, ' ') });
