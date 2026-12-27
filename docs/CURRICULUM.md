@@ -110,7 +110,8 @@ without a LeetCode number) with three files:
   `## 1. Constraints`, `## 2. Contract`, `## 3. Brute force`, `## 4. Target complexity`, `## 5. Redundancy` (one quoted
   `> ` line of one sentence), `## 6. Tool and invariant` (one quoted line of one or two sentences),
   `## 7. Plan and adversarial tests` (a table of 4 to 6 rows: `` `name = value, ...` `` | `` `expected` `` | what it
-  catches) and `## If you got stuck` (steps 3, 5 and 7). Steps 1 to 7 each have one `**Common wrong turn here:**` line.
+  catches; a `|` inside a cell is written `\|`, as GitHub tables require) and `## If you got stuck` (steps 3, 5 and 7).
+  Steps 1 to 7 each have one `**Common wrong turn here:**` line.
   Tools follow the taught-before rule: a problem on a day for that day's topic uses only tools taught by that day;
   cold sets, the baseline and tests use the best tool and say which day teaches it.
 - `solutions.md`: `# <task title>: solutions`, then `## Brute force`, `## Approach 1: <name>`, `## Approach 2: ...`

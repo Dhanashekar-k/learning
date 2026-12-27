@@ -28,6 +28,7 @@ Options of run():
   validate   (args, out, ref) -> bool, when several answers are valid; ref is the brute force's output
              (or the expected output from loop.md)
   from_loop  dict of loop.md keyword arguments -> args tuple (default: by the method's parameter names)
+  ns         extra names LeetCode defines for the problem (for example a Node class)
 
 Run one checker:  python3.14 check.py      Run a block:  python3.14 curriculum/tools/check_solutions.py --block 1
 """
@@ -198,7 +199,8 @@ def loop_tests_text(text):
     rows = [l for l in sec[0] if l.strip().startswith("|")]
     tests = []
     for r in rows[2:]:                                   # header and separator rows first
-        cells = [c.strip() for c in r.strip().strip("|").split("|")]
+        # GitHub-style tables: a pipe inside a cell is written "\\|" (marked renders it as "|")
+        cells = [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", r.strip().strip("|"))]
         if len(cells) < 2:
             continue
         inp, exp = _cell_code(cells[0]), _cell_code(cells[1])
@@ -219,8 +221,8 @@ BASE_NS = {"List": List, "Optional": Optional, "Dict": Dict, "Tuple": Tuple, "Se
            "ListNode": ListNode, "TreeNode": TreeNode}
 
 
-def load(code, name, cls):
-    ns = dict(BASE_NS, __name__="solution_" + re.sub(r"\W", "_", name))
+def load(code, name, cls, extra=None):
+    ns = dict(BASE_NS, **(extra or {}), __name__="solution_" + re.sub(r"\W", "_", name))
     exec(compile(code, name, "exec"), ns)
     if cls not in ns:
         raise AssertionError(f"'{name}' does not define class {cls}")
@@ -233,7 +235,7 @@ def _short(x, n=300):
 
 
 def run(spec_file, *, method=None, cls="Solution", gen, edge=(), big=None, n=400, call=None, norm=None,
-        validate=None, from_loop=None, design=False, limit=1.5, seed=None):
+        validate=None, from_loop=None, design=False, limit=1.5, seed=None, ns=None):
     here = os.path.dirname(os.path.abspath(spec_file))
     pid = os.path.basename(here)
     t_start = time.perf_counter()
@@ -241,14 +243,14 @@ def run(spec_file, *, method=None, cls="Solution", gen, edge=(), big=None, n=400
     tests = loop_tests(os.path.join(here, "loop.md"))
     if n < MIN_RANDOM:
         raise AssertionError(f"{pid}: at least {MIN_RANDOM} random inputs are required")
-    klass = {name: load(code, f"{pid}/solutions.md:{name}", cls) for name, code in apps}
+    klass = {name: load(code, f"{pid}/solutions.md:{name}", cls, ns) for name, code in apps}
     names = [a for a, _ in apps]
     brute = names[0]
     norm = norm or (lambda x: x)
 
-    def invoke(name, args):
+    def invoke(name, args, fresh=False):
         K = klass[name]
-        a = copy.deepcopy(args)
+        a = args if fresh else copy.deepcopy(args)
         if design:
             obj, outs = None, []
             for op, opargs in a:
@@ -320,9 +322,10 @@ def run(spec_file, *, method=None, cls="Solution", gen, edge=(), big=None, n=400
         for bi, args in enumerate(big()):
             outs = {}
             for name in names[1:]:
+                a = copy.deepcopy(args)                  # copied before the clock starts
                 t0 = time.perf_counter()
                 try:
-                    outs[name] = invoke(name, args)
+                    outs[name] = invoke(name, a, fresh=True)
                 except Exception as e:
                     fails.append(f"big #{bi + 1}: {name} raised {type(e).__name__}: {e}"); continue
                 dt = time.perf_counter() - t0
