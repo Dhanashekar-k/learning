@@ -118,6 +118,24 @@ def rand_tree_vals(rng, n, lo, hi):
     return tree_vals(root)
 
 
+def rand_bst_vals(rng, n, lo, hi):
+    """A random binary search tree with n distinct values in [lo, hi] (random insertion order), as a level-order list."""
+    root = None
+    for v in rng.sample(range(lo, hi + 1), n):
+        node = TreeNode(v)
+        if root is None:
+            root = node
+            continue
+        cur = root
+        while True:
+            side = "left" if v < cur.val else "right"
+            if getattr(cur, side) is None:
+                setattr(cur, side, node)
+                break
+            cur = getattr(cur, side)
+    return tree_vals(root) if root else []
+
+
 def chain_tree_vals(n, val=1):
     """A path-shaped tree (every node a right child), the worst case for recursion depth."""
     root = cur = TreeNode(val)
@@ -349,4 +367,4 @@ def run(spec_file, *, method=None, cls="Solution", gen, edge=(), big=None, n=400
 
 
 __all__ = ["run", "ListNode", "TreeNode", "linked", "linked_vals", "tree", "tree_vals", "rand_tree_vals",
-           "chain_tree_vals", "List", "Optional", "approaches", "loop_tests", "loop_tests_text", "md_sections", "python_blocks"]
+           "chain_tree_vals", "rand_bst_vals", "List", "Optional", "approaches", "loop_tests", "loop_tests_text", "md_sections", "python_blocks"]
