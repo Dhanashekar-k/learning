@@ -764,18 +764,22 @@ def build_dsa():
                 if at is None:
                     err(f"dsa: gap lesson {g['key']}: no schedule block starting with {sch['before']!r} on {uid}")
                     at = len(checklist)
-                checklist.insert(at, {"id": sch["id"], "text": sch["label"], "detail": sch["detail"], "minutes": g["minutes"]})
+                mins = g["minutes"] + sum(h["minutes"] for h in d.get("gaps", []) if h.get("scheduleWith") == g["key"])   # parts that share this block
+                checklist.insert(at, {"id": sch["id"], "text": sch["label"], "detail": sch["detail"], "minutes": mins})
                 for pre, extra in sch.get("appendDetail", {}).items():
                     hit = [c for c in checklist if c["text"].startswith(pre)]
                     if len(hit) != 1:
                         err(f"dsa: gap lesson {g['key']}: appendDetail {pre!r} matches {len(hit)} blocks on {uid}")
                     for c in hit:
                         c["detail"] = c["detail"].rstrip() + " " + extra
-            gap_min = sum(g["minutes"] for g in d.get("gaps", []) if not g.get("schedule"))
+            gap_min = sum(g["minutes"] for g in d.get("gaps", []) if not g.get("schedule") and not g.get("scheduleWith"))
+            for g in d.get("gaps", []):
+                if g.get("scheduleWith") and not any(h["key"] == g["scheduleWith"] and h.get("schedule") for h in d.get("gaps", [])):
+                    err(f"dsa: gap lesson {g['key']}: scheduleWith {g['scheduleWith']!r} names no scheduled lesson on {uid}")
             if gap_min:
                 at = next((j for j, c in enumerate(checklist) if c["text"].lower().startswith("debrief")), len(checklist))
                 checklist.insert(at, {"id": f"{uid}-bcov", "text": "Coverage lesson (Striver A2Z)",
-                                      "detail": " and ".join(g["title"] for g in d["gaps"] if not g.get("schedule")) + ". Added in Dec 2026 so that no Striver A2Z topic is skipped.",
+                                      "detail": " and ".join(g["title"] for g in d["gaps"] if not g.get("schedule") and not g.get("scheduleWith")) + ". Added in Dec 2026 so that no Striver A2Z topic is skipped.",
                                       "minutes": gap_min})
             dkind, dtitle, dgoal, dnote = d["kind"], d["title"], rew(d, d["goal"]), rew(d, d.get("notes") or "")
         picks = []

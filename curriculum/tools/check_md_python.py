@@ -1,6 +1,6 @@
 """Run every ```python block of a Markdown file in a fresh interpreter.
 
-Usage: python3 check_md_python.py FILE.md PYTHON [PYTHON ...]   (e.g. sources/dsa/gaps/python-fluency.md python3.14)
+Usage: python3 check_md_python.py FILE.md PYTHON [PYTHON ...]   (e.g. sources/dsa/gaps/python-fluency/part01.md python3.14)
 A block whose first line is '# needs: 3.14' runs only on interpreters >= 3.14.
 A block whose first line is '# no-run' is skipped (none should need it).
 Exit status 1 if any block fails, prints the heading above each failure.
@@ -35,6 +35,8 @@ for py in pys:
         first = code.split("\n", 1)[0].strip()
         if first == "# no-run":
             skipped += 1; continue
+        if "pypy" in py and "pypy" not in first:
+            continue                              # PyPy runs only the blocks marked for it
         m = re.match(r"# needs: (\d+)\.(\d+)", first)
         if m and vt < (int(m.group(1)), int(m.group(2))):
             continue
