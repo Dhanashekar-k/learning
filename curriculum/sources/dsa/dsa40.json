@@ -163,6 +163,7 @@
    "phase": 0,
    "topic": "hash",
    "title": "Baseline and the solving loop",
+   "lessonTitle": "The seven-step solving loop",
    "goal": "Measure where you are on problems you have not rehearsed, and install the seven-step loop you will run on every problem for 40 days.",
    "blocks": [
     {
@@ -279,6 +280,7 @@
    "phase": 1,
    "topic": "hash",
    "title": "Complexity as a search tool, and what Python really costs",
+   "lessonTitle": "Complexity and what Python really costs",
    "goal": "Use the constraints to choose the approach before writing anything, and stop losing time to hidden O(n) operations in Python.",
    "blocks": [
     {

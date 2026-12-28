@@ -812,7 +812,7 @@ def build_dsa():
         L = d.get("lesson")
         if L:
             t = task(id=f"{uid}-lesson", trackId="dsa", unitId=uid, topicId=tid, type="lesson", group="Lesson",
-                     title=f"Lesson: {topicname.get(d.get('topic'), d['title'])}",
+                     title=f"Lesson: {d.get('lessonTitle') or topicname.get(d.get('topic'), d['title'])}",
                      minutes=next((b["min"] for b in d["blocks"] if "esson" in b["label"]), 45),
                      detail="Write your attempt at the before-the-lesson task first, then study the lesson card.",
                      required=True, origin=org, meta={"wrapper": True})
@@ -1590,6 +1590,24 @@ def build_dsa_solutions():
                      f"{both(req)} of {len(req)}, optional {both(opt)} of {len(opt)}")
 
 
+def link_lesson_refs():
+    """A lesson card's `ref` names a file of the original leetcode project (e.g. claude/19-tries.md or
+    knowledge-base-2026-09/19-tries.md). Resolve it by file name to the library document holding that file,
+    so the app can show a link instead of a bare path. A ref that matches no library document is an error."""
+    by_name = {}
+    for e in P["library"]:
+        if e["trackId"] == "dsa" and e.get("path", "").startswith("leetcode/"):
+            by_name.setdefault(os.path.basename(e["path"]), []).append(e["id"])
+    for t in P["topics"]:
+        L = t.get("lesson")
+        if not L or not L.get("ref"):
+            continue
+        hits = by_name.get(os.path.basename(L["ref"]), [])
+        if len(hits) != 1:
+            err(f"{t['id']}: lesson ref {L['ref']} matches {len(hits)} library documents (need exactly 1)")
+            continue
+        L["refId"] = hits[0]
+
 def validate():
     # cloud sync stores each library document as one Firestore document (limit 1 MiB)
     for lid, txt in LIBTEXT.items():
@@ -1652,6 +1670,7 @@ def main():
                   lambda w: f"Without notes: what does your Week {w} build do, one way it could be silently wrong, and how would you detect it?",
                   closing=True)
     build_dsa()
+    link_lesson_refs()
     build_dsa_solutions()
     build_fin()
     opening_tests("fin", fin_items, fin_keys,

@@ -28,7 +28,7 @@ export interface Unit {
 export interface Section { kind: string; title: string; md: string }
 export interface Ref { title: string; url?: string; source?: string; note?: string }
 export interface Question { id: string; q: string; a: string; area?: string; legacyId?: string; from?: string; key?: boolean }
-export interface Lesson { derive?: string; idea?: string; invariant?: string; cues?: string[]; switch?: string[]; traps?: string[]; ref?: string }
+export interface Lesson { derive?: string; idea?: string; invariant?: string; cues?: string[]; switch?: string[]; traps?: string[]; ref?: string; refId?: string }
 export interface Topic {
   id: string; trackId: string; unitId: string; title: string; origin: Origin;
   objectives: string[]; prerequisites: string[]; related: string[];

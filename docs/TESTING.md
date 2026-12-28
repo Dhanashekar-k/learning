@@ -9,7 +9,7 @@ Playwright, the Firebase emulators from firebase-tools 14 on Java 21).
 | Type check (app and tests) | `cd app && npm run typecheck` | clean |
 | Unit tests (store, merging, concurrent edits, pack validation incl. DSA 50 / 13-week finance / 50-day design, analytics, fractional curriculum days, start dates, sync retry policy, DSA method, backups, legacy import) | `cd app && npx vitest run` | 26 passed |
 | Security rules against the Firestore emulator | `cd app && npm run test:rules` | 5 passed |
-| Browser tests, local mode | `cd app && npm run build && npm run preview` then `python3 tests/e2e.py` | 61 passed |
+| Browser tests, local mode | `cd app && npm run build && npm run preview` then `python3 tests/e2e.py` | 96 passed (Dec 28) |
 | Two-device sync against the Auth and Firestore emulators | see below | 17 passed |
 | Curriculum upload from GitHub (`firebase/upload-curriculum.mjs`) against the same emulators: newer pack reaches a signed-in device and a new one, only changed library documents re-sent, re-runs change nothing, older packs never replace newer | as for the sync test, then `python3 tests/e2e_curriculum_upload.py` | 11 passed |
 | DSA model loops and solutions: every approach in each `solutions.md` against its brute force (300+ random small inputs, hand-picked edge cases), `loop.md`'s adversarial tests, timing at the maximum constraint size, on Python 3.14 (LeetCode's version) | `python3 curriculum/tools/check_solutions.py --block 1 --block 2 --block 3 --block 4 --block 5 --block 6 --block 7 --require`, then `--block 1 --block 2 --block 3 --block 4 --block 5 --block 6 --block 7 --optional --require` (or `--all`) | 391 of 391 required and 315 of 315 optional passed (Dec 27) |
@@ -32,6 +32,9 @@ Model 7-step loop and Solutions (Dec 27): both buttons disabled with "Log an att
 the two documents absent from the library list and from title and in-document search; a locked document opened by its
 address shows only the lock notice; after an attempt both open separately (the loop without code, the solutions with
 code) and appear in the library.
+Lesson cards (Dec 28): a lesson-card task's drawer links to its study page; a revealed card links its reference file to
+the library document (no bare path), or, when the day has no reference file, links the day's notes from the library;
+Day 2's lesson task carries its own title.
 Screenshots are written to `shots/e2e/`.
 
 ## What the sync test covers (`app/tests/e2e_sync.py`)

@@ -311,7 +311,10 @@ export function TopicView({ id }: { id: string }) {
           {!!tp.lesson.cues?.length && <><h3>Recognise it</h3><ul>{tp.lesson.cues.map((c) => <li><Markdown md={c} compact /></li>)}</ul></>}
           {!!tp.lesson.switch?.length && <><h3>When the question changes</h3><ul>{tp.lesson.switch.map((c) => <li><Markdown md={c} compact /></li>)}</ul></>}
           {!!tp.lesson.traps?.length && <><h3>Traps</h3><ul>{tp.lesson.traps.map((c) => <li><Markdown md={c} compact /></li>)}</ul></>}
-          {tp.lesson.ref && <p class="small muted">Deeper reference in the original project, for after you have attempted the problems: <code>{tp.lesson.ref}</code></p>}
+          {tp.lesson.refId && cur.lib.get(tp.lesson.refId)
+            ? <p class="small muted" data-testid="lesson-ref">Deeper reference from your own notes, for after you have attempted the problems: <a href={`#/library/${tp.lesson.refId}`}>{cur.lib.get(tp.lesson.refId)!.title}</a></p>
+            : tp.lesson.ref ? <p class="small muted" data-testid="lesson-ref">Deeper reference in the original project, for after you have attempted the problems: <code>{tp.lesson.ref}</code></p>
+            : !!tp.libraryIds.length && <p class="small muted" data-testid="lesson-ref">Deeper reading from your own notes, for after you have attempted the problems: {tp.libraryIds.filter((l) => cur.lib.get(l)).map((l, n) => <>{n ? ' · ' : ''}<a href={`#/library/${l}`}>{cur.lib.get(l)!.title}</a></>)}</p>}
         </div>}
       </section>}
       {!!tasks.length && <section class="section-card"><h2>Tasks</h2><TopicTasks tasks={tasks} /></section>}

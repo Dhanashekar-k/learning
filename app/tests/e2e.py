@@ -233,6 +233,21 @@ with sync_playwright() as p:
     link = pg.locator("[data-testid=writeup-link]")
     check("a lesson task's drawer opens its part of the course", link.count() == 1 and link.get_attribute("href") == "#/library/lib-dsa-gap-python"
           and "Open the lesson: Python fluency 1 of 5" in link.inner_text())
+    # lesson-card tasks have no URL of their own: the drawer links to the study page that holds the card
+    pg.goto(BASE + "#/unit/dsa-d03?task=dsa-d03-lesson"); pg.wait_for_selector(".drawer")
+    link = pg.locator("[data-testid=lesson-card-link]")
+    check("a lesson-card task's drawer links to its study page", link.count() == 1 and link.get_attribute("href") == "#/topic/dsa-d03-t1")
+    link.click(); pg.wait_for_selector(".lesson-card")
+    pg.get_by_role("button", name="I have attempted it. Show the lesson card").click(); pg.wait_for_selector("[data-testid=lesson-ref] a")
+    hrefs = [a.get_attribute("href") for a in pg.locator("[data-testid=lesson-ref] a").all()]
+    check("a lesson card with no reference file links the day's notes from the library", "#/library/lib-dsa-04-hashing-complete" in hrefs, str(hrefs))
+    pg.goto(BASE + "#/topic/dsa-d26-t1"); pg.wait_for_selector(".lesson-card")
+    pg.get_by_role("button", name="I have attempted it. Show the lesson card").click(); pg.wait_for_selector("[data-testid=lesson-ref] a")
+    check("a lesson card's reference file is a link to that library document, not a bare path",
+          pg.locator("[data-testid=lesson-ref] a").first.get_attribute("href") == "#/library/lib-dsa-kb-19-tries" and pg.locator("[data-testid=lesson-ref] code").count() == 0)
+    pg.goto(BASE + "#/unit/dsa-d02?task=dsa-d02-lesson"); pg.wait_for_selector(".drawer h1")
+    check("Day 2's lesson is titled by its own subject, not hash maps", pg.locator(".drawer h1").inner_text() == "Lesson: Complexity and what Python really costs",
+          pg.locator(".drawer h1").inner_text())
     pg.goto(BASE + "#/library/lib-dsa-gap-python-04")     # Part 4, the longest document: mounted in sections
     pg.wait_for_selector(".md-long .mdsec h1")
     first = int(pg.locator(".md-long").get_attribute("data-mounted")); total = int(pg.locator(".md-long").get_attribute("data-sections"))
