@@ -119,3 +119,28 @@ def add_a2z(bank, a2z_items, exclude_slugs=None, have_ids=None):
         })
         seen.add(pid); added += 1
     return added
+
+
+def add_company(bank, company_items, exclude_slugs=None, have_ids=None, existing_urls=None):
+    """Fold FAANG+ company-tagged problems (factual mapping) into the bank. Each carries its
+    concept, originDay (the day its concept is first taught, so prior-days gating works), the
+    companies that ask it, and a recent flag. Excludes NeetCode 150 and anything already present
+    (by id or url). Returns count added."""
+    exclude_slugs = exclude_slugs or set()
+    have_ids = have_ids or set()
+    existing_urls = existing_urls or set()
+    seen_ids = {it["id"] for it in bank}
+    seen_urls = {it.get("url","") for it in bank} | existing_urls
+    added = 0
+    for it in company_items:
+        slug = it["url"].rstrip("/").split("/")[-1]
+        if slug in exclude_slugs: continue
+        if it["id"] in seen_ids or it["url"] in seen_urls: continue
+        bank.append({
+            "id": it["id"], "title": it["title"], "url": it["url"], "diff": it["diff"],
+            "concept": it["concept"], "originDay": it["originDay"],
+            "companies": it.get("companies", []), "recent": it.get("recent", False),
+            "source": "company",
+        })
+        seen_ids.add(it["id"]); seen_urls.add(it["url"]); added += 1
+    return added

@@ -447,6 +447,12 @@ def build_dsa():
     _a2z_items = BANK.get("items", [])
     _have_ids = {p["id"] for d in learning_days for p in d.get("problems", []) if isinstance(p, dict)}
     _a2z_added = gen_retention.add_a2z(retn_bank, _a2z_items, exclude_slugs=_nc_slugs, have_ids=_have_ids)
+    # Fold in FAANG+ company-tagged problems (Medium/Hard, recent-weighted, concept-mapped).
+    _co_path = os.path.join(SRC, "dsa", "company-bank.json")
+    _existing_urls = {p.get("url","") for d in learning_days for p in d.get("problems", []) if isinstance(p, dict)}
+    _company = json.loads(read(_co_path))
+    _co_added = gen_retention.add_company(retn_bank, _company.get("items", []),
+                                          exclude_slugs=_nc_slugs, have_ids=_have_ids, existing_urls=_existing_urls)
     # The bank lists optional problems that the draw may use. We do NOT delete them from their
     # day (their problem tasks carry model loops and solutions, and removing the task would orphan
     # those docs). Instead we flag each as bankOnly: the app keeps the task (and its unlocked docs)
