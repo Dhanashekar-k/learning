@@ -389,6 +389,9 @@ def build_dsa():
     for d in D["days"]:
         for j, b in enumerate(d.get("blocks", [])):
             b.setdefault("_id", f"dsa-d{d['n']:02d}-b{j}")
+    def before_debrief_early(blocks, b):
+        at = next((j for j, c in enumerate(blocks) if c.get("label","").lower().startswith("debrief")), len(blocks))
+        blocks.insert(at, b)
     for a in COV["neetcodeAdd"]:
         p = {k: a[k] for k in ("id", "title", "diff", "topic")}
         p.update(url=f"https://leetcode.com/problems/{a['slug']}/", role="nc",
@@ -421,6 +424,48 @@ def build_dsa():
         byn[g["day"]].setdefault("gaps", []).append(g)
         if g.get("change"):
             byn[g["day"]].setdefault("_changes", []).append(g["change"])
+
+    # --- Retention bank + end-of-day draw (new, Jan 2027; Shekar's design).
+    # The true optionals (more / stretch that are NOT NeetCode 150) are pooled into one bank,
+    # tagged by origin day and concept. core stays on the day; cold/oa/mock/mixed/nc keep their
+    # own machinery and NeetCode 150 coverage is untouched. From Day 5 on, the end of each learning
+    # day gets a ~60-minute "Retention draw (bank)" block that the app fills from the bank of PRIOR
+    # days only, unlabeled and spaced. The draw is pulled at runtime (costless, no LLM), so the
+    # curriculum emits the bank, the per-day block and the rules; it does not pre-pick problems.
+    import importlib.util as _ilu
+    _gr_path = os.path.join(SRC, "dsa", "gen_retention.py")
+    _spec = _ilu.spec_from_file_location("gen_retention", _gr_path)
+    gen_retention = _ilu.module_from_spec(_spec); _spec.loader.exec_module(gen_retention)
+    learning_days = [d for d in D["days"]]           # already renumbered; tests are separate
+    _nc_slugs = set(nc.keys())   # NeetCode 150 slugs: never pooled into the bank (coverage stays on the day)
+    retn_bank = gen_retention.build_bank(
+        [{"day": d["n"], "topic": d.get("topic"), "problems": d.get("problems", [])} for d in learning_days],
+        exclude_slugs=_nc_slugs)
+    # Fold in the usable Striver A2Z optional problems (LeetCode + difficulty) so mid/late days have
+    # a richer retention pool. NeetCode 150 and plan problems are excluded. A2Z pattern-drill and
+    # untagged entries are skipped inside add_a2z.
+    _a2z_items = BANK.get("items", [])
+    _have_ids = {p["id"] for d in learning_days for p in d.get("problems", []) if isinstance(p, dict)}
+    _a2z_added = gen_retention.add_a2z(retn_bank, _a2z_items, exclude_slugs=_nc_slugs, have_ids=_have_ids)
+    # The bank lists optional problems that the draw may use. We do NOT delete them from their
+    # day (their problem tasks carry model loops and solutions, and removing the task would orphan
+    # those docs). Instead we flag each as bankOnly: the app keeps the task (and its unlocked docs)
+    # but does not render it in the day's inline optional list; it appears only via the Retention
+    # draw. NeetCode 150 problems are never in the bank, so coverage is untouched.
+    bank_ids_by_day = {}
+    for item in retn_bank:
+        bank_ids_by_day.setdefault(item["originDay"], set()).add(item["id"])
+    for d in learning_days:
+        bids = bank_ids_by_day.get(d["n"])
+        if bids:
+            for p in d["problems"]:
+                if isinstance(p, dict) and p.get("id") in bids and p.get("role") in gen_retention.OPTIONAL_ROLES:
+                    p["bankOnly"] = True
+    # Add the end-of-day draw block from Day 5 on (Day 4 and earlier untouched).
+    for d in learning_days:
+        if d["n"] >= 5:
+            before_debrief_early(d["blocks"], gen_retention.draw_block(d["n"]))
+    RETENTION_BANK = {"min": gen_retention.BANK_MIN, "items": retn_bank}
     # --- the sequence: 50 learning days and 7 test days. Each block is six lesson days and a coverage day, then a
     # test; tests are not days. Tests 1 to 6 follow Days 7 to 42; the last block also holds Day 50 (fifty is seven
     # weeks and one day), and Test 7 is the final test after it. Coverage days take the NeetCode 150 problems that
@@ -548,6 +593,7 @@ def build_dsa():
                      "NeetCode 150 list (coverage check)", "Striver's A2Z DSA Sheet, as listed by github.com/geckguy/striver-a2z-sheet (coverage check and optional bank)"]
     tr["methodDocId"] = "lib-dsa-method"
     tr["retentionDocId"] = "lib-dsa-retention"
+    tr["retentionBank"] = RETENTION_BANK   # optional-problem bank for the end-of-day Retention draw (Jan 2027)
     mods = {}
     for ph in D["phases"]:
         ns = [x["_n"] for kind, x in seq if kind == "learn" and x["phase"] == ph["id"]]
