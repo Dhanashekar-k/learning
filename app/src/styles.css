@@ -242,6 +242,9 @@ details.fold > summary::before { content: "▸ "; } details.fold[open] > summary
 :root[data-theme="dark"] .status-bar button.on { color: #101214; }
 .checks { list-style: none; margin: 0; padding: 0; }
 .checks li { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0; }
+/* Extras (mixed optional set): clear separation from the day's required work. */
+.checks li.extras-sep { flex-wrap: wrap; margin-top: 22px; padding-top: 18px; border-top: 1px dashed var(--border, rgba(128,128,128,.35)); }
+.checks li.extras-sep .extras-label { flex-basis: 100%; margin-bottom: 8px; letter-spacing: .02em; text-transform: uppercase; font-size: 11px; opacity: .8; }
 .checks input { margin-top: 3px; width: 16px; height: 16px; flex: none; accent-color: var(--primary); }
 .checks li.on > span { color: var(--muted); text-decoration: line-through; }
 

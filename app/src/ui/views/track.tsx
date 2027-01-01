@@ -191,7 +191,7 @@ export function UnitView({ id }: { id: string }) {
     {u.trackId === 'dsa' && !['test', 'final', 'coverage'].includes(u.kind || '') && <DsaMode unit={u} />}
     <div class="stack">
       {!!u.checklist.length && <section class="section-card"><h2>{u.checklistTitle || 'Checklist'} <span class="small muted">{u.checklist.reduce((a, c) => a + (c.minutes || 0), 0)} min</span></h2>
-        <ul class="checks">{u.checklist.map((c) => { const on = !!us?.checklist?.[c.id]; return <li class={on ? 'on' : ''}><input type="checkbox" id={c.id} checked={on} onChange={() => toggleUnitCheck(id, c.id)} />
+        <ul class="checks">{u.checklist.map((c) => { const on = !!us?.checklist?.[c.id]; const extra = /-retdraw$/.test(c.id); return <li class={`${on ? 'on' : ''}${extra ? ' extras-sep' : ''}`}>{extra && <div class="extras-label small muted">Extras — mixed problems from earlier days (optional, speed-run)</div>}<input type="checkbox" id={c.id} checked={on} onChange={() => toggleUnitCheck(id, c.id)} />
           <label for={c.id}><span>{c.minutes ? <span class="mono muted">{c.minutes} min · </span> : null}<strong>{c.text}</strong></span>{c.detail && <div class="small muted">{c.detail}</div>}</label></li>; })}</ul>
         <p class="tiny muted">Schedule checkboxes are your own tracking of the day's plan; progress percentages come from tasks.</p>
       </section>}
